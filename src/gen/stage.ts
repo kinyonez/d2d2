@@ -1,6 +1,7 @@
 import { Rng, attemptSeed, stageSeed } from '../core/rng';
 import { generateCanal } from './canal';
 import { generateDesert } from './desert';
+import { generateMuseum } from './museum';
 import { GenerationError, generatePalace } from './palace';
 import type { StageLayout, ThemeId } from './types';
 import { validateLayout } from './validate';
@@ -13,7 +14,7 @@ import { validateLayout } from './validate';
 export const MAX_ATTEMPTS = 64;
 
 /** Themes the run picks from. */
-export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal'];
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum'];
 
 export interface StagePlan {
   runSeed: number;
@@ -47,6 +48,8 @@ export function generateLayout(theme: ThemeId, seed: number): StageLayout {
       return generateDesert(seed);
     case 'canal':
       return generateCanal(seed);
+    case 'museum':
+      return generateMuseum(seed);
     default:
       throw new Error(`theme not implemented: ${theme}`);
   }

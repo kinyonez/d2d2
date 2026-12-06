@@ -177,7 +177,7 @@ export class Ps1Pipeline {
 }
 
 /** Small unfiltered textures, made procedurally (stand-ins until the asset step). */
-export function makeTexture(kind: 'plaster' | 'stone' | 'cobble' | 'sand' | 'water', seed = 1): THREE.Texture {
+export function makeTexture(kind: 'plaster' | 'paint' | 'stone' | 'cobble' | 'sand' | 'water' | 'planks' | 'concrete', seed = 1): THREE.Texture {
   const S = 64;
   const canvas = document.createElement('canvas');
   canvas.width = S;
@@ -197,6 +197,10 @@ export function makeTexture(kind: 'plaster' | 'stone' | 'cobble' | 'sand' | 'wat
         case 'plaster':
           v = 0.9 + 0.1 * smooth(x, y);
           break;
+        case 'paint':
+          // Gallery white: almost flat.
+          v = 0.965 + 0.035 * smooth(x, y);
+          break;
         case 'stone': {
           // Large tiles with grout.
           const grout = x % 32 === 0 || y % 32 === 0;
@@ -213,6 +217,17 @@ export function makeTexture(kind: 'plaster' | 'stone' | 'cobble' | 'sand' | 'wat
         }
         case 'sand':
           v = 0.92 + 0.08 * at(x, y);
+          break;
+        case 'planks': {
+          // Long boards with staggered butt joints and a little grain.
+          const board = Math.floor(y / 8);
+          const joint = (x + board * 23) % 64 === 0;
+          v = y % 8 === 0 || joint ? 0.74 : 0.86 + 0.1 * at(x, board * 8) + 0.05 * Math.sin((x + board * 7) * 0.6);
+          break;
+        }
+        case 'concrete':
+          // Polished, with faint cloudy patches and saw-cut joints.
+          v = x % 64 === 0 || y % 64 === 0 ? 0.8 : 0.9 + 0.08 * smooth(x, y) * smooth(y, x);
           break;
         case 'water': {
           // Slow streaks along the flow.

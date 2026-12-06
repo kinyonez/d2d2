@@ -9,9 +9,9 @@ import { buildPalaceDecor } from './palaceDecor';
 import { makeTexture, type Ps1Texture } from './ps1';
 
 /**
- * Pipeline step 5 for the palace (design memo: 宮殿の生成 / 3D化), gray-box stage:
- * walls come from the wall-height grid, merged greedily into boxes; rooms get high ceilings,
- * corridors low ones, so stepping through a door opens up the space.
+ * Pipeline step 5 for the palace (design memo: 宮殿の生成 / 3D化): walls come from the wall-height
+ * grid, merged greedily into boxes; rooms get high ceilings, corridors low ones, so stepping through
+ * a door opens up the space. The museum reuses the shell with its own look (museumBuilder.ts).
  */
 
 
@@ -22,18 +22,25 @@ const CEILING = 0xe8e4dc;
 const FOG = 0xeee0e6;
 const TRIM = 0xe3dacb;
 
-export function buildPalace(layout: StageLayout): BuiltLevel {
-  const extra = layout.extra as unknown as PalaceExtra;
-  const group = new THREE.Group();
-  const disposables: { dispose(): void }[] = [];
-  const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
+export interface ShellLook {
+  wall: number;
+  floor: number;
+  ceiling: number;
+  wallTex: Ps1Texture;
+  floorTex: Ps1Texture;
+  ceilingTex: Ps1Texture;
+}
 
-  const plaster = track(makeTexture('plaster', layout.seed));
-  const stone = track(makeTexture('stone', layout.seed + 1));
+/**
+ * The palace-plan interior shared by the palace and the museum: walls from the wall-height grid
+ * (merged greedily into boxes), lintels over doorways, the floor, and a ceiling per region.
+ */
+export function buildShell(layout: StageLayout, group: THREE.Group, track: <T extends { dispose(): void }>(x: T) => T, look: ShellLook): void {
+  const extra = layout.extra as unknown as PalaceExtra;
   const textured = (m: THREE.MeshLambertMaterial, tex: Ps1Texture) => ((m.userData.ps1 = tex), track(m));
-  const wallMat = textured(new THREE.MeshLambertMaterial({ color: WALL }), { map: plaster, size: 2 });
-  const floorMat = textured(new THREE.MeshLambertMaterial({ color: FLOOR }), { map: stone, size: 2 });
-  const ceilMat = textured(new THREE.MeshLambertMaterial({ color: CEILING, side: THREE.DoubleSide }), { map: plaster, size: 2 });
+  const wallMat = textured(new THREE.MeshLambertMaterial({ color: look.wall }), look.wallTex);
+  const floorMat = textured(new THREE.MeshLambertMaterial({ color: look.floor }), look.floorTex);
+  const ceilMat = textured(new THREE.MeshLambertMaterial({ color: look.ceiling, side: THREE.DoubleSide }), look.ceilingTex);
 
   // Walls: solid cells (wall height > 0 and not a doorway), merged by equal height.
   const wh = extra.wallHeight;
@@ -57,9 +64,7 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   const ceilGeos: THREE.BufferGeometry[] = [];
   for (const r of layout.regions) {
     if (r.ceiling === undefined) continue;
-    const xs = r.poly.map((p) => p.x);
-    const zs = r.poly.map((p) => p.z);
-    const rect: Rect = { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+    const rect = regionRect(r.poly);
     const g = new THREE.PlaneGeometry(rect.x1 - rect.x0, rect.z1 - rect.z0);
     g.rotateX(Math.PI / 2);
     g.translate((rect.x0 + rect.x1) / 2, r.ceiling, (rect.z0 + rect.z1) / 2);
@@ -69,6 +74,30 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
     group.add(new THREE.Mesh(track(mergeGeometries(ceilGeos)), ceilMat));
     ceilGeos.forEach((g) => g.dispose());
   }
+}
+
+export function regionRect(poly: { x: number; z: number }[]): Rect {
+  const xs = poly.map((p) => p.x);
+  const zs = poly.map((p) => p.z);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+}
+
+export function buildPalace(layout: StageLayout): BuiltLevel {
+  const group = new THREE.Group();
+  const disposables: { dispose(): void }[] = [];
+  const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
+
+  const plaster = track(makeTexture('plaster', layout.seed));
+  const stone = track(makeTexture('stone', layout.seed + 1));
+  const textured = (m: THREE.MeshLambertMaterial, tex: Ps1Texture) => ((m.userData.ps1 = tex), track(m));
+  buildShell(layout, group, track, {
+    wall: WALL,
+    floor: FLOOR,
+    ceiling: CEILING,
+    wallTex: { map: plaster, size: 2 },
+    floorTex: { map: stone, size: 2 },
+    ceilingTex: { map: plaster, size: 2 },
+  });
 
   // Ornament: mouldings, pilasters, architraves, ceiling beams.
   const decor = buildPalaceDecor(layout);
