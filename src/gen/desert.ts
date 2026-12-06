@@ -43,12 +43,19 @@ export interface DesertParams {
   gentleWidth: number;
   steepWidth: number;
   gapHalf: number;
+  /** Distance over which a line falls from full height to nothing at a gap or its end. */
   gapRamp: number;
+  /** Crest height rises and falls along a line by up to this share, over this wavelength (m). */
+  crestRhythm: number;
+  crestLength: [number, number];
   barchanCount: [number, number];
   barchanHeight: [number, number];
   barchanLength: [number, number];
   /** How far the middle of the crescent bows out from its chord. */
   barchanBow: [number, number];
+  /** Barchans are smaller, so their flanks are narrower than a line's. */
+  barchanGentle: number;
+  barchanSteep: number;
   /** Dune height above which a cell is not walkable / blocks the view. */
   walkLimit: number;
   sightLimit: number;
@@ -62,21 +69,25 @@ export const DEFAULT_DESERT: DesertParams = {
   width: 110,
   depth: 90,
   cell: 0.5,
-  spacing: [17, 32],
+  spacing: [22, 38],
   lineSkew: (7 * Math.PI) / 180,
   meander: [5, 9],
   meanderLength: [18, 36],
-  minSeparation: 13,
+  minSeparation: 17,
   minLineSpan: 24,
   ridge: [5, 7.5],
-  gentleWidth: 5,
-  steepWidth: 2.5,
+  gentleWidth: 8,
+  steepWidth: 4.5,
   gapHalf: 2.2,
-  gapRamp: 3.5,
+  gapRamp: 10,
+  crestRhythm: 0.3,
+  crestLength: [16, 30],
   barchanCount: [8, 14],
   barchanHeight: [3, 4.5],
-  barchanLength: [12, 28],
-  barchanBow: [1.5, 7],
+  barchanLength: [10, 22],
+  barchanBow: [1.5, 6],
+  barchanGentle: 6,
+  barchanSteep: 3.5,
   walkLimit: 1.0,
   sightLimit: 1.8,
   doorClearance: 3,
@@ -98,6 +109,8 @@ interface Line {
   amp: number;
   /** fbm1 of the line's wobble, tabulated every TAB_STEP metres from tabStart. */
   wobble: Float32Array;
+  /** fbm1 for the slow rise and fall of the crest along the line, tabulated the same way. */
+  crest: Float32Array;
   gaps: number[];
   /** Max height of each stretch between gaps (gaps.length + 1 stretches). */
   heights: number[];
@@ -172,12 +185,14 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
     for (let k = 0; k < tabLen; k++) t[k] = fbm1(seed, (tabStart + k * TAB_STEP) / wavelength, 3);
     return t;
   };
-  const lineV = (l: Line, u: number) => {
+  const sampleTable = (t: Float32Array, u: number) => {
     const f = Math.max(0, Math.min(tabLen - 1.001, (u - tabStart) / TAB_STEP));
     const k = Math.floor(f);
-    const w = l.wobble[k] + (l.wobble[k + 1] - l.wobble[k]) * (f - k);
-    return l.base + l.slope * u + l.amp * w;
+    return t[k] + (t[k + 1] - t[k]) * (f - k);
   };
+  const lineV = (l: Line, u: number) => l.base + l.slope * u + l.amp * sampleTable(l.wobble, u);
+  // Its own stream, so the crest rhythm doesn't move the lines themselves.
+  const crestRng = rng.fork('crest');
   const spanOf = (l: Line): [number, number] | null => {
     let lo = Infinity;
     let hi = -Infinity;
@@ -198,6 +213,7 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
       slope: Math.tan(lineRng.range(-p.lineSkew, p.lineSkew)),
       amp: lineRng.range(p.meander[0], p.meander[1]),
       wobble: wobbleTable(lineRng.int(0, 0x7fffffff), lineRng.range(p.meanderLength[0], p.meanderLength[1])),
+      crest: wobbleTable(crestRng.int(0, 0x7fffffff), crestRng.range(p.crestLength[0], p.crestLength[1])),
       gaps: [],
       heights: [],
       span: [0, 0],
@@ -257,7 +273,11 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
       nearest = Math.min(nearest, Math.abs(u - l.gaps[k]));
       if (u > l.gaps[k]) seg = k + 1;
     }
-    return l.heights[seg] * smoothstep(p.gapHalf, p.gapHalf + p.gapRamp, nearest) * prof;
+    // Slow rise and fall of the crest; a long, soft fall towards gaps and line ends.
+    const rhythm = 1 + p.crestRhythm * 1.6 * sampleTable(l.crest, u);
+    const t = Math.min(1, Math.max(0, (nearest - p.gapHalf) / p.gapRamp));
+    const taper = t * t * t * (t * (6 * t - 15) + 10);
+    return l.heights[seg] * rhythm * taper * prof;
   };
   /** Band index: number of line centres below v. */
   const bandOf = (u: number, v: number) => {
@@ -285,10 +305,10 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
     const slope = (-4 * b.bow * s) / b.len; // d(crest)/d(along)
     const d = (across - crest) / Math.sqrt(1 + slope * slope);
     // The bowed-out side is the gentle one, as on the lines; the pocket side is steep.
-    const prof = bump(d, d >= 0 ? p.gentleWidth : p.steepWidth);
+    const prof = bump(d, d >= 0 ? p.barchanGentle : p.barchanSteep);
     return b.h * Math.sqrt(1 - s * s) * prof;
   };
-  const barchanReach = (b: Barchan) => b.len / 2 + b.bow + p.gentleWidth;
+  const barchanReach = (b: Barchan) => b.len / 2 + b.bow + p.barchanGentle;
 
   const cw = Math.round(W / p.cell);
   const ch = Math.round(D / p.cell);
@@ -435,7 +455,7 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
   const keyRng = rng.fork('keys');
   const byBand = new Map<number, Vec2[]>();
   for (const b of [...barchans].sort((a, c) => c.bow - a.bow)) {
-    const depth = b.bow - p.steepWidth - 1.0;
+    const depth = b.bow - p.barchanSteep - 1.0;
     const pocket = { x: b.base.x + b.n.x * depth, z: b.base.z + b.n.z * depth };
     const i = walkable.idx(walkable.cx(pocket.x), walkable.cz(pocket.z));
     if (!inMap(pocket) || !walkable.data[i] || fromSpawn[i] < 0) continue;
