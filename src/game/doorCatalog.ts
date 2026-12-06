@@ -72,8 +72,9 @@ function toLambert(root: THREE.Object3D): THREE.Object3D {
       const s = m as THREE.MeshStandardMaterial;
       if (s.map) {
         s.map.magFilter = THREE.NearestFilter;
-        s.map.minFilter = THREE.NearestFilter;
-        s.map.generateMipmaps = false;
+        // Unfiltered up close; smaller copies far away so fine patterns don't sparkle as you move.
+        s.map.minFilter = THREE.NearestMipmapNearestFilter;
+        s.map.generateMipmaps = true;
         s.map.needsUpdate = true;
       }
       const l = new THREE.MeshLambertMaterial({

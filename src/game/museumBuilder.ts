@@ -9,7 +9,7 @@ import type { BuiltLevel } from './level';
 import { wallRuns } from './palaceDecor';
 import { buildCourtyard } from './courtyardBuilder';
 import { buildShell, courtyardOf, regionRect } from './palaceBuilder';
-import { makeTexture } from './ps1';
+import { decal, makeTexture } from './ps1';
 
 /**
  * Museum stage (a palace-plan variation): the same rooms and corridors dressed as the galleries of
@@ -64,7 +64,7 @@ export function buildMuseum(layout: StageLayout): BuiltLevel {
   for (const run of wallRuns(layout)) {
     const { f, len } = wallFrame(run.p, run.q, run.n);
     // A dark reveal at the foot of every wall, as in a white-cube gallery.
-    gap.push(wallBox(f, 0, len, 0, 0.05, 0, 0.012));
+    gap.push(wallBox(f, 0, len, 0, 0.05, 0, 0.015));
     const region = layout.regions[run.region];
     if (region?.kind !== 'room' || len < 2.2) continue;
     const ceil = ceilingOf(run.region);
@@ -83,27 +83,27 @@ export function buildMuseum(layout: StageLayout): BuiltLevel {
         // Framed: a slim moulding round the canvas.
         const fw = rng.range(0.04, 0.08);
         frames[rng.int(0, FRAME_COLORS.length - 1)].push(wallBox(f, cu - w / 2 - fw, cu + w / 2 + fw, cy - h / 2 - fw, cy + h / 2 + fw, 0, 0.05));
-        canvases.push(wallPlane(f, cu, cy, 0.051, w, h, uv));
+        canvases.push(wallPlane(f, cu, cy, 0.065, w, h, uv));
       } else {
         // Unframed canvas on a stretcher: white sides, picture on the face.
         wraps.push(wallBox(f, cu - w / 2, cu + w / 2, cy - h / 2, cy + h / 2, 0, 0.04));
-        canvases.push(wallPlane(f, cu, cy, 0.041, w, h, uv));
+        canvases.push(wallPlane(f, cu, cy, 0.055, w, h, uv));
       }
       // Wall label beside it.
-      if (cu + w / 2 + 0.35 < len) labels.push(wallBox(f, cu + w / 2 + 0.2, cu + w / 2 + 0.34, 1.38, 1.48, 0, 0.008));
+      if (cu + w / 2 + 0.35 < len) labels.push(wallBox(f, cu + w / 2 + 0.2, cu + w / 2 + 0.34, 1.38, 1.48, 0, 0.015));
       if (solo) break;
       u += w + rng.range(1.0, 1.9);
     }
   }
-  add(gap, lambert(0x2a2a2c));
-  FRAME_COLORS.forEach((c, i) => add(frames[i], lambert(c)));
-  add(wraps, lambert(0xf6f4ef));
-  add(labels, lambert(0xffffff));
+  add(gap, decal(lambert(0x2a2a2c)));
+  FRAME_COLORS.forEach((c, i) => add(frames[i], decal(lambert(c))));
+  add(wraps, decal(lambert(0xf6f4ef)));
+  add(labels, decal(lambert(0xffffff)));
   if (canvases.length) {
     const art = mergeGeometries(canvases);
     canvases.forEach((g) => g.dispose());
     // A touch of self-light so the works read as lit, the way gallery spots make them.
-    group.add(new THREE.Mesh(track(art), lambert(0xffffff, { map: atlas.texture, emissive: 0x303030 })));
+    group.add(new THREE.Mesh(track(art), decal(lambert(0xffffff, { map: atlas.texture, emissive: 0x303030 }), 2)));
   }
 
   // ---------- ceilings: light slots along each room and corridor

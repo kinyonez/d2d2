@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Courtyard, CourtyardStyle } from '../gen/courtyard';
 import type { Rect } from '../gen/types';
 import { mergeAll } from './geom';
-import { makeTexture, type Ps1Texture, type TextureKind } from './ps1';
+import { decal, makeTexture, type Ps1Texture, type TextureKind } from './ps1';
 
 /**
  * Courtyard 3D for the palace-plan stages, in each stage's manner:
@@ -132,7 +132,7 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
   // ---------- paving in the open middle
   const paving = new THREE.PlaneGeometry(line.x1 - line.x0, line.z1 - line.z0);
   paving.rotateX(-Math.PI / 2);
-  paving.translate((line.x0 + line.x1) / 2, 0.006, (line.z0 + line.z1) / 2);
+  paving.translate((line.x0 + line.x1) / 2, 0.02, (line.z0 + line.z1) / 2);
 
   // ---------- water
   const rim: THREE.BufferGeometry[] = [];
@@ -220,7 +220,7 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
   add(spandrels, mat(look.spandrel, { map: tex(look.spandrelTex, 14), size: 1.2 }, { side: THREE.DoubleSide }));
   add(slab, mat(look.roof, { map: tex(style === 'islamic' ? 'wood' : 'plaster', 15), size: 1.5 }, { side: THREE.DoubleSide }));
   add(eave, mat(look.eave, { map: tex(style === 'islamic' ? 'rooftiles' : 'plaster', 16), size: 1 }, { side: THREE.DoubleSide }));
-  const pave = new THREE.Mesh(track(paving), mat(look.paving, { map: tex(look.pavingTex, 17), size: style === 'museum' ? 4 : 2 }));
+  const pave = new THREE.Mesh(track(paving), decal(mat(look.paving, { map: tex(look.pavingTex, 17), size: style === 'museum' ? 4 : 2 }), 2));
   group.add(pave);
   add(rim, mat(look.rim, { map: tex('limestone', 18), size: 1.5 }));
   add(water, mat(0x4f93a8, { map: tex('water', 19), size: 3, flow: [0.02, 0.03] }));

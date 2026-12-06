@@ -6,7 +6,8 @@ import { mergeAll, wallBox, wallFrame } from './geom';
 import type { BuiltLevel } from './level';
 import { buildShell, courtyardOf, regionRect } from './palaceBuilder';
 import { doorFaces, wallRuns } from './palaceDecor';
-import { makeTexture, type Ps1Texture } from './ps1';
+import { decal, makeTexture, type Ps1Texture } from './ps1';
+import { buildMihrabs } from './mihrab3d';
 import { makeRugTexture } from './rugs';
 
 /**
@@ -133,10 +134,10 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
     glow.push(new THREE.CylinderGeometry(0.16, 0.12, 0.4, 8).translate(cx, y, cz));
   }
 
-  add(tile, mat(0xffffff, { map: zellige, size: 0.9 }));
-  add(cobalt, mat(COBALT, { map: arabesque, size: 0.8 }));
-  add(gold, mat(GOLD, undefined, { emissive: 0x2a1c00 }));
-  add(stucco, mat(STUCCO, { map: arabesque, size: 0.9 }));
+  add(tile, decal(mat(0xffffff, { map: zellige, size: 0.9 })));
+  add(cobalt, decal(mat(COBALT, { map: arabesque, size: 0.8 })));
+  add(gold, decal(mat(GOLD, undefined, { emissive: 0x2a1c00 })));
+  add(stucco, decal(mat(STUCCO, { map: arabesque, size: 0.9 })));
   add(muqarnas, mat(STUCCO, { map: arabesque, size: 0.6 }));
   add(beams, mat(CEDAR, { map: wood, size: 1 }));
   add(bosses, mat(GOLD, undefined, { emissive: 0x2a1c00, flatShading: true }));
@@ -155,9 +156,12 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
     rug.rotateX(-Math.PI / 2);
     // The texture's long side runs along v (the plane's height); turn it to the room's long axis.
     if (w > d) rug.rotateY(Math.PI / 2);
-    rug.translate((rect.x0 + rect.x1) / 2, 0.012, (rect.z0 + rect.z1) / 2);
-    group.add(new THREE.Mesh(track(rug), track(new THREE.MeshLambertMaterial({ map: tex }))));
+    rug.translate((rect.x0 + rect.x1) / 2, 0.02, (rect.z0 + rect.z1) / 2);
+    group.add(new THREE.Mesh(track(rug), decal(track(new THREE.MeshLambertMaterial({ map: tex })), 2)));
   }
+
+  // Mihrabs on the qibla-side walls.
+  buildMihrabs(extra.mihrabs ?? [], group, track, layout.seed);
 
   // The courtyard: arcade on slender columns, a long pool, myrtle hedges, orange trees.
   if (court) buildCourtyard(court, 'islamic', layout.regions[court.region].ceiling ?? 6, group, track, layout.seed);

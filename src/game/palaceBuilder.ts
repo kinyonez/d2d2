@@ -9,7 +9,7 @@ import type { Rect, StageLayout } from '../gen/types';
 import { mergeAll } from './geom';
 import type { BuiltLevel } from './level';
 import { buildPalaceDecor } from './palaceDecor';
-import { makeTexture, type Ps1Texture } from './ps1';
+import { decal, makeTexture, type Ps1Texture } from './ps1';
 
 /**
  * Pipeline step 5 for the palace (design memo: 宮殿の生成 / 3D化): walls come from the wall-height
@@ -123,9 +123,9 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   };
   add(decor.trim, trimMat);
   add(decor.beams, trimMat);
-  add(decor.gold, goldMat);
+  add(decor.gold, decal(goldMat));
   add(decor.skirting, darkMat);
-  add(decor.panels, silkMat, true);
+  add(decor.panels, decal(silkMat), true);
 
   // Chandeliers in the larger rooms: chain, gilded ring with candle arms, crystal drops.
   const chandGold: THREE.BufferGeometry[] = [];
