@@ -93,6 +93,7 @@ URL パラメータ:
 | `src/game/museumBuilder.ts` / `artworks.ts` | 美術館の 3D 化(白い展示室、絵画と解説パネル、天井の照明スリット、彫刻とベンチ)と手続き生成の抽象画 |
 | `src/game/islamicBuilder.ts` | イスラム宮殿の 3D 化(タイルの腰壁、透かし彫りの漆喰、ムカルナス、杉の格天井、真鍮のランタン) |
 | `src/game/courtyardBuilder.ts` | 中庭の 3D 化(様式別の列柱とアーチ、泉や水盤、植栽) |
+| `src/title.ts` / `public/title/` | タイトル画面の背景(各テーマの出口扉の正面カットを約5秒ごとにクロスフェード。画像はゲーム画面から撮影) |
 | `src/game/player.ts` | 一人称移動と walkable マスクへの円の押し戻し |
 | `src/game/exploration.ts` | レイによる探索済みマスクの更新 |
 | `src/game/minimap.ts` / `keyHud.ts` | ミニマップと鍵パーツ HUD |
