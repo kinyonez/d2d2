@@ -16,6 +16,7 @@ export const enum Ground {
   Sand = 2,
   Cobble = 3,
   Bridge = 4,
+  Water = 5,
 }
 
 export interface Vec2 {

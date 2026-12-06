@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { StageLayout } from '../gen/types';
+import { buildCanal } from './canalBuilder';
 import { buildDesert } from './desertBuilder';
 import { buildPalace } from './palaceBuilder';
 
@@ -19,6 +20,8 @@ export function buildLevel(layout: StageLayout): BuiltLevel {
       return buildPalace(layout);
     case 'desert':
       return buildDesert(layout);
+    case 'canal':
+      return buildCanal(layout);
     default:
       throw new Error(`no 3D builder for theme ${layout.theme}`);
   }
