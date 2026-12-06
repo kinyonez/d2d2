@@ -1,16 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Grid } from '../core/grid';
+import * as P from '../core/poly';
 import { Rng } from '../core/rng';
 import type { CanalExtra } from '../gen/canal';
-import { Ground, type Rect, type StageLayout } from '../gen/types';
+import { Ground, type StageLayout } from '../gen/types';
 import type { BuiltLevel } from './level';
-import { greedyBoxes } from './palaceBuilder';
 
 /**
- * Canal city 3D (design memo: 水路都市 / 3D化), gray-box stage: buildings are the height grid
- * extruded into boxes, canals sit below street level with low curbs along the banks, bridges are
- * flat decks with parapets. A ring of buildings stands outside the map so the skyline closes.
+ * Canal city 3D (design memo: 水路都市 / 3D化), gray-box stage: building outlines extruded,
+ * canals cut below street level with low curbs along walkable banks, bridges as flat decks with
+ * parapets. A ring of buildings stands outside the map so the skyline closes.
  */
 
 const BUILDING = 0xe4e0d8;
@@ -20,7 +19,9 @@ const WATER = 0x3f6f86;
 const BRIDGE = 0xb0a898;
 const SKY = 0xdcd8e2;
 
+/** Depth of the building ring outside the map, and how far ground and water run past it. */
 const RING = 24;
+const FAR = RING + 40;
 
 export function buildCanal(layout: StageLayout): BuiltLevel {
   const extra = layout.extra as unknown as CanalExtra;
@@ -31,104 +32,78 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
   const addMerged = (geos: THREE.BufferGeometry[], mat: THREE.Material) => {
     if (!geos.length) return;
-    group.add(new THREE.Mesh(track(mergeGeometries(geos)), mat));
+    const flat = geos.map((x) => (x.index ? x.toNonIndexed() : x));
+    group.add(new THREE.Mesh(track(mergeGeometries(flat.map(strip))), mat));
     geos.forEach((x) => x.dispose());
+    flat.forEach((x) => x.dispose());
   };
-  const buildingMat = track(new THREE.MeshLambertMaterial({ color: BUILDING }));
-  const pavingMat = track(new THREE.MeshLambertMaterial({ color: PAVING }));
-  const bankMat = track(new THREE.MeshLambertMaterial({ color: BANK }));
-  const bridgeMat = track(new THREE.MeshLambertMaterial({ color: BRIDGE }));
-  const waterMat = track(new THREE.MeshLambertMaterial({ color: WATER }));
-  const water = -extra.waterDepth;
+  const mat = (color: number, side: THREE.Side = THREE.FrontSide) => track(new THREE.MeshLambertMaterial({ color, side }));
+  const buildingMat = mat(BUILDING);
+  const waterY = -extra.waterDepth;
 
-  // Land: solid slabs from below the water to street level, so the canal walls come for free.
-  const isLand = new Grid(g.w, g.h, g.cell, g.ox, g.oz, new Float32Array(g.w * g.h));
-  for (let i = 0; i < isLand.data.length; i++) isLand.data[i] = layout.ground.data[i] === Ground.Water ? 0 : 1;
-  addMerged(
-    greedyBoxes(isLand, (x, z) => isLand.get(x, z)).map(({ rect }) => box(rect, water - 0.6, 0)),
-    pavingMat,
-  );
+  const canalUnion = P.union(...(extra.canals.map((c) => P.bufferPolyline(c.pts, c.width)) as [P.MultiPolygon, ...P.MultiPolygon[]]));
+
+  // Street level everywhere except the canals, carried out past the ring.
+  const ground = P.difference(P.rect(b.x0 - FAR, b.z0 - FAR, b.x1 + FAR, b.z1 + FAR), canalUnion);
+  addMerged(ground.map((poly) => flatShape(poly, 0)), mat(PAVING));
+
+  // Canal walls down to below the water, and the water itself.
+  const walls: THREE.BufferGeometry[] = [];
+  for (const poly of canalUnion) for (const ring of poly) walls.push(wallStrip(ring, waterY - 0.8, 0));
+  addMerged(walls, mat(BANK, THREE.DoubleSide));
+  addMerged(canalUnion.map((poly) => flatShape(poly, waterY)), mat(WATER));
 
   // Buildings.
-  const bh = extra.buildingHeight;
   addMerged(
-    greedyBoxes(bh, (x, z) => bh.get(x, z)).map(({ rect, value }) => box(rect, 0, value)),
+    extra.buildings.map((bd) => extrude(bd.poly, 0, bd.height)),
     buildingMat,
   );
 
-  // Water: the canals, carried on past the map edge between the ring buildings.
-  const waterGeos: THREE.BufferGeometry[] = [];
-  for (const c of extra.canals) {
-    const r = { ...c };
-    if (r.x0 <= b.x0) r.x0 -= RING + 40;
-    if (r.x1 >= b.x1) r.x1 += RING + 40;
-    if (r.z0 <= b.z0) r.z0 -= RING + 40;
-    if (r.z1 >= b.z1) r.z1 += RING + 40;
-    const pl = new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0);
-    pl.rotateX(-Math.PI / 2);
-    pl.translate((r.x0 + r.x1) / 2, water, (r.z0 + r.z1) / 2);
-    waterGeos.push(pl);
-  }
-  addMerged(waterGeos, waterMat);
-
-  // Curbs: a low kerb on walkable cells beside the water.
+  // Curbs along the banks, where the bank is street (not a building, not a bridge).
   const curbs: THREE.BufferGeometry[] = [];
-  const isWater = (x: number, z: number) => layout.ground.get(x, z) === Ground.Water;
-  const walkLand = (x: number, z: number) => g.get(x, z) === 1 && layout.ground.get(x, z) !== Ground.Bridge;
-  const CURB = 0.22;
-  const CURB_H = 0.3;
-  for (let z = 0; z < g.h; z++) {
-    // Runs along x for water above (north) / below (south).
-    for (const dz of [-1, 1]) {
-      let x0 = -1;
-      for (let x = 0; x <= g.w; x++) {
-        const on = x < g.w && walkLand(x, z) && isWater(x, z + dz);
-        if (on && x0 < 0) x0 = x;
-        if (!on && x0 >= 0) {
-          const zEdge = g.oz + (dz < 0 ? z : z + 1) * g.cell;
-          const zIn = zEdge - dz * CURB;
-          curbs.push(box({ x0: g.ox + x0 * g.cell, x1: g.ox + x * g.cell, z0: Math.min(zEdge, zIn), z1: Math.max(zEdge, zIn) }, 0, CURB_H));
-          x0 = -1;
+  const cellAt = (x: number, z: number) => {
+    const cx = g.cx(x);
+    const cz = g.cz(z);
+    return g.inside(cx, cz) ? g.idx(cx, cz) : -1;
+  };
+  for (const poly of canalUnion)
+    for (const ring of poly)
+      for (let i = 0; i + 1 < ring.length; i++) {
+        const [ax, az] = ring[i];
+        const [bx, bz] = ring[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        const pieces = Math.max(1, Math.ceil(len / 1.5));
+        const tx = (bx - ax) / len;
+        const tz = (bz - az) / len;
+        for (let k = 0; k < pieces; k++) {
+          const mx = ax + (bx - ax) * ((k + 0.5) / pieces);
+          const mz = az + (bz - az) * ((k + 0.5) / pieces);
+          // The land side is whichever side is not water.
+          let nx = -tz;
+          let nz = tx;
+          if (inShape(canalUnion, mx + nx * 0.3, mz + nz * 0.3)) (nx = -nx), (nz = -nz);
+          const c = cellAt(mx + nx * 0.4, mz + nz * 0.4);
+          if (c < 0 || !g.data[c] || layout.ground.data[c] === Ground.Bridge) continue;
+          if (layout.ground.data[cellAt(mx - nx * 0.3, mz - nz * 0.3)] === Ground.Bridge) continue;
+          curbs.push(orientedBox(mx + nx * 0.11, mz + nz * 0.11, tx, tz, len / pieces / 2 + 0.02, 0.11, 0, 0.3));
         }
       }
-    }
-  }
-  for (let x = 0; x < g.w; x++) {
-    for (const dx of [-1, 1]) {
-      let z0 = -1;
-      for (let z = 0; z <= g.h; z++) {
-        const on = z < g.h && walkLand(x, z) && isWater(x + dx, z);
-        if (on && z0 < 0) z0 = z;
-        if (!on && z0 >= 0) {
-          const xEdge = g.ox + (dx < 0 ? x : x + 1) * g.cell;
-          const xIn = xEdge - dx * CURB;
-          curbs.push(box({ z0: g.oz + z0 * g.cell, z1: g.oz + z * g.cell, x0: Math.min(xEdge, xIn), x1: Math.max(xEdge, xIn) }, 0, CURB_H));
-          z0 = -1;
-        }
-      }
-    }
-  }
-  addMerged(curbs, bankMat);
+  addMerged(curbs, mat(BANK));
 
-  // Bridges: deck plus a parapet on each side, standing just over the water.
+  // Bridges: deck plus a parapet on each side.
   const bridgeGeos: THREE.BufferGeometry[] = [];
   for (const br of extra.bridges) {
-    const r = br.rect;
-    bridgeGeos.push(box(r, -0.35, 0.02));
-    const T = 0.3;
-    const H = 0.95;
-    if (br.alongX) {
-      bridgeGeos.push(box({ ...r, z0: r.z0 - T, z1: r.z0 }, -0.35, H));
-      bridgeGeos.push(box({ ...r, z0: r.z1, z1: r.z1 + T }, -0.35, H));
-    } else {
-      bridgeGeos.push(box({ ...r, x0: r.x0 - T, x1: r.x0 }, -0.35, H));
-      bridgeGeos.push(box({ ...r, x0: r.x1, x1: r.x1 + T }, -0.35, H));
+    const { centre: c, dir: d, halfLength: hl, halfWidth: hw } = br;
+    bridgeGeos.push(orientedBox(c.x, c.z, d.x, d.z, hl, hw, -0.35, 0.02));
+    for (const s of [-1, 1]) {
+      const o = hw + 0.15;
+      bridgeGeos.push(orientedBox(c.x - d.z * o * s, c.z + d.x * o * s, d.x, d.z, hl, 0.15, -0.35, 0.95));
     }
   }
-  addMerged(bridgeGeos, bridgeMat);
+  addMerged(bridgeGeos, mat(BRIDGE));
 
   // Plaza centrepieces: a low round step under the key-part pedestal.
-  const pedMat = track(new THREE.MeshLambertMaterial({ color: 0xc9c3b8 }));
+  const pedMat = mat(0xc9c3b8);
   const stepGeo = track(new THREE.CylinderGeometry(1.7, 1.8, 0.16, 12));
   const pedGeo = track(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 8));
   for (const k of layout.markers.keys) {
@@ -139,34 +114,23 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
     group.add(step, ped);
   }
 
-  // A ring of buildings outside the map (gaps where canals run out), on land at street level.
+  // A ring of buildings outside the map, cut where the canals run out.
   const ringRng = new Rng(layout.seed ^ 0x5a5a5a);
   const ringGeos: THREE.BufferGeometry[] = [];
-  const blockedByCanal = (r: Rect) =>
-    extra.canals.some((c) => {
-      const e = { x0: c.x0 - 1, x1: c.x1 + 1, z0: c.z0 - 1, z1: c.z1 + 1 };
-      // Canals that touch the map edge carry on outwards.
-      const out = { ...e };
-      if (c.x0 <= b.x0) out.x0 = -Infinity;
-      if (c.x1 >= b.x1) out.x1 = Infinity;
-      if (c.z0 <= b.z0) out.z0 = -Infinity;
-      if (c.z1 >= b.z1) out.z1 = Infinity;
-      return r.x0 < out.x1 && r.x1 > out.x0 && r.z0 < out.z1 && r.z1 > out.z0;
-    });
-  const ringLot = (r: Rect) => {
-    if (blockedByCanal(r)) return;
-    ringGeos.push(box(r, water - 0.6, ringRng.int(2, 4) * 3.2 + ringRng.range(0, 1.5)));
+  const lot = (r: P.Polygon) => {
+    const h = ringRng.int(2, 4) * 3.2 + ringRng.range(0, 1.5);
+    for (const poly of P.difference(r, canalUnion)) ringGeos.push(extrude(poly, 0, h));
   };
   for (let x = b.x0 - RING; x < b.x1 + RING; ) {
     const w = ringRng.range(5, 10);
-    ringLot({ x0: x, x1: x + w, z0: b.z0 - RING, z1: b.z0 });
-    ringLot({ x0: x, x1: x + w, z0: b.z1, z1: b.z1 + RING });
+    lot(P.rect(x, b.z0 - RING, x + w, b.z0));
+    lot(P.rect(x, b.z1, x + w, b.z1 + RING));
     x += w;
   }
   for (let z = b.z0; z < b.z1; ) {
     const w = Math.min(ringRng.range(5, 10), b.z1 - z);
-    ringLot({ x0: b.x0 - RING, x1: b.x0, z0: z, z1: z + w });
-    ringLot({ x0: b.x1, x1: b.x1 + RING, z0: z, z1: z + w });
+    lot(P.rect(b.x0 - RING, z, b.x0, z + w));
+    lot(P.rect(b.x1, z, b.x1 + RING, z + w));
     z += w;
   }
   addMerged(ringGeos, buildingMat);
@@ -188,8 +152,58 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
   };
 }
 
-function box(r: Rect, y0: number, y1: number): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(r.x1 - r.x0, y1 - y0, r.z1 - r.z0);
-  g.translate((r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2);
-  return g;
+/** Keep only position and normal so geometries from different sources merge. */
+function strip(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  for (const name of Object.keys(geo.attributes)) if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name);
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  geo.clearGroups();
+  return geo;
+}
+
+/** Shape in the map plane: x stays x, map z goes to -y so that rotating -90° about x puts it back. */
+function toShape(poly: P.Polygon): THREE.Shape {
+  const pts = (r: P.Ring) => r.slice(0, -1).map(([x, z]) => new THREE.Vector2(x, -z));
+  const shape = new THREE.Shape(pts(poly[0]));
+  for (const hole of poly.slice(1)) shape.holes.push(new THREE.Path(pts(hole)));
+  return shape;
+}
+
+function flatShape(poly: P.Polygon, y: number): THREE.BufferGeometry {
+  const geo = new THREE.ShapeGeometry(toShape(poly));
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, y, 0);
+  return geo;
+}
+
+function extrude(poly: P.Polygon, y0: number, y1: number): THREE.BufferGeometry {
+  const geo = new THREE.ExtrudeGeometry(toShape(poly), { depth: y1 - y0, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, y0, 0);
+  return geo;
+}
+
+/** Vertical wall following a ring, from y0 to y1. */
+function wallStrip(ring: P.Ring, y0: number, y1: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const [ax, az] = ring[i];
+    const [bx, bz] = ring[i + 1];
+    pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Box centred on (cx, cz) with half extents hu along unit (ux, uz) and hv across it. */
+function orientedBox(cx: number, cz: number, ux: number, uz: number, hu: number, hv: number, y0: number, y1: number): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(hu * 2, y1 - y0, hv * 2);
+  geo.rotateY(-Math.atan2(uz, ux));
+  geo.translate(cx, (y0 + y1) / 2, cz);
+  return geo;
+}
+
+function inShape(mp: P.MultiPolygon, x: number, z: number): boolean {
+  return mp.some((poly) => P.pointInPolygon(poly, x, z));
 }

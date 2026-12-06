@@ -12,6 +12,7 @@
     "layouts": "tsx tools/layouts.ts"
   },
   "dependencies": {
+    "polygon-clipping": "^0.15.7",
     "three": "^0.187.0"
   },
   "devDependencies": {
