@@ -64,7 +64,7 @@ export const DOOR_CATALOGUE: ProceduralDoor[] = (() => {
   return out;
 })();
 
-/** Every door the game can pick: imported assets, then the procedural ones. */
+/** Every door the game can pick: the imported assets, or the procedural stand-ins if none loaded. */
 export function allDoors(): DoorMeta[] {
   const imported: DoorMeta[] = importedDoors().map((d) => ({
     id: d.entry.id,
@@ -77,7 +77,7 @@ export function allDoors(): DoorMeta[] {
     outerWidth: d.entry.outer.width,
     asset: d,
   }));
-  return [...imported, ...DOOR_CATALOGUE];
+  return imported.length ? imported : DOOR_CATALOGUE;
 }
 
 export function doorFromIndex(index: number): DoorMeta {

@@ -42,6 +42,8 @@ export function buildFacades(
   heights: Grid<Float32Array>,
   style: CanalStyle,
   seed: number,
+  /** Keep windows and doors this side of the stage's entrance and exit doors. */
+  keepClear: { x: number; z: number }[] = [],
 ): FacadeParts {
   const rng = new Rng(seed);
   const spec = SPECS[style];
@@ -119,7 +121,11 @@ export function buildFacades(
     const door = style === 'venice' && len > 4 && rng.chance(0.6) ? rng.int(0, cols - 1) : -1;
     const balcony = style === 'venice' && floors > 1 && rng.chance(0.2) ? rng.int(0, cols - 1) : -1;
     offsets.forEach((u, j) => {
+      const wx = f.a.x + f.t.x * u;
+      const wz = f.a.z + f.t.z * u;
+      const nearDoor = keepClear.some((p) => Math.hypot(p.x - wx, p.z - wz) < 2.2);
       for (let k = 0; k < floors; k++) {
+        if (nearDoor && k * FLOOR < 3.2) continue;
         const ground = k === 0;
         if (ground && j === door) {
           // Arched water/street door.

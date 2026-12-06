@@ -12,7 +12,8 @@
     "layouts": "tsx tools/layouts.ts",
     "fetch:polyhaven": "tsx tools/fetch-polyhaven.ts",
     "import:door": "tsx tools/import-door.ts",
-    "credits": "tsx tools/credits.ts"
+    "credits": "tsx tools/credits.ts",
+    "fetch:sketchfab": "tsx tools/fetch-sketchfab.ts"
   },
   "dependencies": {
     "polygon-clipping": "^0.15.7",

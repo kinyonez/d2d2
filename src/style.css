@@ -28,3 +28,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 .controls dt { text-align: right; font-weight: 600; }
 .controls dd { margin: 0; }
 .note { font-size: 13px; opacity: .8; }
+.note a { color: inherit; }

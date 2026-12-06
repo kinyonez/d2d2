@@ -31,4 +31,26 @@ const out = [
   '',
 ];
 writeFileSync('CREDITS.md', out.join('\n'));
+
+// The same list as a page shipped with the game (linked from the title screen).
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const li = (title: string, author: string, source: string, license: string) =>
+  `<li>${source ? `<a href="${esc(source)}">${esc(title)}</a>` : esc(title)} — ${esc(author)} — ${esc(license)}</li>`;
+writeFileSync(
+  'public/credits.html',
+  `<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credits</title>
+<style>body{font:14px/1.6 sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#f4f2ee;color:#222}a{color:#245}h2{margin-top:28px}</style>
+</head><body>
+<h1>Credits</h1>
+<h2>Doors</h2>
+<ul>${doors.map((d) => li(d.title, d.author, d.source, d.license)).join('\n')}</ul>
+<h2>Sound effects</h2>
+<ul>${sounds.length ? sounds.map((c) => li(c.title, c.author, c.source, c.license)).join('\n') : '<li>Synthesised in the game.</li>'}</ul>
+<p>Licences: CC0 = public domain dedication; CC-BY-4.0 = <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>.
+Models were reduced in polygons and texture size for the game.</p>
+</body></html>
+`,
+);
 console.log(`CREDITS.md: ${doors.length} doors, ${sounds.length} sounds`);
