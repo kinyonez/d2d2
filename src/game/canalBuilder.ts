@@ -1,31 +1,23 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as P from '../core/poly';
 import { Rng } from '../core/rng';
 import type { CanalExtra } from '../gen/canal';
 import { Ground, type StageLayout } from '../gen/types';
+import { buildBridge, bridgeHeightAt, buildRoofs } from './canalShapes';
+import { CANAL_LOOKS } from './canalStyles';
 import { buildFacades } from './facades';
+import { colorize, mergeAll } from './geom';
 import type { BuiltLevel } from './level';
-import { makeTexture, type Ps1Texture } from './ps1';
+import { makeTexture, type Ps1Texture, type TextureKind } from './ps1';
 
 /**
- * Canal city 3D (design memo: 水路都市 / 3D化), gray-box stage: building outlines extruded,
- * canals cut below street level with low curbs along walkable banks, bridges as flat decks with
- * parapets. A ring of buildings stands outside the map so the skyline closes.
+ * Canal city 3D (design memo: 水路都市 / 3D化): building outlines extruded in the colours and
+ * materials of the stage's style (canalStyles.ts), with roofs and facade detail; canals cut below
+ * street level with stone curbs along walkable banks; arched masonry bridges you walk up and over.
+ * A ring of buildings stands outside the map so the skyline closes.
  */
 
-// Design memo (テーマ別の色): white buildings, a pink-to-cyan sky, colour from the light.
-const BUILDING = 0xf3f0ea;
-const PAVING = 0xc6bfb3;
-const BANK = 0xa39b8f;
-const WATER = 0x4f93a8;
-const BRIDGE = 0xd8d2c6;
-const TRIM = 0xfbf9f4;
-const GLASS = 0x3a4352;
-const ROOF = 0x8e909c;
-const WOOD = 0xc9b294;
-const SKY_ZENITH = 0x7fd3e6;
-const SKY_HORIZON = 0xf5cad9;
+const WATER = 0x3f7f86;
 
 /** Depth of the building ring outside the map, and how far ground and water run past it. */
 const RING = 24;
@@ -33,63 +25,81 @@ const FAR = RING + 40;
 
 export function buildCanal(layout: StageLayout): BuiltLevel {
   const extra = layout.extra as unknown as CanalExtra;
+  const look = CANAL_LOOKS[extra.style];
   const b = layout.bounds;
   const g = layout.walkable;
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
-  const addMerged = (geos: THREE.BufferGeometry[], mat: THREE.Material) => {
-    if (!geos.length) return;
-    const flat = geos.map((x) => (x.index ? x.toNonIndexed() : x));
-    group.add(new THREE.Mesh(track(mergeGeometries(flat.map(strip))), mat));
-    geos.forEach((x) => x.dispose());
-    flat.forEach((x) => x.dispose());
+  const addMerged = (geos: THREE.BufferGeometry[], mat: THREE.Material, colors = false) => {
+    const merged = mergeAll(geos, colors);
+    if (merged) group.add(new THREE.Mesh(track(merged), mat));
   };
-  const mat = (color: number, side: THREE.Side = THREE.FrontSide, tex?: Ps1Texture) => {
-    const m = track(new THREE.MeshLambertMaterial({ color, side }));
+  const mat = (color: number, side: THREE.Side = THREE.FrontSide, tex?: Ps1Texture, vertexColors = false) => {
+    const m = track(new THREE.MeshLambertMaterial({ color, side, vertexColors }));
     if (tex) m.userData.ps1 = tex;
     return m;
   };
-  const plaster = track(makeTexture('plaster', layout.seed));
-  const cobble = track(makeTexture('cobble', layout.seed + 1));
-  const stone = track(makeTexture('stone', layout.seed + 2));
-  const ripple = track(makeTexture('water', layout.seed + 3));
-  const buildingMat = mat(BUILDING, THREE.FrontSide, { map: plaster, size: 2.5 });
+  const tex = (kind: TextureKind, k: number) => track(makeTexture(kind, layout.seed + k));
+  const wallTex = tex(look.wallTex, 0);
+  const trimTex = tex(look.trimTex, 1);
+  const paving = tex(look.pavingTex, 2);
+  const stone = tex('limestone', 3);
+  const ripple = tex('water', 4);
+  const tiles = tex('rooftiles', 5);
+  const wood = tex('wood', 6);
   const waterY = -extra.waterDepth;
+  const rng = new Rng(layout.seed ^ 0x2b2b2b);
+  const pickWall = () => look.walls[Math.floor(rng.next() * look.walls.length)];
 
   const canalUnion = P.union(...(extra.canals.map((c) => P.bufferPolyline(c.pts, c.width)) as [P.MultiPolygon, ...P.MultiPolygon[]]));
 
   // Street level everywhere except the canals, carried out past the ring.
   const ground = P.difference(P.rect(b.x0 - FAR, b.z0 - FAR, b.x1 + FAR, b.z1 + FAR), canalUnion);
-  addMerged(ground.map((poly) => flatShape(poly, 0)), mat(PAVING, THREE.FrontSide, { map: cobble, size: 1.6 }));
+  addMerged(ground.map((poly) => flatShape(poly, 0)), mat(look.paving, THREE.FrontSide, { map: paving, size: 2.4 }));
 
   // Canal walls down to below the water, and the water itself.
   const walls: THREE.BufferGeometry[] = [];
   for (const poly of canalUnion) for (const ring of poly) walls.push(wallStrip(ring, waterY - 0.8, 0));
-  addMerged(walls, mat(BANK, THREE.DoubleSide, { map: stone, size: 2 }));
+  addMerged(walls, mat(look.bank, THREE.DoubleSide, { map: stone, size: 2 }));
   // Water: one colour, a slow drifting pattern.
   addMerged(canalUnion.map((poly) => flatShape(poly, waterY)), mat(WATER, THREE.FrontSide, { map: ripple, size: 6, flow: [0.02, 0.035] }));
 
-  // Buildings.
-  addMerged(
-    extra.buildings.map((bd) => extrude(bd.poly, 0, bd.height)),
-    buildingMat,
-  );
+  // Buildings, each in its own colour from the style's palette.
+  const wallMat = mat(0xffffff, THREE.FrontSide, { map: wallTex, size: look.wallTexSize }, true);
+  const coloured = extra.buildings.map((bd) => ({ ...bd, color: pickWall() }));
+  addMerged(coloured.map((bd) => colorize(extrude(bd.poly, 0, bd.height), bd.color)), wallMat, true);
 
-  // Facade ornament in the stage's style.
-  const facades = buildFacades(extra.buildings, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c, [layout.markers.entrance.pos, layout.markers.exit.pos]);
-  addMerged(facades.trim, mat(TRIM, THREE.FrontSide, { map: plaster, size: 2.5 }));
-  addMerged(facades.glass, mat(GLASS, THREE.DoubleSide));
-  addMerged(facades.roof, mat(ROOF, THREE.DoubleSide, { map: stone, size: 1.5 }));
-  addMerged(facades.wood, mat(WOOD, THREE.FrontSide, { map: stone, size: 0.8 }));
+  // Roofs.
+  const roofs = buildRoofs(coloured, look, () => rng.next());
+  addMerged(roofs.roof, mat(look.roof, THREE.DoubleSide, { map: tiles, size: 1.2 }));
+  addMerged(roofs.gables.map((x) => colorize(x.geo, x.color)), mat(0xffffff, THREE.DoubleSide, { map: wallTex, size: look.wallTexSize }, true), true);
+  addMerged(roofs.domes.map((x) => colorize(x.geo, x.color)), mat(0xffffff, THREE.FrontSide, undefined, true), true);
+  addMerged(roofs.trim, mat(look.trim, THREE.FrontSide, { map: trimTex, size: 2 }));
+
+  // Facade detail in the stage's style.
+  const isWater = (x: number, z: number) => {
+    const c = cellAt(x, z);
+    return c >= 0 && layout.ground.data[c] === Ground.Water;
+  };
+  const facades = buildFacades(extra.buildings, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c, [layout.markers.entrance.pos, layout.markers.exit.pos], isWater);
+  addMerged(facades.trim, mat(look.trim, THREE.FrontSide, { map: trimTex, size: 1.5 }));
+  addMerged(facades.plinth, mat(look.plinth, THREE.FrontSide, { map: stone, size: 1.5 }));
+  addMerged(facades.glass, mat(look.glass, THREE.DoubleSide));
+  addMerged(facades.wood, mat(look.wood, THREE.FrontSide, { map: wood, size: 1.2 }));
+  addMerged(facades.shutters, mat(look.shutters ?? look.wood, THREE.FrontSide, { map: wood, size: 0.8 }));
+  addMerged(facades.accent, mat(look.accent, THREE.FrontSide, { map: wood, size: 1.2 }));
+  addMerged(facades.eaves, mat(look.roof, THREE.DoubleSide, { map: tiles, size: 1 }));
+  addMerged(facades.poles, mat(look.wood));
+  addMerged(facades.lantern, mat(look.lanterns ?? 0xc8281e, THREE.FrontSide, undefined));
 
   // Curbs along the banks, where the bank is street (not a building, not a bridge).
   const curbs: THREE.BufferGeometry[] = [];
-  const cellAt = (x: number, z: number) => {
+  function cellAt(x: number, z: number) {
     const cx = g.cx(x);
     const cz = g.cz(z);
     return g.inside(cx, cz) ? g.idx(cx, cz) : -1;
-  };
+  }
   for (const poly of canalUnion)
     for (const ring of poly)
       for (let i = 0; i + 1 < ring.length; i++) {
@@ -112,30 +122,37 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
           curbs.push(orientedBox(mx + nx * 0.11, mz + nz * 0.11, tx, tz, len / pieces / 2 + 0.02, 0.11, 0, 0.3));
         }
       }
-  addMerged(curbs, mat(BANK, THREE.FrontSide, { map: stone, size: 2 }));
+  addMerged(curbs, mat(look.trim, THREE.FrontSide, { map: stone, size: 2 }));
 
-  // Bridges: deck plus a parapet on each side.
-  const bridgeGeos: THREE.BufferGeometry[] = [];
+  // Arched masonry bridges, stepped where the style has steps.
+  const bridgeStone: THREE.BufferGeometry[] = [];
+  const bridgeRail: THREE.BufferGeometry[] = [];
   for (const br of extra.bridges) {
-    const { centre: c, dir: d, halfLength: hl, halfWidth: hw } = br;
-    bridgeGeos.push(orientedBox(c.x, c.z, d.x, d.z, hl, hw, -0.35, 0.02));
-    for (const s of [-1, 1]) {
-      const o = hw + 0.15;
-      bridgeGeos.push(orientedBox(c.x - d.z * o * s, c.z + d.x * o * s, d.x, d.z, hl, 0.15, -0.35, 0.95));
-    }
+    const parts = buildBridge(br, look, waterY);
+    bridgeStone.push(...parts.stone);
+    bridgeRail.push(...parts.rail);
   }
-  addMerged(bridgeGeos, mat(BRIDGE, THREE.FrontSide, { map: stone, size: 2 }));
+  addMerged(bridgeStone, mat(look.bridge.stone, THREE.FrontSide, { map: stone, size: 1.6 }));
+  addMerged(bridgeRail, mat(look.bridge.stone, THREE.DoubleSide, { map: stone, size: 1.2 }));
 
-  // Plaza centrepieces: a low round step under the key-part pedestal.
-  const pedMat = mat(0xc9c3b8);
-  const stepGeo = track(new THREE.CylinderGeometry(1.7, 1.8, 0.16, 12));
-  const pedGeo = track(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 8));
+  // Plaza centrepieces under the key parts: a Venetian wellhead, a stone lantern base, a fountain.
+  const pedMat = mat(look.trim, THREE.FrontSide, { map: stone, size: 1 });
   for (const k of layout.markers.keys) {
-    const step = new THREE.Mesh(stepGeo, pedMat);
-    step.position.set(k.pos.x, 0.08, k.pos.z);
-    const ped = new THREE.Mesh(pedGeo, pedMat);
-    ped.position.set(k.pos.x, 0.45, k.pos.z);
-    group.add(step, ped);
+    const parts: THREE.BufferGeometry[] = [];
+    if (extra.style === 'venice') {
+      parts.push(new THREE.CylinderGeometry(1.0, 1.1, 0.2, 8).translate(0, 0.1, 0));
+      parts.push(new THREE.CylinderGeometry(0.62, 0.66, 0.85, 8).translate(0, 0.62, 0));
+    } else if (extra.style === 'chinese') {
+      parts.push(new THREE.BoxGeometry(1.6, 0.2, 1.6).translate(0, 0.1, 0));
+      parts.push(new THREE.BoxGeometry(0.6, 0.75, 0.6).translate(0, 0.57, 0));
+      parts.push(new THREE.BoxGeometry(0.9, 0.12, 0.9).translate(0, 1.0, 0));
+    } else {
+      parts.push(new THREE.CylinderGeometry(1.5, 1.55, 0.45, 12).translate(0, 0.22, 0));
+      parts.push(new THREE.CylinderGeometry(0.22, 0.3, 0.95, 8).translate(0, 0.47, 0));
+    }
+    const m = new THREE.Mesh(track(mergeAll(parts)!), pedMat);
+    m.position.set(k.pos.x, 0, k.pos.z);
+    group.add(m);
   }
 
   // A ring of buildings outside the map, cut where the canals run out.
@@ -143,7 +160,8 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
   const ringGeos: THREE.BufferGeometry[] = [];
   const lot = (r: P.Polygon) => {
     const h = ringRng.int(2, 4) * 3.2 + ringRng.range(0, 1.5);
-    for (const poly of P.difference(r, canalUnion)) ringGeos.push(extrude(poly, 0, h));
+    const c = pickWall();
+    for (const poly of P.difference(r, canalUnion)) ringGeos.push(colorize(extrude(poly, 0, h), c));
   };
   for (let x = b.x0 - RING; x < b.x1 + RING; ) {
     const w = ringRng.range(5, 10);
@@ -157,32 +175,24 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
     lot(P.rect(b.x1, z, b.x1 + RING, z + w));
     z += w;
   }
-  addMerged(ringGeos, buildingMat);
+  addMerged(ringGeos, wallMat, true);
 
-  // Soft daylight; walls facing different ways read apart.
-  group.add(new THREE.HemisphereLight(0xd0f0ff, 0xf6e0e8, 2.8));
-  const sun = new THREE.DirectionalLight(0xfff2e0, 1.6);
+  // Daylight from the style's sky.
+  group.add(new THREE.HemisphereLight(look.light.sky, look.light.ground, 2.4));
+  const sun = new THREE.DirectionalLight(look.light.sun, 1.8);
   sun.position.set(0.5, 1, 0.3);
   group.add(sun);
 
   return {
     group,
-    background: new THREE.Color(SKY_HORIZON),
-    fog: { color: new THREE.Color(SKY_HORIZON), near: 12, far: 70 },
-    sky: { zenith: SKY_ZENITH, horizon: SKY_HORIZON },
-    groundAt: () => 0,
+    background: new THREE.Color(look.sky.horizon),
+    fog: { color: new THREE.Color(look.sky.horizon), near: 14, far: 80 },
+    sky: look.sky,
+    groundAt: (x, z) => bridgeHeightAt(extra.bridges, look, x, z) ?? 0,
     dispose() {
       disposables.forEach((d) => d.dispose());
     },
   };
-}
-
-/** Keep only position and normal so geometries from different sources merge. */
-function strip(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  for (const name of Object.keys(geo.attributes)) if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name);
-  if (!geo.attributes.normal) geo.computeVertexNormals();
-  geo.clearGroups();
-  return geo;
 }
 
 /** Shape in the map plane: x stays x, map z goes to -y so that rotating -90° about x puts it back. */

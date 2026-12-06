@@ -3,39 +3,26 @@ import type { Grid } from '../core/grid';
 import * as P from '../core/poly';
 import { Rng } from '../core/rng';
 import type { CanalStyle } from '../gen/canal';
+import { CANAL_LOOKS } from './canalStyles';
 import { wallArch, wallBox, wallFrame, type WallFrame } from './geom';
 
 /**
- * Facade ornament for the canal city (design memo: 様式の割り当て / 3D化 — ファサード), made from
- * the building outlines. One style per stage:
- * - venice: arched windows, string courses, a cornice, balconies, funnel chimneys, arched doors;
- * - chinese: lattice windows, a little eave at every floor and a deep sloping roof eave;
- * - levant: small windows, wooden oriel screens (mashrabiya), crenellated parapets.
+ * Facade detail for the canal city (design memo: 様式の割り当て / 3D化 — ファサード), built from the
+ * building outlines in the stage's style (see canalStyles.ts):
+ * - venice: Istrian-stone window surrounds with round or Gothic heads, green shutters, balconies
+ *   with balusters, string courses and cornices, arched street doors and water doors with
+ *   mooring poles, funnel chimneys;
+ * - chinese: dark timber lattice windows over wooden aprons, plank shopfronts on the street, small
+ *   eaves at each floor, red lanterns at the doors;
+ * - levant: small pointed-arch windows, carved wooden oriels, arched blue doors in stone
+ *   surrounds, a tile band under the cornice.
  * Only walls that face open ground (street, plaza, water) are dressed.
  */
 
-export interface FacadeParts {
-  trim: THREE.BufferGeometry[];
-  glass: THREE.BufferGeometry[];
-  roof: THREE.BufferGeometry[];
-  wood: THREE.BufferGeometry[];
-}
+export type FacadePart = 'trim' | 'plinth' | 'glass' | 'wood' | 'shutters' | 'accent' | 'eaves' | 'lantern' | 'poles';
+export type FacadeParts = Record<FacadePart, THREE.BufferGeometry[]>;
 
 const FLOOR = 3.2;
-
-interface StyleSpec {
-  spacing: number;
-  winW: number;
-  winH: number;
-  arch: 'round' | 'pointed' | null;
-  bands: boolean;
-}
-
-const SPECS: Record<CanalStyle, StyleSpec> = {
-  venice: { spacing: 2.0, winW: 0.9, winH: 1.5, arch: 'round', bands: true },
-  chinese: { spacing: 2.4, winW: 1.1, winH: 1.3, arch: null, bands: false },
-  levant: { spacing: 2.6, winW: 0.7, winH: 1.0, arch: null, bands: true },
-};
 
 export function buildFacades(
   buildings: { poly: P.Polygon; height: number }[],
@@ -44,10 +31,11 @@ export function buildFacades(
   seed: number,
   /** Keep windows and doors this side of the stage's entrance and exit doors. */
   keepClear: { x: number; z: number }[] = [],
+  isWater: (x: number, z: number) => boolean = () => false,
 ): FacadeParts {
   const rng = new Rng(seed);
-  const spec = SPECS[style];
-  const out: FacadeParts = { trim: [], glass: [], roof: [], wood: [] };
+  const look = CANAL_LOOKS[style];
+  const out: FacadeParts = { trim: [], plinth: [], glass: [], wood: [], shutters: [], accent: [], eaves: [], lantern: [], poles: [] };
   // Open ground beside a wall: inside the map and not under a building.
   const open = (x: number, z: number) => {
     const cx = heights.cx(x);
@@ -59,7 +47,8 @@ export function buildFacades(
     const ring = bd.poly[0];
     const H = bd.height;
     const floors = Math.max(1, Math.round(H / FLOOR));
-    const pointed = style === 'venice' && rng.chance(0.35);
+    const gothic = style === 'venice' && rng.chance(0.4);
+    const shuttered = look.shutters !== null && rng.chance(0.6);
     let dressed = 0;
     for (let i = 0; i + 1 < ring.length; i++) {
       const p = { x: ring[i][0], z: ring[i][1] };
@@ -69,22 +58,23 @@ export function buildFacades(
       const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
       let n = { x: (q.z - p.z) / len, z: -(q.x - p.x) / len };
       if (P.pointInPolygon(bd.poly, mid.x + n.x * 0.05, mid.z + n.z * 0.05)) n = { x: -n.x, z: -n.z };
-      if (!open(mid.x + n.x * 0.8, mid.z + n.z * 0.8)) continue;
+      const front = { x: mid.x + n.x * 0.8, z: mid.z + n.z * 0.8 };
+      if (!open(front.x, front.z)) continue;
       dressed++;
       const { f } = wallFrame(p, q, n);
-      dressWall(f, len, H, floors, pointed);
+      dressWall(f, len, H, floors, gothic, shuttered, isWater(front.x, front.z));
     }
     // Venetian funnel chimneys on some roofs.
-    if (style === 'venice' && dressed && rng.chance(0.45)) {
+    if (style === 'venice' && dressed && rng.chance(0.5)) {
       const b = P.bounds(bd.poly);
       for (let k = 0; k < 6; k++) {
         const x = rng.range(b.x0 + 0.6, b.x1 - 0.6);
         const z = rng.range(b.z0 + 0.6, b.z1 - 0.6);
         if (!P.pointInPolygon(bd.poly, x, z) || P.edgeDist2(bd.poly, x, z) < 0.5) continue;
-        const stack = new THREE.CylinderGeometry(0.22, 0.22, 1.4, 6);
-        stack.translate(x, H + 0.7, z);
-        const funnel = new THREE.CylinderGeometry(0.48, 0.2, 0.7, 6);
-        funnel.translate(x, H + 1.75, z);
+        const stack = new THREE.CylinderGeometry(0.22, 0.22, 2.2, 6);
+        stack.translate(x, H + 1.1, z);
+        const funnel = new THREE.CylinderGeometry(0.5, 0.2, 0.8, 6);
+        funnel.translate(x, H + 2.6, z);
         out.trim.push(stack, funnel);
         break;
       }
@@ -92,79 +82,149 @@ export function buildFacades(
   }
   return out;
 
-  function dressWall(f: WallFrame, len: number, H: number, floors: number, pointed: boolean) {
-    const { trim, glass, roof, wood } = out;
-    // Plinth.
-    trim.push(wallBox(f, 0, len, 0, 0.45, 0, 0.07));
+  function dressWall(f: WallFrame, len: number, H: number, floors: number, gothic: boolean, shuttered: boolean, onWater: boolean) {
+    const { trim, plinth, glass, wood, shutters, accent, eaves, lantern, poles } = out;
+    // Footing / damp band.
+    plinth.push(wallBox(f, 0, len, 0, look.plinthHeight, 0, 0.06));
     // Floor lines.
     for (let k = 1; k < floors; k++) {
       const y = k * FLOOR;
-      if (spec.bands) trim.push(wallBox(f, -0.05, len + 0.05, y - 0.08, y + 0.08, 0, 0.11));
-      if (style === 'chinese') roof.push(wallBox(f, -0.3, len + 0.3, y - 0.1, y, 0, 0.7, 0.42));
+      if (style === 'venice') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.1, y + 0.06, 0, 0.12));
+      if (style === 'levant') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.06, y + 0.06, 0, 0.08));
+      if (style === 'chinese') eaves.push(wallBox(f, -0.3, len + 0.3, y - 0.1, y, 0, 0.75, 0.45));
     }
-    // Roof line.
+    // Roof line (pitched roofs are added over it by the builder).
     if (style === 'venice') {
-      trim.push(wallBox(f, -0.22, len + 0.22, H - 0.18, H, 0, 0.26));
-      trim.push(wallBox(f, -0.12, len + 0.12, H - 0.36, H - 0.18, 0, 0.14));
-    } else if (style === 'chinese') {
-      roof.push(wallBox(f, -0.9, len + 0.9, H - 0.16, H, -0.2, 1.3, 0.45));
-      roof.push(wallBox(f, -0.2, len + 0.2, H, H + 0.25, -0.25, 0.05));
-    } else {
-      trim.push(wallBox(f, -0.05, len + 0.05, H - 0.12, H, 0, 0.1));
-      for (let u = 0.2; u + 0.45 <= len - 0.1; u += 0.9) trim.push(wallBox(f, u, u + 0.45, H, H + 0.55, -0.3, 0));
+      trim.push(wallBox(f, -0.24, len + 0.24, H - 0.2, H, 0, 0.3));
+      trim.push(wallBox(f, -0.14, len + 0.14, H - 0.38, H - 0.2, 0, 0.16));
+      // Dentils under the cornice.
+      for (let u = 0.15; u < len - 0.1; u += 0.32) trim.push(wallBox(f, u, u + 0.14, H - 0.5, H - 0.38, 0, 0.12));
+    } else if (style === 'levant') {
+      accent.push(wallBox(f, 0, len, H - 0.75, H - 0.5, 0, 0.03));
+      trim.push(wallBox(f, -0.08, len + 0.08, H - 0.14, H, 0, 0.14));
     }
 
-    // Windows in columns, centred on the wall.
+    const spec = {
+      venice: { spacing: 2.0, w: 0.9, h: 1.7 },
+      chinese: { spacing: 2.4, w: 1.2, h: 1.2 },
+      levant: { spacing: 2.6, w: 0.75, h: 1.1 },
+    }[style];
+    if (len < spec.w + 0.8) return;
     const cols = Math.floor((len - 1.0) / spec.spacing) + 1;
-    if (len < spec.winW + 0.8) return;
     const offsets = Array.from({ length: cols }, (_, j) => len / 2 + (j - (cols - 1) / 2) * spec.spacing);
-    const door = style === 'venice' && len > 4 && rng.chance(0.6) ? rng.int(0, cols - 1) : -1;
-    const balcony = style === 'venice' && floors > 1 && rng.chance(0.2) ? rng.int(0, cols - 1) : -1;
+    const doorCol = len > 2.4 ? rng.int(0, cols - 1) : -1;
+    const balcony = style === 'venice' && floors > 1 && rng.chance(0.3) ? rng.int(0, cols - 1) : -1;
     offsets.forEach((u, j) => {
       const wx = f.a.x + f.t.x * u;
       const wz = f.a.z + f.t.z * u;
-      const nearDoor = keepClear.some((p) => Math.hypot(p.x - wx, p.z - wz) < 2.2);
+      if (keepClear.some((p) => Math.hypot(p.x - wx, p.z - wz) < 2.4)) return;
       for (let k = 0; k < floors; k++) {
-        if (nearDoor && k * FLOOR < 3.2) continue;
         const ground = k === 0;
-        if (ground && j === door) {
-          // Arched water/street door.
-          const w = 1.2;
-          trim.push(wallBox(f, u - w / 2 - 0.15, u + w / 2 + 0.15, 0, 2.3, 0, 0.06));
-          glass.push(wallBox(f, u - w / 2, u + w / 2, 0, 2.2, 0, 0.08));
-          trim.push(wallArch(f, u, 2.3, 0.061, w / 2 + 0.15));
-          glass.push(wallArch(f, u, 2.2, 0.081, w / 2));
+        if (ground && j === doorCol) {
+          door(f, u, onWater);
           continue;
         }
-        if (ground && rng.chance(0.5)) continue;
-        const w = spec.winW * (ground ? 0.8 : 1);
-        const h = spec.winH * (ground ? 0.8 : 1);
-        const y0 = k * FLOOR + (ground ? 1.0 : 0.85);
-        if (y0 + h + 0.6 > H) continue;
-        if (style === 'levant' && !ground && rng.chance(0.25)) {
-          // Mashrabiya: a closed wooden oriel with a little cap.
-          wood.push(wallBox(f, u - w / 2 - 0.3, u + w / 2 + 0.3, y0 - 0.3, y0 + h + 0.4, 0, 0.5));
-          trim.push(wallBox(f, u - w / 2 - 0.38, u + w / 2 + 0.38, y0 + h + 0.4, y0 + h + 0.52, 0, 0.58));
+        if (ground && style === 'chinese' && !onWater) {
+          // Shopfront: a run of vertical planks with a lintel beam.
+          wood.push(wallBox(f, u - spec.spacing / 2 + 0.15, u + spec.spacing / 2 - 0.15, look.plinthHeight, 2.5, 0, 0.06));
+          for (let x = u - spec.spacing / 2 + 0.4; x < u + spec.spacing / 2 - 0.2; x += 0.4) trim.push(wallBox(f, x - 0.02, x + 0.02, look.plinthHeight, 2.5, 0, 0.08));
+          trim.push(wallBox(f, u - spec.spacing / 2, u + spec.spacing / 2, 2.5, 2.7, 0, 0.14));
           continue;
         }
-        // Frame, pane, sill.
-        trim.push(wallBox(f, u - w / 2 - 0.12, u + w / 2 + 0.12, y0 - 0.12, y0 + h + 0.12, 0, 0.05));
-        glass.push(wallBox(f, u - w / 2, u + w / 2, y0, y0 + h, 0, 0.07));
-        trim.push(wallBox(f, u - w / 2 - 0.16, u + w / 2 + 0.16, y0 - 0.16, y0 - 0.04, 0, 0.14));
-        if (spec.arch) {
-          trim.push(wallArch(f, u, y0 + h + 0.12, 0.051, w / 2 + 0.12, pointed));
-          glass.push(wallArch(f, u, y0 + h, 0.071, w / 2, pointed));
-        }
-        if (style === 'chinese') {
-          // Lattice bars.
-          trim.push(wallBox(f, u - 0.03, u + 0.03, y0, y0 + h, 0, 0.09));
-          trim.push(wallBox(f, u - w / 2, u + w / 2, y0 + h / 2 - 0.03, y0 + h / 2 + 0.03, 0, 0.09));
-        }
+        if (ground && rng.chance(0.4)) continue;
+        const w = spec.w * (ground ? 0.85 : 1);
+        const h = spec.h * (ground ? 0.8 : 1);
+        const y0 = k * FLOOR + (ground ? 1.1 : 0.85);
+        if (y0 + h + 0.7 > H) continue;
+        window(f, u, y0, w, h, gothic, shuttered && !ground);
         if (j === balcony && k === 1) {
-          trim.push(wallBox(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 - 0.25, y0 - 0.1, 0, 0.75));
-          trim.push(wallBox(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 - 0.1, y0 + 0.75, 0.68, 0.75));
+          // Stone balcony with balusters.
+          trim.push(wallBox(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 - 0.3, y0 - 0.12, 0, 0.7));
+          for (let x = u - w / 2 - 0.42; x <= u + w / 2 + 0.42; x += 0.16) trim.push(wallBox(f, x - 0.03, x + 0.03, y0 - 0.12, y0 + 0.62, 0.58, 0.64));
+          trim.push(wallBox(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 + 0.62, y0 + 0.72, 0.52, 0.7));
         }
       }
     });
+
+    function window(f: WallFrame, u: number, y0: number, w: number, h: number, pointedHead: boolean, withShutters: boolean) {
+      if (style === 'venice') {
+        // Istrian stone surround, arched head, sill; shutters folded back either side.
+        trim.push(wallBox(f, u - w / 2 - 0.14, u + w / 2 + 0.14, y0 - 0.1, y0 + h, 0, 0.06));
+        trim.push(wallArch(f, u, y0 + h, 0.061, w / 2 + 0.14, pointedHead));
+        glass.push(wallBox(f, u - w / 2, u + w / 2, y0, y0 + h, 0, 0.07));
+        glass.push(wallArch(f, u, y0 + h, 0.071, w / 2, pointedHead));
+        trim.push(wallBox(f, u - w / 2 - 0.2, u + w / 2 + 0.2, y0 - 0.2, y0 - 0.08, 0, 0.16));
+        // Mullion.
+        trim.push(wallBox(f, u - 0.03, u + 0.03, y0, y0 + h, 0, 0.09));
+        if (withShutters)
+          for (const s of [-1, 1]) {
+            const a = u + s * (w / 2 + 0.18);
+            shutters.push(wallBox(f, a - (s < 0 ? w / 2 : 0), a + (s > 0 ? w / 2 : 0), y0, y0 + h, 0, 0.05));
+          }
+      } else if (style === 'chinese') {
+        // Timber frame, lattice and a wooden apron below.
+        trim.push(wallBox(f, u - w / 2 - 0.1, u + w / 2 + 0.1, y0 - 0.1, y0 + h + 0.1, 0, 0.06));
+        glass.push(wallBox(f, u - w / 2, u + w / 2, y0, y0 + h, 0, 0.07));
+        for (let x = 1; x < 4; x++) trim.push(wallBox(f, u - w / 2 + (w * x) / 4 - 0.025, u - w / 2 + (w * x) / 4 + 0.025, y0, y0 + h, 0, 0.09));
+        for (let y = 1; y < 3; y++) trim.push(wallBox(f, u - w / 2, u + w / 2, y0 + (h * y) / 3 - 0.025, y0 + (h * y) / 3 + 0.025, 0, 0.09));
+        wood.push(wallBox(f, u - w / 2 - 0.1, u + w / 2 + 0.1, y0 - 0.75, y0 - 0.1, 0, 0.06));
+      } else {
+        if (rng.chance(0.25) && y0 > 2) {
+          // Mashrabiya oriel: a wooden box with slatted front and a little roof.
+          wood.push(wallBox(f, u - w / 2 - 0.3, u + w / 2 + 0.3, y0 - 0.4, y0 + h + 0.3, 0, 0.55));
+          for (let y = y0 - 0.25; y < y0 + h + 0.2; y += 0.15) trim.push(wallBox(f, u - w / 2 - 0.25, u + w / 2 + 0.25, y, y + 0.03, 0.55, 0.58));
+          trim.push(wallBox(f, u - w / 2 - 0.4, u + w / 2 + 0.4, y0 + h + 0.3, y0 + h + 0.42, 0, 0.65));
+          wood.push(wallBox(f, u - 0.08, u + 0.08, y0 - 0.9, y0 - 0.4, 0, 0.35));
+          return;
+        }
+        // Pointed arch window in a stone surround, wooden frame.
+        trim.push(wallBox(f, u - w / 2 - 0.12, u + w / 2 + 0.12, y0 - 0.1, y0 + h, 0, 0.05));
+        trim.push(wallArch(f, u, y0 + h, 0.051, w / 2 + 0.12, true));
+        wood.push(wallBox(f, u - w / 2, u + w / 2, y0, y0 + h, 0, 0.06));
+        glass.push(wallBox(f, u - w / 2 + 0.06, u + w / 2 - 0.06, y0 + 0.06, y0 + h, 0, 0.07));
+        glass.push(wallArch(f, u, y0 + h, 0.071, w / 2 - 0.06, true));
+      }
+    }
+
+    function door(f: WallFrame, u: number, water: boolean) {
+      const w = style === 'chinese' ? 1.4 : 1.2;
+      const h = style === 'venice' ? 2.3 : 2.4;
+      if (style === 'chinese') {
+        // Double plank door in a heavy timber frame, a lantern either side.
+        trim.push(wallBox(f, u - w / 2 - 0.16, u + w / 2 + 0.16, 0, h + 0.2, 0, 0.08));
+        wood.push(wallBox(f, u - w / 2, u + w / 2, 0, h, 0, 0.1));
+        trim.push(wallBox(f, u - 0.02, u + 0.02, 0, h, 0, 0.12));
+        if (look.lanterns !== null)
+          for (const s of [-1, 1]) {
+            const lx = u + s * (w / 2 + 0.45);
+            const body = new THREE.CylinderGeometry(0.18, 0.18, 0.36, 8);
+            const cap = new THREE.CylinderGeometry(0.1, 0.1, 0.06, 6);
+            const at = { x: f.a.x + f.t.x * lx + f.n.x * 0.35, z: f.a.z + f.t.z * lx + f.n.z * 0.35 };
+            body.translate(at.x, h + 0.1, at.z);
+            cap.translate(at.x, h + 0.31, at.z);
+            lantern.push(body);
+            trim.push(cap);
+          }
+        return;
+      }
+      // Stone surround with an arched (Venice) or pointed (Levant) head, wooden door.
+      const pointed = style === 'levant';
+      trim.push(wallBox(f, u - w / 2 - 0.18, u + w / 2 + 0.18, 0, h, 0, 0.07));
+      trim.push(wallArch(f, u, h, 0.071, w / 2 + 0.18, pointed));
+      const leaf = style === 'levant' ? accent : wood;
+      leaf.push(wallBox(f, u - w / 2, u + w / 2, 0, h, 0, 0.09));
+      leaf.push(wallArch(f, u, h, 0.091, w / 2, pointed));
+      if (style === 'venice' && water) {
+        // Striped mooring poles in the water before a water door.
+        for (const s of [-1, 1]) {
+          const at = { x: f.a.x + f.t.x * (u + s * 1.1) + f.n.x * 1.3, z: f.a.z + f.t.z * (u + s * 1.1) + f.n.z * 1.3 };
+          for (let k = 0; k < 6; k++) {
+            const seg = new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6);
+            seg.translate(at.x, -1.0 + k * 0.5 + 0.25, at.z);
+            (k % 2 ? trim : poles).push(seg);
+          }
+        }
+      }
+    }
   }
 }

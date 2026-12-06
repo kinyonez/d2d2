@@ -15,12 +15,14 @@ import { makeTexture, type Ps1Texture } from './ps1';
  */
 
 
-// Design memo (テーマ別の色): near-white architecture; colour comes from the sky-tinted light.
-const WALL = 0xf2efe9;
-const FLOOR = 0xcfc8bc;
-const CEILING = 0xe8e4dc;
-const FOG = 0xeee0e6;
-const TRIM = 0xe3dacb;
+// A baroque palace: cream stucco, checkered marble floors, silk-hung rooms, gilding, warm light.
+const WALL = 0xefe3c8;
+const FLOOR = 0xffffff;
+const CEILING = 0xe9dcc0;
+const FOG = 0xe6d6b8;
+const TRIM = 0xf2e8d2;
+const GOLD = 0xc9a24a;
+const DARK_MARBLE = 0x3c4a40;
 
 export interface ShellLook {
   wall: number;
@@ -88,38 +90,74 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
 
   const plaster = track(makeTexture('plaster', layout.seed));
-  const stone = track(makeTexture('stone', layout.seed + 1));
+  const marble = track(makeTexture('marble', layout.seed + 1));
+  const damask = track(makeTexture('damask', layout.seed + 2));
   const textured = (m: THREE.MeshLambertMaterial, tex: Ps1Texture) => ((m.userData.ps1 = tex), track(m));
   buildShell(layout, group, track, {
     wall: WALL,
     floor: FLOOR,
     ceiling: CEILING,
-    wallTex: { map: plaster, size: 2 },
-    floorTex: { map: stone, size: 2 },
-    ceilingTex: { map: plaster, size: 2 },
+    wallTex: { map: plaster, size: 2.5 },
+    floorTex: { map: marble, size: 1.8 },
+    ceilingTex: { map: plaster, size: 3 },
   });
 
-  // Ornament: mouldings, pilasters, architraves, ceiling beams.
+  // Ornament: mouldings, pilasters, silk panels, gilding, coffered ceilings.
   const decor = buildPalaceDecor(layout);
   const trimMat = textured(new THREE.MeshLambertMaterial({ color: TRIM }), { map: plaster, size: 1.5 });
-  const trim = mergeAll(decor.trim);
-  if (trim) group.add(new THREE.Mesh(track(trim), trimMat));
-  const beams = mergeAll(decor.beams);
-  if (beams) group.add(new THREE.Mesh(track(beams), trimMat));
+  const goldMat = track(new THREE.MeshLambertMaterial({ color: GOLD, emissive: 0x2a1c00 }));
+  const darkMat = textured(new THREE.MeshLambertMaterial({ color: DARK_MARBLE }), { map: marble, size: 0.8 });
+  const silkMat = textured(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), { map: damask, size: 0.9 });
+  const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, colors = false) => {
+    const g = mergeAll(geos, colors);
+    if (g) group.add(new THREE.Mesh(track(g), mat));
+  };
+  add(decor.trim, trimMat);
+  add(decor.beams, trimMat);
+  add(decor.gold, goldMat);
+  add(decor.skirting, darkMat);
+  add(decor.panels, silkMat, true);
 
-  // Pedestals for the key parts.
-  const pedMat = track(new THREE.MeshLambertMaterial({ color: 0x9a948a }));
-  const pedGeo = track(new THREE.CylinderGeometry(0.28, 0.34, 0.9, 8));
+  // Chandeliers in the larger rooms: chain, gilded ring with candle arms, crystal drops.
+  const chandGold: THREE.BufferGeometry[] = [];
+  const candles: THREE.BufferGeometry[] = [];
+  const flames: THREE.BufferGeometry[] = [];
+  for (const r of layout.regions) {
+    if (r.kind !== 'room' || r.ceiling === undefined) continue;
+    const rect = regionRect(r.poly);
+    if ((rect.x1 - rect.x0) * (rect.z1 - rect.z0) < 30) continue;
+    const cx = (rect.x0 + rect.x1) / 2;
+    const cz = (rect.z0 + rect.z1) / 2;
+    const y = r.ceiling - 1.8;
+    chandGold.push(new THREE.CylinderGeometry(0.03, 0.03, 1.8, 4).translate(cx, y + 0.9, cz));
+    chandGold.push(new THREE.TorusGeometry(0.6, 0.05, 4, 16).rotateX(Math.PI / 2).translate(cx, y, cz));
+    chandGold.push(new THREE.SphereGeometry(0.16, 8, 6).translate(cx, y - 0.1, cz));
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const px = cx + Math.cos(a) * 0.6;
+      const pz = cz + Math.sin(a) * 0.6;
+      candles.push(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 5).translate(px, y + 0.13, pz));
+      flames.push(new THREE.OctahedronGeometry(0.05, 0).translate(px, y + 0.29, pz));
+      flames.push(new THREE.OctahedronGeometry(0.06, 0).scale(1, 1.6, 1).translate(cx + Math.cos(a + 0.4) * 0.4, y - 0.25, cz + Math.sin(a + 0.4) * 0.4));
+    }
+  }
+  add(chandGold, goldMat);
+  add(candles, track(new THREE.MeshLambertMaterial({ color: 0xf6f0e0 })));
+  add(flames, track(new THREE.MeshBasicMaterial({ color: 0xfff2c0 })));
+
+  // Pedestals for the key parts: a marble column with a gilded top.
   for (const k of layout.markers.keys) {
-    const ped = new THREE.Mesh(pedGeo, pedMat);
-    ped.position.set(k.pos.x, 0.45, k.pos.z);
-    group.add(ped);
+    const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.3, 0.8, 10)), darkMat);
+    shaft.position.set(k.pos.x, 0.4, k.pos.z);
+    const cap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.34, 0.26, 0.12, 10)), goldMat);
+    cap.position.set(k.pos.x, 0.86, k.pos.z);
+    group.add(shaft, cap);
   }
 
   // Lighting: hemisphere fill plus one directional light so wall orientations read differently.
-  // Sky-cyan from above, pink from below: white walls pick up both.
-  group.add(new THREE.HemisphereLight(0xd6f2ff, 0xf4e2ea, 2.8));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 1.4);
+  // Warm candle-and-window light.
+  group.add(new THREE.HemisphereLight(0xfff0d8, 0xb89868, 2.6));
+  const sun = new THREE.DirectionalLight(0xfff0d0, 1.2);
   sun.position.set(0.4, 1, 0.25);
   group.add(sun);
 

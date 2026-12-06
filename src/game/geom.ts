@@ -76,12 +76,26 @@ export function wallPlane(f: WallFrame, u: number, y: number, d: number, w: numb
   return geo;
 }
 
-/** Merge into one geometry with position and normal only (mixed sources, indexed or not). */
-export function mergeAll(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
+/** Give every vertex one colour (for vertex-coloured materials: many tints, one draw call). */
+export function colorize(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const c = new THREE.Color(hex);
+  const n = geo.attributes.position.count;
+  const a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) (a[i * 3] = c.r), (a[i * 3 + 1] = c.g), (a[i * 3 + 2] = c.b);
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return geo;
+}
+
+/**
+ * Merge into one geometry with position and normal only (mixed sources, indexed or not); with
+ * `colors`, vertex colours are kept too (uncoloured parts come out white).
+ */
+export function mergeAll(geos: THREE.BufferGeometry[], colors = false): THREE.BufferGeometry | null {
   if (!geos.length) return null;
   const flat = geos.map((g) => {
     const x = g.index ? g.toNonIndexed() : g;
-    for (const name of Object.keys(x.attributes)) if (name !== 'position' && name !== 'normal') x.deleteAttribute(name);
+    if (colors && !x.attributes.color) colorize(x, 0xffffff);
+    for (const name of Object.keys(x.attributes)) if (name !== 'position' && name !== 'normal' && !(colors && name === 'color')) x.deleteAttribute(name);
     if (!x.attributes.normal) x.computeVertexNormals();
     x.clearGroups();
     return x;
