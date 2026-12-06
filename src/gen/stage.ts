@@ -1,0 +1,71 @@
+import { Rng, attemptSeed, stageSeed } from '../core/rng';
+import { GenerationError, generatePalace } from './palace';
+import type { StageLayout, ThemeId } from './types';
+import { validateLayout } from './validate';
+
+/**
+ * Pipeline steps 1–4 (design memo: 全体アーキテクチャ): seed → 2D layout → placement → validation.
+ * Pure logic, no engine calls, deterministic for a given (runSeed, stageIndex).
+ */
+
+export const MAX_ATTEMPTS = 64;
+
+/** Themes implemented so far. Desert and canal city come later in the implementation order. */
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace'];
+
+export interface StagePlan {
+  runSeed: number;
+  stageIndex: number;
+  seed: number;
+  theme: ThemeId;
+  /** Index into the door catalogue for this stage's exit door. */
+  exitDoor: number;
+  /** Variant/dimension/colour seed for the three key parts. */
+  keySeed: number;
+}
+
+export function planStage(runSeed: number, stageIndex: number): StagePlan {
+  const seed = stageSeed(runSeed, stageIndex);
+  const rng = new Rng(seed);
+  return {
+    runSeed,
+    stageIndex,
+    seed,
+    theme: rng.fork('theme').pick(AVAILABLE_THEMES),
+    exitDoor: Math.floor(rng.fork('door').next() * 0x7fffffff),
+    keySeed: Math.floor(rng.fork('key').next() * 0x7fffffff),
+  };
+}
+
+export function generateLayout(theme: ThemeId, seed: number): StageLayout {
+  switch (theme) {
+    case 'palace':
+      return generatePalace(seed);
+    default:
+      throw new Error(`theme not implemented: ${theme}`);
+  }
+}
+
+export interface GeneratedStage {
+  plan: StagePlan;
+  layout: StageLayout;
+  attempts: number;
+}
+
+export function generateStage(runSeed: number, stageIndex: number): GeneratedStage {
+  const plan = planStage(runSeed, stageIndex);
+  let lastError = '';
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const seed = attemptSeed(plan.seed, attempt);
+    try {
+      const layout = generateLayout(plan.theme, seed);
+      const v = validateLayout(layout);
+      if (v.ok) return { plan, layout, attempts: attempt + 1 };
+      lastError = v.reasons.join(', ');
+    } catch (e) {
+      if (!(e instanceof GenerationError)) throw e;
+      lastError = e.message;
+    }
+  }
+  throw new Error(`stage generation failed after ${MAX_ATTEMPTS} attempts: ${lastError}`);
+}

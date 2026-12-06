@@ -1,0 +1,17 @@
+import { Game } from './game/game';
+
+function randomSeed(): number {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0];
+}
+
+const params = new URLSearchParams(location.search);
+const seedParam = params.get('seed');
+const runSeed = seedParam !== null && /^\d+$/.test(seedParam) ? Number(seedParam) >>> 0 : randomSeed();
+
+new Game(document.getElementById('app')!, {
+  runSeed,
+  startStage: Number(params.get('stage') ?? 0) || 0,
+  debug: params.has('debug'),
+});

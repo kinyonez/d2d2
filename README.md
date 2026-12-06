@@ -1,1 +1,56 @@
 # d2d2
+
+自動生成されたマップを一人称で歩き、鍵のパーツ3つを集めて出口のドアを開け、次のステージへ進むことを繰り返すブラウザゲーム。
+設計は「自動生成3D探索ゲーム 設計メモ」(Claude Docs)に従う。Three.js + TypeScript + Vite。
+
+## 使い方
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm test           # 生成・当たり判定のテスト
+npm run build      # dist/ に静的ファイルを出力
+npm run layouts -- --count 48 --run 1   # 2Dレイアウトを out/layouts/*.png に出力(sheet.png は一覧)
+```
+
+URL パラメータ:
+
+- `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
+- `?stage=5`: 開始ステージ番号
+- `?debug`: シード・座標・fps を表示し、`window.__game` を公開
+
+操作: WASD / 矢印で移動、マウスで視点、Shift で走る、M / Tab で地図の拡大。
+
+## 構成
+
+生成は 2D 層(エンジン非依存の純粋ロジック)と 3D 層に分かれている。
+
+| パス | 内容 |
+| --- | --- |
+| `src/core/rng.ts` | シード付き乱数(mulberry32)とシード派生 |
+| `src/core/grid.ts` | 0.5m セルのグリッドと BFS |
+| `src/gen/types.ts` | 共通中間表現 `StageLayout` |
+| `src/gen/palace.ts` | 宮殿ジェネレータ(BSP → 分割線グラフ → 廊下の木 → 扉 → 入口・出口・鍵) |
+| `src/gen/validate.ts` | 到達性・距離の検証 |
+| `src/gen/stage.ts` | パイプライン(シード決定 → 生成 → 検証 → 失敗時は派生シードで再生成) |
+| `src/gen/debugImage.ts` | レイアウトの画像化(Node とブラウザ共通) |
+| `src/game/palaceBuilder.ts` | 宮殿の 3D 化(灰色の箱) |
+| `src/game/player.ts` | 一人称移動と walkable マスクへの円の押し戻し |
+| `src/game/exploration.ts` | レイによる探索済みマスクの更新 |
+| `src/game/minimap.ts` / `keyHud.ts` | ミニマップと鍵パーツ HUD |
+| `src/game/keyParts.ts` | 鍵パーツの手続き生成(接合部の規格を共通化) |
+| `src/game/doors.ts` | ドアカタログ(現在は手続き生成のプレースホルダ) |
+| `src/game/game.ts` | ステージの読み込み、取得・解錠・遷移 |
+| `tools/layouts.ts` | レイアウト画像の一括出力 |
+
+## 進捗(設計メモの実装順序)
+
+- [x] 1. 2D 生成器(宮殿)とデバッグ表示
+- [x] 2. 灰色の箱での 3D 化と移動
+- [x] 3. ゲームの一周(パーツ取得、合体、解錠、次ステージへの遷移)
+- [x] 4. ミニマップと鍵 HUD
+- [ ] 5. 砂漠
+- [ ] 6. 水路都市
+- [ ] 7. 描画(低解像度化、頂点スナップ、減色、空、白基調の色)
+- [ ] 8. 鍵とドアの中身(パーツのバリアント拡充、ドアの取り込み工程、効果音)
+- [ ] 9. アセットの拡充
