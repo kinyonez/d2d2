@@ -37,6 +37,9 @@ npm run credits
 `public/sfx/manifest.json` にファイルを登録すると録音サンプルを鳴らす(複数テイクからランダム)。
 登録がない音はゲーム内で合成する。各ファイルは `credits` に出典とライセンスを書く(テストで確認)。
 
+公開: `main` に push すると GitHub Actions(`.github/workflows/pages.yml`)がテストとビルドを行い、
+GitHub Pages(https://kinyonez.github.io/d2d2/)へデプロイする。Actions タブから手動実行もできる。
+
 URL パラメータ:
 
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
