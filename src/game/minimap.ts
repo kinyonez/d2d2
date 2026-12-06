@@ -1,9 +1,8 @@
 import { Ground, type StageLayout, type Vec2 } from '../gen/types';
-import type { Exploration } from './exploration';
 
 /**
  * Minimap (design memo: ミニマップ): player-centred, fixed scale, north up, only explored cells drawn.
- * One key toggles an overview of everything explored so far.
+ * One key toggles a full-stage map (the whole stage fitted to the screen, unexplored parts dark).
  */
 
 const SIZE = 200;
@@ -18,7 +17,6 @@ export class Minimap {
   private lctx!: CanvasRenderingContext2D;
   private img!: ImageData;
   private layout!: StageLayout;
-  private exploration!: Exploration;
   exitKnown = false;
   collectedSpots: Vec2[] = [];
   showOverview = false;
@@ -39,9 +37,8 @@ export class Minimap {
     parent.appendChild(this.overview);
   }
 
-  reset(layout: StageLayout, exploration: Exploration): void {
+  reset(layout: StageLayout): void {
     this.layout = layout;
-    this.exploration = exploration;
     this.exitKnown = false;
     this.collectedSpots = [];
     const g = layout.walkable;
@@ -101,29 +98,17 @@ export class Minimap {
       this.overview.style.height = `${h}px`;
     }
     this.octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // Fit the explored extent.
-    const g = this.layout.walkable;
-    let x0 = Infinity,
-      z0 = Infinity,
-      x1 = -Infinity,
-      z1 = -Infinity;
-    const ex = this.exploration.explored;
-    for (let i = 0; i < ex.length; i++) {
-      if (!ex[i]) continue;
-      const x = i % g.w;
-      const z = (i - x) / g.w;
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (z < z0) z0 = z;
-      if (z > z1) z1 = z;
-    }
-    if (!isFinite(x0)) return;
-    const wx0 = g.ox + x0 * g.cell;
-    const wz0 = g.oz + z0 * g.cell;
-    const ww = (x1 - x0 + 1) * g.cell;
-    const wd = (z1 - z0 + 1) * g.cell;
+    // The whole stage, fitted to the panel: explored cells drawn, the rest left dark.
+    const b = this.layout.bounds;
+    const ww = b.x1 - b.x0;
+    const wd = b.z1 - b.z0;
     const scale = Math.min((w - 40) / ww, (h - 40) / wd);
-    this.drawInto(this.octx, w, h, { x: wx0 + ww / 2, z: wz0 + wd / 2 }, scale, yaw, false, player);
+    this.drawInto(this.octx, w, h, { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }, scale, yaw, false, player);
+    // Stage outline.
+    const o = this.octx;
+    o.strokeStyle = 'rgba(255,255,255,0.35)';
+    o.lineWidth = 1;
+    o.strokeRect(w / 2 - (ww * scale) / 2, h / 2 - (wd * scale) / 2, ww * scale, wd * scale);
   }
 
   private drawInto(
@@ -144,7 +129,7 @@ export class Minimap {
       ctx.arc(w / 2, h / 2, w / 2 - 1, 0, Math.PI * 2);
       ctx.clip();
     }
-    ctx.fillStyle = 'rgba(20, 20, 28, 0.55)';
+    ctx.fillStyle = round ? 'rgba(20, 20, 28, 0.55)' : 'rgba(16, 16, 22, 0.9)';
     ctx.fillRect(0, 0, w, h);
     const sx = (x: number) => w / 2 + (x - centre.x) * ppm;
     const sz = (z: number) => h / 2 + (z - centre.z) * ppm;

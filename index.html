@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>d2d2</title>
+    <title>door to door to</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
@@ -18,15 +18,27 @@
     </div>
     <div id="fade"></div>
     <pre id="debug"></pre>
-    <div id="pause" class="overlay"><p>クリックで再開</p></div>
+    <div id="pause" class="overlay">
+      <p class="resume">クリックで再開</p>
+      <div class="settings" id="settings">
+        <h2>設定</h2>
+        <label for="vol-music">BGM</label>
+        <input type="range" id="vol-music" min="0" max="100" step="1" />
+        <output id="vol-music-out"></output>
+        <label for="vol-sfx">効果音</label>
+        <input type="range" id="vol-sfx" min="0" max="100" step="1" />
+        <output id="vol-sfx-out"></output>
+      </div>
+    </div>
     <div id="title" class="overlay">
-      <h1>d2d2</h1>
+      <h1>door to door to</h1>
       <p class="start">クリックして開始</p>
       <dl class="controls">
         <dt>WASD / 矢印</dt><dd>移動</dd>
         <dt>マウス</dt><dd>視点</dd>
         <dt>Shift</dt><dd>走る</dd>
-        <dt>M / Tab</dt><dd>地図の拡大</dd>
+        <dt>M / Tab</dt><dd>全体マップ</dd>
+        <dt>Esc</dt><dd>一時停止・設定</dd>
       </dl>
       <p class="note">PCブラウザ専用です。スマートフォンには対応していません。</p>
       <p class="note"><a href="credits.html" target="_blank" rel="noopener" onclick="event.stopPropagation()">素材クレジット</a></p>
