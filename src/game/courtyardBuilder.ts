@@ -130,9 +130,20 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
   }
 
   // ---------- paving in the open middle
-  const paving = new THREE.PlaneGeometry(line.x1 - line.x0, line.z1 - line.z0);
-  paving.rotateX(-Math.PI / 2);
-  paving.translate((line.x0 + line.x1) / 2, 0.02, (line.z0 + line.z1) / 2);
+  // Laid round a rectangular pool (not over it: the paving is biased forward against flicker, so it
+  // would cover low water).
+  const tile = (x0: number, z0: number, x1: number, z1: number) =>
+    x1 - x0 > 0.01 && z1 - z0 > 0.01 ? [new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0.02, (z0 + z1) / 2)] : [];
+  const hole = !c.round && c.pool.x1 - c.pool.x0 > 0.2 ? c.pool : null;
+  const pavingParts = hole
+    ? [
+        ...tile(line.x0, line.z0, line.x1, hole.z0),
+        ...tile(line.x0, hole.z1, line.x1, line.z1),
+        ...tile(line.x0, hole.z0, hole.x0, hole.z1),
+        ...tile(hole.x1, hole.z0, line.x1, hole.z1),
+      ]
+    : tile(line.x0, line.z0, line.x1, line.z1);
+  const paving = mergeAll(pavingParts)!;
 
   // ---------- water
   const rim: THREE.BufferGeometry[] = [];
@@ -153,7 +164,7 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
       rim.push(new THREE.SphereGeometry(0.14, 8, 6).translate(pcx, 2.05, pcz));
     } else {
       const lip = style === 'museum' ? 0.08 : 0.25;
-      const h = style === 'museum' ? 0.06 : 0.3;
+      const h = style === 'museum' ? 0.12 : 0.3;
       rim.push(box(p.x0 - lip, 0, p.z0 - lip, p.x1 + lip, h, p.z0));
       rim.push(box(p.x0 - lip, 0, p.z1, p.x1 + lip, h, p.z1 + lip));
       rim.push(box(p.x0 - lip, 0, p.z0, p.x0, h, p.z1));
