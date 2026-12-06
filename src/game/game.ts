@@ -16,7 +16,9 @@ const PICKUP_RANGE = 1.0;
 const DOOR_RANGE = 1.0;
 const KEY_HEIGHT = 1.35;
 
-type State = 'title' | 'playing' | 'paused' | 'unlocking';
+type State = 'title' | 'playing' | 'paused' | 'unlocking' | 'ended';
+
+const THEME_NAMES: Record<string, string> = { palace: '宮殿', desert: '砂漠', canal: '水上都市', museum: '美術館' };
 
 interface KeyPickup {
   marker: KeyMarker;
@@ -72,6 +74,9 @@ export class Game {
   private unlockKey: THREE.Object3D | null = null;
   private nextEntranceDoor: number;
   private lastStep = 0;
+  /** Play time on the current stage (paused time doesn't count). */
+  private stageTime = 0;
+  private results: { stage: number; theme: string; seconds: number }[] = [];
 
   private ui: {
     title: HTMLElement;
@@ -126,8 +131,15 @@ export class Game {
     });
     this.ui.pause.addEventListener('click', lock);
     this.setupSettings();
+    // Quit from the pause screen to the results; back to the title from there.
+    document.getElementById('quit')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.endGame();
+    });
+    document.getElementById('to-title')!.addEventListener('click', () => location.reload());
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === this.renderer.domElement;
+      if (this.state === 'ended') return;
       if (!locked && this.state === 'playing') this.state = 'paused';
       if (locked && this.state === 'paused') this.state = 'playing';
       this.ui.pause.style.display = this.state === 'paused' ? 'flex' : 'none';
@@ -141,6 +153,35 @@ export class Game {
 
     this.loadStage(this.stageIndex);
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /** Results screen: stages cleared, time per stage, credits, back to the title. */
+  private endGame() {
+    this.state = 'ended';
+    this.sfx.fadeOutMusic(1.5);
+    this.ui.pause.style.display = 'none';
+    const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const rows = document.getElementById('end-rows')!;
+    rows.replaceChildren();
+    const row = (cells: string[], cls = '') => {
+      const tr = document.createElement('tr');
+      if (cls) tr.className = cls;
+      for (const c of cells) {
+        const td = document.createElement('td');
+        td.textContent = c;
+        tr.appendChild(td);
+      }
+      rows.appendChild(tr);
+    };
+    for (const r of this.results) row([String(r.stage + 1), THEME_NAMES[r.theme] ?? r.theme, fmt(r.seconds)]);
+    // The stage left unfinished, greyed out.
+    row([String(this.stageIndex + 1), THEME_NAMES[this.stage.plan.theme] ?? this.stage.plan.theme, `${fmt(this.stageTime)}（未クリア）`], 'unfinished');
+    document.getElementById('end-count')!.textContent = String(this.results.length);
+    const total = this.results.reduce((a, r) => a + r.seconds, 0) + this.stageTime;
+    document.getElementById('end-total')!.textContent = fmt(total);
+    document.getElementById('end')!.style.display = 'flex';
+    document.getElementById('hud')!.style.display = 'none';
+    if (document.pointerLockElement) document.exitPointerLock();
   }
 
   /** Volume sliders on the pause screen (clicks there don't resume the game). */
@@ -213,6 +254,7 @@ export class Game {
     this.stage = { plan, layout, level, design, pickups, entranceDoor, exitDoor, exploration, root, track };
     this.player.place(layout.markers.spawn.pos, layout.markers.spawn.angle);
     this.lastStep = this.player.walked;
+    this.stageTime = 0;
     if (this.state !== 'title') {
       this.sfx.doorClose();
       this.sfx.playTrack(this.stage.track);
@@ -245,7 +287,10 @@ export class Game {
     this.time += dt;
     const s = this.stage;
 
-    if (this.state === 'playing') this.updatePlaying(dt);
+    if (this.state === 'playing') {
+      this.stageTime += dt;
+      this.updatePlaying(dt);
+    }
     else if (this.state === 'unlocking') this.updateUnlocking(dt);
 
     // Key parts float and turn slowly.
@@ -320,6 +365,7 @@ export class Game {
 
   private beginUnlock() {
     this.state = 'unlocking';
+    this.results.push({ stage: this.stageIndex, theme: this.stage.plan.theme, seconds: this.stageTime });
     this.unlockT = 0;
     const key = centred(buildKey(this.stage.design));
     this.stage.root.add(key);
