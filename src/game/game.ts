@@ -18,7 +18,7 @@ const KEY_HEIGHT = 1.35;
 
 type State = 'title' | 'playing' | 'paused' | 'unlocking' | 'ended';
 
-const THEME_NAMES: Record<string, string> = { palace: '宮殿', desert: '砂漠', canal: '水上都市', museum: '美術館', islamic: 'イスラム宮殿' };
+const THEME_NAMES: Record<string, string> = { palace: '宮殿', desert: '砂漠', canal: '水上都市', museum: '美術館', islamic: 'イスラム宮殿', namib: 'ナミブ砂漠' };
 
 interface KeyPickup {
   marker: KeyMarker;

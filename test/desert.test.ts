@@ -53,3 +53,47 @@ describe('terrain', () => {
     for (let i = 0; i < pos.count; i += 37) expect(t.heightAt(pos.getX(i), pos.getZ(i))).toBeCloseTo(pos.getY(i), 5);
   });
 });
+
+describe('desert variants and features', () => {
+  const share = (w: { data: Uint8Array }) => w.data.reduce((a, b) => a + b, 0) / w.data.length;
+  it('namib: valid stages, taller dunes, less open sand, a Deadvlei', () => {
+    let walkN = 0;
+    let walkD = 0;
+    let pans = 0;
+    for (let i = 0; i < 20; i++) {
+      const n = generateStage(71, i, 'namib').layout;
+      const d = generateStage(71, i, 'desert').layout;
+      expect(n.theme).toBe('namib');
+      expect(validateLayout(n).ok, `stage ${i}`).toBe(true);
+      walkN += share(n.walkable);
+      walkD += share(d.walkable);
+      const f = (n.extra as unknown as DesertExtra).feature;
+      if (!f) continue;
+      expect(f.kind).toBe('deadvlei');
+      pans++;
+      // The pan floor is clay you can walk on.
+      const w = n.walkable;
+      let clay = 0;
+      for (let z = w.cz(f.centre.z - f.inner); z <= w.cz(f.centre.z + f.inner); z++)
+        for (let x = w.cx(f.centre.x - f.inner); x <= w.cx(f.centre.x + f.inner); x++) if (n.ground.get(x, z) === 6 && w.get(x, z)) clay++;
+      expect(clay).toBeGreaterThan(100);
+    }
+    expect(walkN).toBeLessThan(walkD);
+    expect(pans).toBeGreaterThan(15);
+  }, 120_000);
+
+  it('desert: an oasis whose water blocks the way and keeps clear of the keys', () => {
+    let oases = 0;
+    for (let i = 0; i < 20; i++) {
+      const { layout } = generateStage(72, i, 'desert');
+      const f = (layout.extra as unknown as DesertExtra).feature;
+      if (!f) continue;
+      expect(f.kind).toBe('oasis');
+      oases++;
+      const w = layout.walkable;
+      expect(w.get(w.cx(f.centre.x), w.cz(f.centre.z))).toBe(0);
+      for (const k of layout.markers.keys) expect(Math.hypot(k.pos.x - f.centre.x, k.pos.z - f.centre.z)).toBeGreaterThan(f.inner);
+    }
+    expect(oases).toBeGreaterThan(12);
+  }, 120_000);
+});

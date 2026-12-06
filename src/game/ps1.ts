@@ -195,7 +195,8 @@ export type TextureKind =
   | 'damask'
   | 'slabs'
   | 'arabesque'
-  | 'zellige';
+  | 'zellige'
+  | 'clay';
 
 export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
   const S = 64;
@@ -333,6 +334,23 @@ export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
             v = 0.95;
             tint = [1, 0.98, 0.92];
           }
+          break;
+        }
+        case 'clay': {
+          // Dried clay pan: polygons parted by cracks (cells round scattered points, wrapping).
+          let d1 = Infinity;
+          let d2 = Infinity;
+          for (let k = 0; k < 14; k++) {
+            const px = noise[k * 7] * S;
+            const py = noise[k * 7 + 3] * S;
+            for (const ox of [-S, 0, S])
+              for (const oy of [-S, 0, S]) {
+                const d = Math.hypot(x - px - ox, y - py - oy);
+                if (d < d1) (d2 = d1), (d1 = d);
+                else if (d < d2) d2 = d;
+              }
+          }
+          v = d2 - d1 < 1.3 ? 0.7 : 0.93 + 0.05 * smooth(x, y);
           break;
         }
         case 'slabs': {

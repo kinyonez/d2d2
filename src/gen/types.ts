@@ -5,7 +5,7 @@ import type { Grid } from '../core/grid';
  * 2D coordinates (x, z) map directly to the 3D ground plane; -z is north (up on the minimap).
  */
 
-export type ThemeId = 'palace' | 'desert' | 'canal' | 'museum' | 'islamic';
+export type ThemeId = 'palace' | 'desert' | 'canal' | 'museum' | 'islamic' | 'namib';
 
 export type RegionKind = 'room' | 'corridor' | 'plaza' | 'street' | 'building' | 'canal' | 'sand';
 
@@ -17,6 +17,8 @@ export const enum Ground {
   Cobble = 3,
   Bridge = 4,
   Water = 5,
+  /** Dry clay pan (Deadvlei). */
+  Clay = 6,
 }
 
 export interface Vec2 {
