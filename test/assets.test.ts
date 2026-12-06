@@ -37,8 +37,9 @@ describe('sound manifest', () => {
       expect(existsSync(`public/sfx/${f}`), f).toBe(true);
       const c = m.credits?.find((x) => x.file === f);
       expect(c, `credit for ${f}`).toBeDefined();
-      // 'Project' = recorded or supplied by the project itself.
-      expect([...LICENSES, 'Project']).toContain(c!.license);
+      // Sound sites with their own terms are named explicitly (効果音ラボ: free use, no credit needed,
+      // no redistribution of the files as material).
+      expect([...LICENSES, '効果音ラボ利用規約']).toContain(c!.license);
     }
   });
 });

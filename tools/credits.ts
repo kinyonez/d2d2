@@ -15,7 +15,7 @@ const sounds = (read<SfxManifest>('public/sfx/manifest.json', {}).credits ?? [])
   (c, i, all) => all.findIndex((o) => o.title === c.title && o.author === c.author) === i,
 );
 
-const needsCredit = (license: string) => license.startsWith('CC-BY') || license === 'Project';
+const needsCredit = (license: string) => license.startsWith('CC-BY') || license === '効果音ラボ利用規約';
 const line = (title: string, author: string, source: string, license: string) =>
   `- ${source ? `[${title}](${source})` : title} — ${author} — ${license}${needsCredit(license) ? '' : ' (attribution not required)'}`;
 
