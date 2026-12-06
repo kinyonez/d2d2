@@ -23,6 +23,8 @@ Three.js + TypeScript + Vite。
 
 WASD / 矢印で移動、マウスで視点、Shift で走る、M / Tab で全体マップ、Esc で一時停止(BGM・効果音の音量、ゲームの終了と結果表示)。
 
+タイトル画面の ENTER.EXE で **Hard mode (no map)** にチェックを入れて Enter を押すと、ミニマップも全体マップも出ないハードモードで始まる(その回のプレイ中ずっと。結果画面にも表示)。
+
 ## 開発
 
 ```sh

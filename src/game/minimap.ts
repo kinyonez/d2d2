@@ -20,6 +20,8 @@ export class Minimap {
   exitKnown = false;
   collectedSpots: Vec2[] = [];
   showOverview = false;
+  /** Hard mode: no map at all, neither the corner map nor the overview. */
+  private disabled = false;
 
   constructor(parent: HTMLElement) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -81,7 +83,15 @@ export class Minimap {
     this.lctx.putImageData(this.img, 0, 0);
   }
 
+  disable(): void {
+    this.disabled = true;
+    this.showOverview = false;
+    this.canvas.style.display = 'none';
+    this.overview.style.display = 'none';
+  }
+
   draw(player: Vec2, yaw: number): void {
+    if (this.disabled) return;
     this.drawInto(this.ctx, SIZE, SIZE, player, PX_PER_M, yaw, true);
     this.overview.style.display = this.showOverview ? 'block' : 'none';
     if (this.showOverview) this.drawOverview(player, yaw);

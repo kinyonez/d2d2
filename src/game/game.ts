@@ -67,6 +67,8 @@ export class Game {
   private stage!: Stage;
   private stageIndex: number;
   private state: State = 'title';
+  /** Hard mode: no map. */
+  private hard = false;
   private timer = new THREE.Timer();
   private time = 0;
   private lockedCooldown = 0;
@@ -120,7 +122,10 @@ export class Game {
     this.resize();
 
     const lock = () => this.renderer.domElement.requestPointerLock();
-    this.ui.title.addEventListener('click', () => {
+    // Only the Enter button starts; the Hard box leaves the map out for the whole run.
+    document.getElementById('enter')!.addEventListener('click', () => {
+      this.hard = (document.getElementById('hard') as HTMLInputElement).checked;
+      if (this.hard) this.minimap.disable();
       this.ui.title.style.display = 'none';
       this.state = 'playing';
       this.sfx.unlock();
@@ -145,7 +150,7 @@ export class Game {
       this.ui.pause.style.display = this.state === 'paused' ? 'flex' : 'none';
     });
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM' || e.code === 'Tab') {
+      if ((e.code === 'KeyM' || e.code === 'Tab') && this.state !== 'title') {
         e.preventDefault();
         this.minimap.showOverview = !this.minimap.showOverview;
       }
@@ -180,6 +185,7 @@ export class Game {
     document.getElementById('end-label')!.textContent = this.results.length === 1 ? 'door opened' : 'doors opened';
     const total = this.results.reduce((a, r) => a + r.seconds, 0) + this.stageTime;
     document.getElementById('end-total')!.textContent = fmt(total);
+    document.getElementById('end-mode')!.textContent = this.hard ? 'Hard mode · no map' : '';
     document.getElementById('end')!.style.display = 'flex';
     document.getElementById('hud')!.style.display = 'none';
     if (document.pointerLockElement) document.exitPointerLock();
