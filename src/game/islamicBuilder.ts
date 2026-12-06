@@ -7,6 +7,7 @@ import type { BuiltLevel } from './level';
 import { buildShell, courtyardOf, regionRect } from './palaceBuilder';
 import { doorFaces, wallRuns } from './palaceDecor';
 import { makeTexture, type Ps1Texture } from './ps1';
+import { makeRugTexture } from './rugs';
 
 /**
  * Islamic palace (a palace-plan variation, after the Nasrid palaces of the Alhambra): a dado of
@@ -141,6 +142,22 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
   add(bosses, mat(GOLD, undefined, { emissive: 0x2a1c00, flatShading: true }));
   add(brass, mat(0xb08a3a, undefined, { emissive: 0x3a2400, side: THREE.DoubleSide, flatShading: true }));
   add(glow, track(new THREE.MeshBasicMaterial({ color: 0xffd890 })));
+
+  // Persian carpets on the floors of the larger rooms, the long side along the room's.
+  for (const r of layout.regions) {
+    if (r.kind !== 'room' || r.id === court?.region) continue;
+    const rect = regionRect(r.poly);
+    const w = rect.x1 - rect.x0 - 2.6;
+    const d = rect.z1 - rect.z0 - 2.6;
+    if (w * d < 18 || Math.min(w, d) < 2.5) continue;
+    const tex = track(makeRugTexture(layout.seed * 31 + r.id));
+    const rug = new THREE.PlaneGeometry(Math.min(w, d), Math.max(w, d));
+    rug.rotateX(-Math.PI / 2);
+    // The texture's long side runs along v (the plane's height); turn it to the room's long axis.
+    if (w > d) rug.rotateY(Math.PI / 2);
+    rug.translate((rect.x0 + rect.x1) / 2, 0.012, (rect.z0 + rect.z1) / 2);
+    group.add(new THREE.Mesh(track(rug), track(new THREE.MeshLambertMaterial({ map: tex }))));
+  }
 
   // The courtyard: arcade on slender columns, a long pool, myrtle hedges, orange trees.
   if (court) buildCourtyard(court, 'islamic', layout.regions[court.region].ceiling ?? 6, group, track, layout.seed);

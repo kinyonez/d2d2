@@ -1,7 +1,7 @@
 import { labelComponents } from '../core/grid';
 import { Rng } from '../core/rng';
 import type { PalaceExtra } from './palace';
-import type { Rect, StageLayout, Vec2 } from './types';
+import { buildGraph, type Rect, type StageLayout, type Vec2 } from './types';
 
 /**
  * A courtyard for the palace-plan stages (palace, museum, Islamic palace): one of the larger rooms
@@ -61,6 +61,63 @@ export function addCourtyard(layout: StageLayout, style: CourtyardStyle, seed: n
   const line: Rect = { x0: floor.x0 + walk, z0: floor.z0 + walk, x1: floor.x1 - walk, z1: floor.z1 - walk };
   // Doors into the room: keep the colonnade clear in front of them.
   const doors = layout.portals.filter((p) => (p.a === room.id || p.b === room.id) && p.kind !== 'opening').map((p) => p.pos);
+
+  // A way in on every side that doesn't face the map edge: bore through the wall, door-wide,
+  // to the floor beyond, as near the middle of the side as the far side allows.
+  const bounds = layout.bounds;
+  const hw = 0.75;
+  const sides: { horizontal: boolean; line: number; out: number; lo: number; hi: number }[] = [
+    { horizontal: true, line: floor.z0, out: -1, lo: floor.x0, hi: floor.x1 },
+    { horizontal: true, line: floor.z1, out: 1, lo: floor.x0, hi: floor.x1 },
+    { horizontal: false, line: floor.x0, out: -1, lo: floor.z0, hi: floor.z1 },
+    { horizontal: false, line: floor.x1, out: 1, lo: floor.z0, hi: floor.z1 },
+  ];
+  for (const sd of sides) {
+    const edge = sd.horizontal ? (sd.out < 0 ? bounds.z0 : bounds.z1) : sd.out < 0 ? bounds.x0 : bounds.x1;
+    if (Math.abs(sd.line - edge) < 1.5) continue;
+    const mid = (sd.lo + sd.hi) / 2;
+    const offsets = [0];
+    for (let k = 1; k * 0.5 < (sd.hi - sd.lo) / 2 - hw - 0.8; k++) offsets.push(k * 0.5, -k * 0.5);
+    for (const o of offsets) {
+      const along = mid + o;
+      const pos = sd.horizontal ? { x: along, z: sd.line } : { x: sd.line, z: along };
+      if (doors.some((d) => Math.hypot(d.x - pos.x, d.z - pos.z) < 2.5)) continue;
+      const cut = bore(sd, along);
+      if (!cut) continue;
+      for (const i of cut.cells) {
+        w.data[i] = 1;
+        extra.doorway.data[i] = 1;
+        layout.occluder.data[i] = 0;
+        layout.ground.data[i] = layout.ground.data[cut.floorCell] || 1;
+      }
+      const normal = sd.horizontal ? { x: 0, z: sd.out } : { x: sd.out, z: 0 };
+      layout.portals.push({ id: layout.portals.length, kind: 'door', a: room.id, b: layout.regionMap.data[cut.floorCell], pos, normal, width: 2 * hw, height: extra.doorHeight });
+      doors.push(pos);
+      break;
+    }
+  }
+  layout.graph = buildGraph(layout.portals);
+
+  /** Wall cells from the room's floor edge outwards, door-wide, until open floor on every column. */
+  function bore(sd: (typeof sides)[number], along: number): { cells: number[]; floorCell: number } | null {
+    const cells: number[] = [];
+    let floorCell = -1;
+    for (let t = along - hw + w.cell / 2; t < along + hw; t += w.cell) {
+      let open = false;
+      for (let k = 0; k < 10 && !open; k++) {
+        const across = sd.line + sd.out * (k + 0.5) * w.cell;
+        const x = sd.horizontal ? w.cx(t) : w.cx(across);
+        const z = sd.horizontal ? w.cz(across) : w.cz(t);
+        if (x <= 0 || z <= 0 || x >= w.w - 1 || z >= w.h - 1) return null;
+        const i = w.idx(x, z);
+        if (extra.wallHeight.data[i] > 0 && !extra.doorway.data[i]) cells.push(i);
+        else if (w.data[i]) (open = true), (floorCell = i);
+        else return null; // something placed on the floor (not a wall): don't bore into it
+      }
+      if (!open) return null;
+    }
+    return { cells, floorCell };
+  }
 
   const cells = (r: Rect) => {
     const out: number[] = [];

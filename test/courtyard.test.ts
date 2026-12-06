@@ -28,3 +28,32 @@ describe('palace-plan courtyards', () => {
       expect(with_).toBeGreaterThan(30);
     });
 });
+
+describe('courtyard ways in', () => {
+  it('opens every side that does not face the map edge', () => {
+    let sides = 0;
+    let open = 0;
+    for (let i = 0; i < 30; i++) {
+      const { layout } = generateStage(91, i, 'palace');
+      const c = (layout.extra as unknown as { courtyard?: Courtyard }).courtyard;
+      if (!c) continue;
+      const b = layout.bounds;
+      const w = layout.walkable;
+      const f = c.floor;
+      const check = [
+        { edge: Math.abs(f.z0 - b.z0) < 1.5, x0: f.x0, x1: f.x1, z: f.z0 - 0.75 },
+        { edge: Math.abs(f.z1 - b.z1) < 1.5, x0: f.x0, x1: f.x1, z: f.z1 + 0.75 },
+      ];
+      for (const s of check) {
+        if (s.edge) continue;
+        sides++;
+        // Some cell of the wall line just outside the floor is walkable: a way through.
+        let through = false;
+        for (let x = s.x0 + 0.25; x < s.x1; x += 0.5) if (w.get(w.cx(x), w.cz(s.z))) through = true;
+        if (through) open++;
+      }
+    }
+    expect(sides).toBeGreaterThan(10);
+    expect(open / sides).toBeGreaterThan(0.9);
+  });
+});
