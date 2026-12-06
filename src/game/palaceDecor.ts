@@ -35,8 +35,7 @@ export interface WallRun {
 export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
   const extra = layout.extra as unknown as PalaceExtra;
   const wh = extra.wallHeight;
-  const door = extra.doorway;
-    const out: PalaceDecor = { trim: [], gold: [], skirting: [], panels: [], beams: [] };
+  const out: PalaceDecor = { trim: [], gold: [], skirting: [], panels: [], beams: [] };
   const ceilingOf = (region: number) => layout.regions[region]?.ceiling ?? 3.2;
 
   const runs = wallRuns(layout);
@@ -59,37 +58,22 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
   }
 
   // ---------- door architraves, on both faces of every door
-  for (const portal of layout.portals) {
-    if (portal.kind !== 'door') continue;
-    const n = portal.normal;
-    const t = { x: n.z, z: n.x };
-    const hw = portal.width / 2;
-    for (const s of [-1, 1]) {
-      // March out of the doorway to the wall face on this side.
-      let d = 0;
-      while (d < 4 && door.get(door.cx(portal.pos.x + n.x * s * (d + 0.01)), door.cz(portal.pos.z + n.z * s * (d + 0.01)))) d += c / 2;
-      const face = { x: portal.pos.x + n.x * s * d, z: portal.pos.z + n.z * s * d };
-      const out2 = { x: n.x * s, z: n.z * s };
-      const p = { x: face.x - t.x * hw, z: face.z - t.z * hw };
-      const q = { x: face.x + t.x * hw, z: face.z + t.z * hw };
-      const { f, len } = wallFrame(p, q, out2);
-      const H = extra.doorHeight;
-      const ceil = ceilingOf(layout.regionMap.get(layout.regionMap.cx(face.x + out2.x * 0.3), layout.regionMap.cz(face.z + out2.z * 0.3)));
-      out.trim.push(wallBox(f, -0.24, 0, 0, H + 0.24, 0, 0.1));
-      out.trim.push(wallBox(f, len, len + 0.24, 0, H + 0.24, 0, 0.1));
-      out.trim.push(wallBox(f, -0.24, len + 0.24, H, H + 0.24, 0, 0.1));
-      // A small cornice over the door, if the room is tall enough.
-      if (ceil - H > 1.2) {
-        out.gold.push(wallBox(f, -0.4, len + 0.4, H + 0.34, H + 0.46, 0, 0.2));
-        // A cartouche over the door.
-        out.gold.push(wallBox(f, len / 2 - 0.3, len / 2 + 0.3, H + 0.5, H + 0.9, 0, 0.08));
-      }
+  for (const { f, len, ceil } of doorFaces(layout)) {
+    const H = extra.doorHeight;
+    out.trim.push(wallBox(f, -0.24, 0, 0, H + 0.24, 0, 0.1));
+    out.trim.push(wallBox(f, len, len + 0.24, 0, H + 0.24, 0, 0.1));
+    out.trim.push(wallBox(f, -0.24, len + 0.24, H, H + 0.24, 0, 0.1));
+    // A small cornice over the door, if the room is tall enough.
+    if (ceil - H > 1.2) {
+      out.gold.push(wallBox(f, -0.4, len + 0.4, H + 0.34, H + 0.46, 0, 0.2));
+      // A cartouche over the door.
+      out.gold.push(wallBox(f, len / 2 - 0.3, len / 2 + 0.3, H + 0.5, H + 0.9, 0, 0.08));
     }
   }
 
   // ---------- beams across room ceilings, along the short side
   for (const r of layout.regions) {
-    if (r.kind !== 'room' || r.ceiling === undefined) continue;
+    if (r.kind !== 'room' || r.ceiling === undefined || r.id === extra.courtyard?.region) continue;
     const xs = r.poly.map((v) => v.x);
     const zs = r.poly.map((v) => v.z);
     const x0 = Math.min(...xs) + c;
@@ -203,4 +187,31 @@ export function wallRuns(layout: StageLayout): WallRun[] {
   }
 
   return runs;
+}
+
+/** Both wall faces of every door: a frame on the face (u along the opening from 0 to len), and the ceiling height there. */
+export function doorFaces(layout: StageLayout): { f: WallFrame; len: number; ceil: number }[] {
+  const extra = layout.extra as unknown as PalaceExtra;
+  const door = extra.doorway;
+  const c = door.cell;
+  const out: { f: WallFrame; len: number; ceil: number }[] = [];
+  for (const portal of layout.portals) {
+    if (portal.kind !== 'door') continue;
+    const n = portal.normal;
+    const t = { x: n.z, z: n.x };
+    const hw = portal.width / 2;
+    for (const s of [-1, 1]) {
+      // March out of the doorway to the wall face on this side.
+      let d = 0;
+      while (d < 4 && door.get(door.cx(portal.pos.x + n.x * s * (d + 0.01)), door.cz(portal.pos.z + n.z * s * (d + 0.01)))) d += c / 2;
+      const face = { x: portal.pos.x + n.x * s * d, z: portal.pos.z + n.z * s * d };
+      const out2 = { x: n.x * s, z: n.z * s };
+      const p = { x: face.x - t.x * hw, z: face.z - t.z * hw };
+      const q = { x: face.x + t.x * hw, z: face.z + t.z * hw };
+      const { f, len } = wallFrame(p, q, out2);
+      const region = layout.regionMap.get(layout.regionMap.cx(face.x + out2.x * 0.3), layout.regionMap.cz(face.z + out2.z * 0.3));
+      out.push({ f, len, ceil: layout.regions[region]?.ceiling ?? 3.2 });
+    }
+  }
+  return out;
 }

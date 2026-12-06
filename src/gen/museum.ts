@@ -1,5 +1,6 @@
 import { labelComponents } from '../core/grid';
 import { Rng } from '../core/rng';
+import { addCourtyard, type Courtyard } from './courtyard';
 import { generatePalace, type PalaceExtra } from './palace';
 import type { StageLayout, Vec2 } from './types';
 
@@ -23,11 +24,13 @@ export interface Exhibit {
 
 export interface MuseumExtra extends PalaceExtra {
   exhibits: Exhibit[];
+  courtyard?: Courtyard;
 }
 
 export function generateMuseum(seed: number): StageLayout {
   const layout = generatePalace(seed);
   layout.theme = 'museum';
+  addCourtyard(layout, 'museum', seed);
   const extra = layout.extra as unknown as MuseumExtra;
   const rng = new Rng(seed).fork('museum');
   const w = layout.walkable;
@@ -41,7 +44,7 @@ export function generateMuseum(seed: number): StageLayout {
   ];
 
   for (const region of layout.regions) {
-    if (region.kind !== 'room') continue;
+    if (region.kind !== 'room' || region.id === extra.courtyard?.region) continue;
     const xs = region.poly.map((v) => v.x);
     const zs = region.poly.map((v) => v.z);
     // Inside the walls (a cell thick) with room to walk round.

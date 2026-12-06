@@ -7,7 +7,8 @@ import { makeArtAtlas } from './artworks';
 import { mergeAll, wallBox, wallFrame, wallPlane } from './geom';
 import type { BuiltLevel } from './level';
 import { wallRuns } from './palaceDecor';
-import { buildShell, regionRect } from './palaceBuilder';
+import { buildCourtyard } from './courtyardBuilder';
+import { buildShell, courtyardOf, regionRect } from './palaceBuilder';
 import { makeTexture } from './ps1';
 
 /**
@@ -107,8 +108,9 @@ export function buildMuseum(layout: StageLayout): BuiltLevel {
 
   // ---------- ceilings: light slots along each room and corridor
   const slotsGeo: THREE.BufferGeometry[] = [];
+  const court = courtyardOf(layout);
   for (const r of layout.regions) {
-    if (r.ceiling === undefined) continue;
+    if (r.ceiling === undefined || r.id === court?.region) continue;
     const rect = regionRect(r.poly);
     const w = rect.x1 - rect.x0;
     const d = rect.z1 - rect.z0;
@@ -164,6 +166,9 @@ export function buildMuseum(layout: StageLayout): BuiltLevel {
   add(benches, lambert(0x3a3330));
   add(legs, lambert(0x1e1e20));
 
+  // The courtyard: pilotis under a white canopy, a reflecting pool, trees in planters.
+  if (court) buildCourtyard(court, 'museum', layout.regions[court.region].ceiling ?? 6, group, track, layout.seed);
+
   // Key parts stand on white plinths too.
   const keyPlinth = track(new THREE.BoxGeometry(0.6, 1.0, 0.6));
   for (const k of layout.markers.keys) {
@@ -182,6 +187,7 @@ export function buildMuseum(layout: StageLayout): BuiltLevel {
     group,
     fog: { color: new THREE.Color(FOG), near: 8, far: 45 },
     background: new THREE.Color(FOG),
+    ...(court ? { sky: { zenith: 0x5b97cf, horizon: 0xdfe6ea } } : {}),
     groundAt: () => 0,
     dispose() {
       disposables.forEach((d) => d.dispose());

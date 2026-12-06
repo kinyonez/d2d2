@@ -193,7 +193,9 @@ export type TextureKind =
   | 'wood'
   | 'marble'
   | 'damask'
-  | 'slabs';
+  | 'slabs'
+  | 'arabesque'
+  | 'zellige';
 
 export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
   const S = 64;
@@ -295,6 +297,42 @@ export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
           const cy = (y % 32) - 16;
           const d = Math.abs(cx) * 0.9 + Math.abs(cy) * 0.6;
           v = d < 9 && d > 5 ? 0.8 : d < 3 ? 0.84 : 0.95 + 0.03 * at(x, y);
+          break;
+        }
+        case 'arabesque': {
+          // Carved stucco: interlaced circles and a lozenge grid in shallow relief.
+          const cx = (x % 16) - 8;
+          const cy = (y % 16) - 8;
+          const ring = Math.abs(Math.hypot(cx, cy) - 6) < 1.1;
+          const lattice = Math.abs(((x + y) % 16) - 8) < 0.8 || Math.abs(((x - y + 64) % 16) - 8) < 0.8;
+          v = ring ? 0.8 : lattice ? 0.86 : 0.97;
+          break;
+        }
+        case 'zellige': {
+          // Glazed tile mosaic: eight-point stars in alternating colours on white, black outlines.
+          const tx = x >> 4;
+          const ty = y >> 4;
+          const cx = (x % 16) - 7.5;
+          const cy = (y % 16) - 7.5;
+          const sq = Math.max(Math.abs(cx), Math.abs(cy));
+          const dia = (Math.abs(cx) + Math.abs(cy)) / Math.SQRT2;
+          const star = Math.max(sq, dia);
+          const palette: [number, number, number][] = [
+            [0.16, 0.32, 0.62],
+            [0.18, 0.48, 0.36],
+            [0.82, 0.62, 0.18],
+            [0.12, 0.12, 0.14],
+          ];
+          if (star < 5) {
+            const c = palette[(tx + ty * 2) % 4];
+            v = 1;
+            tint = [c[0], c[1], c[2]];
+          } else if (star < 6) {
+            v = 0.12;
+          } else {
+            v = 0.95;
+            tint = [1, 0.98, 0.92];
+          }
           break;
         }
         case 'slabs': {

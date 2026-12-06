@@ -60,6 +60,8 @@ export interface PalaceExtra {
   rooms: Rect[];
   corridors: Rect[];
   doorHeight: number;
+  /** Set by addCourtyard (courtyard.ts) for the palace-plan stages. */
+  courtyard?: import('./courtyard').Courtyard;
 }
 
 export class GenerationError extends Error {}

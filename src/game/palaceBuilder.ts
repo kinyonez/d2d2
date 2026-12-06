@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Grid } from '../core/grid';
+import type { Courtyard } from '../gen/courtyard';
 import type { PalaceExtra } from '../gen/palace';
+import { buildCourtyard } from './courtyardBuilder';
 import type { Rect, StageLayout } from '../gen/types';
 import { mergeAll } from './geom';
 import type { BuiltLevel } from './level';
@@ -31,6 +33,11 @@ export interface ShellLook {
   wallTex: Ps1Texture;
   floorTex: Ps1Texture;
   ceilingTex: Ps1Texture;
+}
+
+/** The courtyard (open to the sky) of a palace-plan layout, if it has one. */
+export function courtyardOf(layout: StageLayout): Courtyard | undefined {
+  return (layout.extra as unknown as PalaceExtra).courtyard;
 }
 
 /**
@@ -64,8 +71,9 @@ export function buildShell(layout: StageLayout, group: THREE.Group, track: <T ex
 
   // Ceilings per region.
   const ceilGeos: THREE.BufferGeometry[] = [];
+  const open = courtyardOf(layout)?.region;
   for (const r of layout.regions) {
-    if (r.ceiling === undefined) continue;
+    if (r.ceiling === undefined || r.id === open) continue;
     const rect = regionRect(r.poly);
     const g = new THREE.PlaneGeometry(rect.x1 - rect.x0, rect.z1 - rect.z0);
     g.rotateX(Math.PI / 2);
@@ -123,7 +131,7 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   const candles: THREE.BufferGeometry[] = [];
   const flames: THREE.BufferGeometry[] = [];
   for (const r of layout.regions) {
-    if (r.kind !== 'room' || r.ceiling === undefined) continue;
+    if (r.kind !== 'room' || r.ceiling === undefined || r.id === courtyardOf(layout)?.region) continue;
     const rect = regionRect(r.poly);
     if ((rect.x1 - rect.x0) * (rect.z1 - rect.z0) < 30) continue;
     const cx = (rect.x0 + rect.x1) / 2;
@@ -145,6 +153,10 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   add(candles, track(new THREE.MeshLambertMaterial({ color: 0xf6f0e0 })));
   add(flames, track(new THREE.MeshBasicMaterial({ color: 0xfff2c0 })));
 
+  // The courtyard: arcade, parterre and fountain under the open sky.
+  const court = courtyardOf(layout);
+  if (court) buildCourtyard(court, 'palace', layout.regions[court.region].ceiling ?? 6, group, track, layout.seed);
+
   // Pedestals for the key parts: a marble column with a gilded top.
   for (const k of layout.markers.keys) {
     const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.3, 0.8, 10)), darkMat);
@@ -165,6 +177,7 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
     group,
     fog: { color: new THREE.Color(FOG), near: 6, far: 38 },
     background: new THREE.Color(FOG),
+    ...(court ? { sky: { zenith: 0x5b97cf, horizon: 0xdfe6ea } } : {}),
     groundAt: () => 0,
     dispose() {
       disposables.forEach((d) => d.dispose());
