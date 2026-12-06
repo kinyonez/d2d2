@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { generateDesert, type DesertExtra } from '../src/gen/desert';
+import type { DesertExtra } from '../src/gen/desert';
 import { generateStage } from '../src/gen/stage';
 import { validateLayout } from '../src/gen/validate';
 import { Terrain } from '../src/game/terrain';
 
 describe('desert generator', () => {
   it('is deterministic', () => {
-    const a = generateDesert(777);
-    const b = generateDesert(777);
+    const a = generateStage(777, 0, 'desert').layout;
+    const b = generateStage(777, 0, 'desert').layout;
     expect(Array.from(a.walkable.data)).toEqual(Array.from(b.walkable.data));
     expect(a.markers).toEqual(b.markers);
   });
