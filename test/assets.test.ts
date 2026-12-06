@@ -37,7 +37,8 @@ describe('sound manifest', () => {
       expect(existsSync(`public/sfx/${f}`), f).toBe(true);
       const c = m.credits?.find((x) => x.file === f);
       expect(c, `credit for ${f}`).toBeDefined();
-      expect(LICENSES).toContain(c!.license);
+      // 'Project' = recorded or supplied by the project itself.
+      expect([...LICENSES, 'Project']).toContain(c!.license);
     }
   });
 });

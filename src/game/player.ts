@@ -8,7 +8,7 @@ import type { Vec2 } from '../gen/types';
 
 export const PLAYER_RADIUS = 0.3;
 export const EYE_HEIGHT = 1.6;
-export const WALK_SPEED = 2.2;
+export const WALK_SPEED = 2.8;
 export const RUN_SPEED = 4.6;
 const MOUSE_SENS = 0.0022;
 const MAX_PITCH = (80 * Math.PI) / 180;
