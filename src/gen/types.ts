@@ -5,7 +5,7 @@ import type { Grid } from '../core/grid';
  * 2D coordinates (x, z) map directly to the 3D ground plane; -z is north (up on the minimap).
  */
 
-export type ThemeId = 'palace' | 'desert' | 'canal' | 'museum';
+export type ThemeId = 'palace' | 'desert' | 'canal' | 'museum' | 'islamic';
 
 export type RegionKind = 'room' | 'corridor' | 'plaza' | 'street' | 'building' | 'canal' | 'sand';
 

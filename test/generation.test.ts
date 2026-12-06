@@ -76,8 +76,8 @@ describe('palace generator', () => {
     for (let z = 0; z < w.h; z++) expect(w.get(0, z) + w.get(w.w - 1, z)).toBe(0);
   });
 
-  it('puts walls wherever a cell is blocked', () => {
-    const { layout } = generateStage(8, 0);
+  it('puts walls wherever a cell is blocked (the bare plan, before courtyard or exhibits)', () => {
+    const layout = generatePalace(generateStage(8, 0, 'palace').layout.seed);
     const extra = layout.extra as unknown as PalaceExtra;
     for (let i = 0; i < layout.walkable.data.length; i++) {
       if (!layout.walkable.data[i]) expect(extra.wallHeight.data[i]).toBeGreaterThan(0);
