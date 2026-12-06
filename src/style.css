@@ -35,3 +35,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 .controls dd { margin: 0; }
 .note { font-size: 13px; opacity: .8; }
 .note a { color: inherit; }
+
+.quit { cursor: pointer; font: inherit; font-size: 15px; padding: 8px 28px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.5); background: rgba(255,255,255,0.1); color: #fff; }
+.quit:hover { background: rgba(255,255,255,0.22); }
+#end { display: none; cursor: default; gap: 14px; background: rgba(10,10,16,0.9); }
+#end h2 { margin: 0; font-size: 28px; font-weight: 300; letter-spacing: .2em; }
+#end .cleared { margin: 0; font-size: 18px; }
+#end-count { font-size: 32px; font-weight: 600; margin-right: 4px; }
+.results { border-collapse: collapse; width: min(520px, 90vw); font-size: 14px; font-variant-numeric: tabular-nums; }
+.results th, .results td { padding: 5px 14px; border-bottom: 1px solid rgba(255,255,255,0.15); text-align: left; }
+.results td:last-child, .results th:last-child, .results tfoot td { text-align: right; }
+.results thead th { font-weight: 600; opacity: .75; }
+.results tbody { display: block; max-height: 40vh; overflow-y: auto; }
+.results thead, .results tbody tr, .results tfoot { display: table; width: 100%; table-layout: fixed; }
+.results .unfinished td { opacity: .6; }

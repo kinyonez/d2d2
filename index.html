@@ -29,6 +29,18 @@
         <input type="range" id="vol-sfx" min="0" max="100" step="1" />
         <output id="vol-sfx-out"></output>
       </div>
+      <button type="button" id="quit" class="quit">ゲームを終了</button>
+    </div>
+    <div id="end" class="overlay">
+      <h2>結果</h2>
+      <p class="cleared"><span id="end-count">0</span> ステージをクリア</p>
+      <table class="results">
+        <thead><tr><th>ステージ</th><th>テーマ</th><th>所要時間</th></tr></thead>
+        <tbody id="end-rows"></tbody>
+        <tfoot><tr><th colspan="2">合計</th><td id="end-total">0:00</td></tr></tfoot>
+      </table>
+      <p class="note"><a href="credits.html" target="_blank" rel="noopener">素材クレジット</a></p>
+      <button type="button" id="to-title" class="quit">タイトルへ戻る</button>
     </div>
     <div id="title" class="overlay">
       <h1>door to door to</h1>
