@@ -111,6 +111,12 @@ interface Barchan {
   h: number;
 }
 
+/**
+ * Barchans and line dunes must not overlap: where one is solid (above walkLimit) the other must
+ * still be below this height, which leaves a strip of walkable sand between them.
+ */
+const BODY_GAP = 0.3;
+
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -282,6 +288,8 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
   const ch = Math.round(D / p.cell);
   const dune = new Grid(cw, ch, p.cell, 0, 0, new Float32Array(cw * ch));
   for (let z = 0; z < ch; z++) for (let x = 0; x < cw; x++) dune.set(x, z, linesAt(dune.wx(x), dune.wz(z)));
+  /** Line dunes only, before any barchan is added. */
+  const lineField = dune.data.slice();
   const walkable = dune.like(Uint8Array);
   const isEdge = (x: number, z: number) => x === 0 || z === 0 || x === cw - 1 || z === ch - 1;
   const refreshWalk = (x0 = 0, z0 = 0, x1 = cw - 1, z1 = ch - 1) => {
@@ -302,7 +310,7 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
     return { x: (wind.x + normal.x * dv) / k, z: (wind.z + normal.z * dv) / k };
   };
   const want = barRng.int(p.barchanCount[0], p.barchanCount[1]);
-  for (let tries = 0; tries < want * 25 && barchans.length < want; tries++) {
+  for (let tries = 0; tries < want * 60 && barchans.length < want; tries++) {
     const x = barRng.range(4, W - 4);
     const z = barRng.range(4, D - 4);
     if (!walkable.get(walkable.cx(x), walkable.cz(z))) continue;
@@ -325,16 +333,27 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
       h: barRng.range(p.barchanHeight[0], p.barchanHeight[1]),
     };
     if (barchans.some((o) => Math.hypot(o.base.x - x, o.base.z - z) < (o.len + b.len) / 2 + 6)) continue;
-    // Rasterise, then keep it only if the walkable sand stays in one piece.
+    // Rasterise, then keep it only if it stands clear of the line dunes (walkable sand between
+    // their solid bodies) and the walkable sand stays in one piece.
     const r = barchanReach(b);
     const [x0, x1, z0, z1] = [dune.cx(x - r), dune.cx(x + r), dune.cz(z - r), dune.cz(z + r)];
-    const saved: [number, number][] = [];
-    for (let cz = Math.max(0, z0); cz <= Math.min(ch - 1, z1); cz++)
+    const heights: [number, number][] = [];
+    let touches = false;
+    for (let cz = Math.max(0, z0); cz <= Math.min(ch - 1, z1) && !touches; cz++)
       for (let cx = Math.max(0, x0); cx <= Math.min(cw - 1, x1); cx++) {
         const h = barchanHeight(b, dune.wx(cx), dune.wz(cz));
+        if (h <= 0) continue;
         const i = dune.idx(cx, cz);
-        if (h > dune.data[i]) saved.push([i, dune.data[i]]), (dune.data[i] = h);
+        const line = lineField[i];
+        if ((h >= p.walkLimit && line >= BODY_GAP) || (line >= p.walkLimit && h >= BODY_GAP)) {
+          touches = true;
+          break;
+        }
+        heights.push([i, h]);
       }
+    if (touches) continue;
+    const saved: [number, number][] = [];
+    for (const [i, h] of heights) if (h > dune.data[i]) saved.push([i, dune.data[i]]), (dune.data[i] = h);
     refreshWalk(x0, z0, x1, z1);
     if (countComponents(walkable) > components) {
       for (const [i, h] of saved) dune.data[i] = h;
