@@ -7,8 +7,9 @@ import { Terrain } from './terrain';
 
 /**
  * Desert 3D (design memo: 砂漠の生成 / テーマ別の色): a coarse flat-shaded heightfield under a plain
- * blue sky, no fog, no clouds. Collision is the walkable mask (invisible walls), so the player
- * simply stops on a steepening slope. Low-resolution dunes outside the perimeter fill the horizon.
+ * blue sky, no fog, no clouds. Collision is the walkable mask (invisible walls, including the stage
+ * edge), so the player simply stops on a steepening slope. The dunes are drawn on past the edge,
+ * and low-resolution dunes beyond them fill the horizon.
  */
 
 const SAND = 0xe2bf72;
@@ -16,13 +17,15 @@ const SKY = 0x3f86d6;
 
 export function buildDesert(layout: StageLayout): BuiltLevel {
   const extra = layout.extra as unknown as DesertExtra;
-  const hf = layout.heightfield!;
+  const field = extra.renderField;
   const b = layout.bounds;
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
 
-  const terrain = new Terrain(hf, b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0, 2);
+  // The drawn terrain runs past the invisible stage edge; heights fade to flat at its rim.
+  const terrain = new Terrain(field, field.ox, field.oz, field.w * field.cell, field.h * field.cell, 2);
+  const margin = -field.ox;
   const sandMat = track(new THREE.MeshLambertMaterial({ color: SAND, flatShading: true }));
   group.add(new THREE.Mesh(track(terrain.geometry()), sandMat));
 
@@ -35,7 +38,9 @@ export function buildDesert(layout: StageLayout): BuiltLevel {
     const x = p.getX(i);
     const z = p.getZ(i);
     const out = Math.max(b.x0 - x, x - b.x1, b.z0 - z, z - b.z1);
-    const h = out < 2 ? -4 : 6 + 5 * fbm2(extra.farSeed, x / 45, z / 45, 2) - Math.max(0, out - 150) * 0.02;
+    // Hidden under the drawn terrain, then rising gently from its flat rim into big low dunes.
+    const rise = Math.min(1, Math.max(0, (out - margin) / 80));
+    const h = out < margin - 2 ? -4 : -0.6 + rise * (6 + 5 * fbm2(extra.farSeed, x / 45, z / 45, 2));
     p.setY(i, h);
   }
   far.computeVertexNormals();
