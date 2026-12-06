@@ -10,6 +10,7 @@ import type { DoorCatalog } from '../src/game/doorCatalog';
 
 const read = <T>(path: string, fallback: T): T => (existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : fallback);
 const doors = read<DoorCatalog>('public/doors/catalog.json', { doors: [] }).doors;
+const statues = read<{ statues: { title: string; author: string; source: string; license: string }[] }>('public/statues/catalog.json', { statues: [] }).statues;
 // One line per recording (several takes are cut from the same one). 'Original' = made for this
 // game by its author; recorded in the manifest but not listed.
 const sounds = (read<SfxManifest>('public/audio/manifest.json', {}).credits ?? []).filter(
@@ -28,6 +29,12 @@ const out = [
   '## Doors',
   '',
   ...(doors.length ? doors.map((d) => line(d.title, d.author, d.source, d.license)) : ['(none yet)']),
+  '',
+  '## Statues',
+  '',
+  'Low-poly replicas made from these scans (reduced and drawn in plain marble).',
+  '',
+  ...(statues.length ? statues.map((d) => line(d.title, d.author, d.source, d.license)) : ['(none yet)']),
   '',
   '## Sound effects',
   '',
@@ -50,6 +57,9 @@ writeFileSync(
 <h1>Credits</h1>
 <h2>Doors</h2>
 <ul>${doors.map((d) => li(d.title, d.author, d.source, d.license)).join('\n')}</ul>
+<h2>Statues</h2>
+<p>Low-poly replicas made from these scans (reduced and drawn in plain marble).</p>
+<ul>${statues.map((d) => li(d.title, d.author, d.source, d.license)).join('\n')}</ul>
 <h2>Sound effects</h2>
 <ul>${sounds.length ? sounds.map((c) => li(c.title, c.author, c.source, c.license)).join('\n') : '<li>Synthesised in the game.</li>'}</ul>
 <p>Licences: CC0 = public domain dedication; CC-BY-4.0 = <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>.
@@ -57,4 +67,4 @@ Models were reduced in polygons and texture size for the game.</p>
 </body></html>
 `,
 );
-console.log(`CREDITS.md: ${doors.length} doors, ${sounds.length} sounds`);
+console.log(`CREDITS.md: ${doors.length} doors, ${statues.length} statues, ${sounds.length} sounds`);

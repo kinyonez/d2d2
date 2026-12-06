@@ -46,3 +46,20 @@ describe.skipIf(!existsSync(audioManifest))('sound manifest', () => {
     }
   });
 });
+
+describe('statue catalogue', () => {
+  const catalog = JSON.parse(readFileSync('public/statues/catalog.json', 'utf8')) as {
+    statues: { id: string; file: string; kind: string; license: string; source: string; triangles: number; size: { width: number; height: number; depth: number } }[];
+  };
+  it('has about fifty low-poly statues with allowed licences and sane sizes', () => {
+    expect(catalog.statues.length).toBeGreaterThanOrEqual(50);
+    for (const s of catalog.statues) {
+      expect(existsSync(`public/statues/${s.file}`), s.id).toBe(true);
+      expect(LICENSES, s.id).toContain(s.license);
+      expect(s.source, s.id).toMatch(/^https?:\/\//);
+      expect(['figure', 'bust', 'reclining']).toContain(s.kind);
+      expect(s.triangles, s.id).toBeLessThanOrEqual(4000);
+      expect(Math.max(s.size.width, s.size.height, s.size.depth), s.id).toBeLessThan(2.6);
+    }
+  });
+});

@@ -14,7 +14,8 @@
     "import:door": "tsx tools/import-door.ts",
     "credits": "tsx tools/credits.ts",
     "fetch:sketchfab": "tsx tools/fetch-sketchfab.ts",
-    "assets": "tsx tools/assets.ts"
+    "assets": "tsx tools/assets.ts",
+    "import:statue": "tsx tools/import-statue.ts"
   },
   "dependencies": {
     "polygon-clipping": "^0.15.7",

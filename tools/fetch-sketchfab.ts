@@ -1,6 +1,7 @@
 /**
  * Sketchfab door sourcing (design memo: 調達先の候補 / 未決事項 — ドアの数の確認).
  *
+ *   (add --set statues to keep a separate candidate list, e.g. for statues instead of doors)
  *   npm run fetch:sketchfab -- search [queries...]   list downloadable CC0 / CC BY candidates
  *                                                    → assets-src/sketchfab/candidates.json
  *   npm run fetch:sketchfab -- sheet [from] [count]  contact sheet of candidate thumbnails
@@ -38,6 +39,8 @@ interface Candidate {
   url: string;
   thumb: string;
   query: string;
+  /** glTF archive size in bytes. */
+  size: number;
 }
 
 async function api<T>(url: string, auth = false): Promise<T> {
@@ -53,9 +56,13 @@ async function api<T>(url: string, auth = false): Promise<T> {
   throw new Error(`rate limited: ${url}`);
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+const setAt = argv.indexOf('--set');
+const set = setAt >= 0 ? argv[setAt + 1] : 'doors';
+if (setAt >= 0) argv.splice(setAt, 2);
+const [cmd, ...rest] = argv;
 mkdirSync(DIR, { recursive: true });
-const candPath = join(DIR, 'candidates.json');
+const candPath = join(DIR, set === 'doors' ? 'candidates.json' : `${set}-candidates.json`);
 
 if (cmd === 'search') {
   const queries = rest.length ? rest : ['door', 'wooden door', 'old door', 'doorway', 'gate', 'church door', 'temple door', 'castle door', 'front door', 'japanese door'];
@@ -63,7 +70,7 @@ if (cmd === 'search') {
   for (const q of queries)
     for (const slug of Object.keys(LICENSES)) {
       let url: string | null = `${API}/search?type=models&downloadable=true&license=${slug}&count=24&q=${encodeURIComponent(q)}`;
-      for (let page = 0; url && page < 8; page++) {
+      for (let page = 0; url && page < (set === 'doors' ? 8 : 2); page++) {
         const r: {
           next: string | null;
           results: {
@@ -75,6 +82,7 @@ if (cmd === 'search') {
             likeCount: number;
             viewerUrl: string;
             thumbnails: { images: { width: number; url: string }[] };
+            archives?: { gltf?: { size: number } };
           }[];
         } = await api(url);
         for (const m of r.results) {
@@ -90,13 +98,14 @@ if (cmd === 'search') {
             url: m.viewerUrl,
             thumb: img?.url ?? '',
             query: q,
+            size: m.archives?.gltf?.size ?? 0,
           });
         }
         url = r.next;
       }
       console.log(`${q} / ${slug}: ${found.size} so far`);
     }
-  const list = [...found.values()].filter((c) => /door|gate|portal|entrance|doorway|porte|tür|puerta/i.test(c.name));
+  const list = set === 'doors' ? [...found.values()].filter((c) => /door|gate|portal|entrance|doorway|porte|tür|puerta/i.test(c.name)) : [...found.values()];
   writeFileSync(candPath, JSON.stringify(list, null, 2));
   console.log(`${list.length} door-like candidates (of ${found.size} results) → ${candPath}`);
 } else if (cmd === 'sheet') {
@@ -125,7 +134,7 @@ if (cmd === 'search') {
     }),
   );
   const rows = Math.ceil(tiles.length / cols);
-  const out = join(DIR, `sheet-${from}.png`);
+  const out = join(DIR, set === 'doors' ? `sheet-${from}.png` : `${set}-sheet-${from}.png`);
   await sharp({ create: { width: cols * W, height: rows * H, channels: 3, background: '#222' } })
     .composite(tiles)
     .png()
@@ -146,7 +155,7 @@ if (cmd === 'search') {
       console.error(`${uid}: no glTF archive`);
       continue;
     }
-    const dir = join(DIR, uid);
+    const dir = join(DIR, set === 'doors' ? uid : join(set, uid));
     mkdirSync(dir, { recursive: true });
     const zip = join(dir, 'model.zip');
     writeFileSync(zip, Buffer.from(await (await fetch(dl.gltf.url)).arrayBuffer()));
