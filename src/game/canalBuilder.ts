@@ -5,6 +5,7 @@ import { Rng } from '../core/rng';
 import type { CanalExtra } from '../gen/canal';
 import { Ground, type StageLayout } from '../gen/types';
 import type { BuiltLevel } from './level';
+import { makeTexture, type Ps1Texture } from './ps1';
 
 /**
  * Canal city 3D (design memo: 水路都市 / 3D化), gray-box stage: building outlines extruded,
@@ -12,12 +13,14 @@ import type { BuiltLevel } from './level';
  * parapets. A ring of buildings stands outside the map so the skyline closes.
  */
 
-const BUILDING = 0xe4e0d8;
-const PAVING = 0x9c968c;
-const BANK = 0x847e74;
-const WATER = 0x3f6f86;
-const BRIDGE = 0xb0a898;
-const SKY = 0xdcd8e2;
+// Design memo (テーマ別の色): white buildings, a pink-to-cyan sky, colour from the light.
+const BUILDING = 0xf3f0ea;
+const PAVING = 0xc6bfb3;
+const BANK = 0xa39b8f;
+const WATER = 0x4f93a8;
+const BRIDGE = 0xd8d2c6;
+const SKY_ZENITH = 0x7fd3e6;
+const SKY_HORIZON = 0xf5cad9;
 
 /** Depth of the building ring outside the map, and how far ground and water run past it. */
 const RING = 24;
@@ -37,21 +40,30 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
     geos.forEach((x) => x.dispose());
     flat.forEach((x) => x.dispose());
   };
-  const mat = (color: number, side: THREE.Side = THREE.FrontSide) => track(new THREE.MeshLambertMaterial({ color, side }));
-  const buildingMat = mat(BUILDING);
+  const mat = (color: number, side: THREE.Side = THREE.FrontSide, tex?: Ps1Texture) => {
+    const m = track(new THREE.MeshLambertMaterial({ color, side }));
+    if (tex) m.userData.ps1 = tex;
+    return m;
+  };
+  const plaster = track(makeTexture('plaster', layout.seed));
+  const cobble = track(makeTexture('cobble', layout.seed + 1));
+  const stone = track(makeTexture('stone', layout.seed + 2));
+  const ripple = track(makeTexture('water', layout.seed + 3));
+  const buildingMat = mat(BUILDING, THREE.FrontSide, { map: plaster, size: 2.5 });
   const waterY = -extra.waterDepth;
 
   const canalUnion = P.union(...(extra.canals.map((c) => P.bufferPolyline(c.pts, c.width)) as [P.MultiPolygon, ...P.MultiPolygon[]]));
 
   // Street level everywhere except the canals, carried out past the ring.
   const ground = P.difference(P.rect(b.x0 - FAR, b.z0 - FAR, b.x1 + FAR, b.z1 + FAR), canalUnion);
-  addMerged(ground.map((poly) => flatShape(poly, 0)), mat(PAVING));
+  addMerged(ground.map((poly) => flatShape(poly, 0)), mat(PAVING, THREE.FrontSide, { map: cobble, size: 1.6 }));
 
   // Canal walls down to below the water, and the water itself.
   const walls: THREE.BufferGeometry[] = [];
   for (const poly of canalUnion) for (const ring of poly) walls.push(wallStrip(ring, waterY - 0.8, 0));
-  addMerged(walls, mat(BANK, THREE.DoubleSide));
-  addMerged(canalUnion.map((poly) => flatShape(poly, waterY)), mat(WATER));
+  addMerged(walls, mat(BANK, THREE.DoubleSide, { map: stone, size: 2 }));
+  // Water: one colour, a slow drifting pattern.
+  addMerged(canalUnion.map((poly) => flatShape(poly, waterY)), mat(WATER, THREE.FrontSide, { map: ripple, size: 6, flow: [0.02, 0.035] }));
 
   // Buildings.
   addMerged(
@@ -88,7 +100,7 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
           curbs.push(orientedBox(mx + nx * 0.11, mz + nz * 0.11, tx, tz, len / pieces / 2 + 0.02, 0.11, 0, 0.3));
         }
       }
-  addMerged(curbs, mat(BANK));
+  addMerged(curbs, mat(BANK, THREE.FrontSide, { map: stone, size: 2 }));
 
   // Bridges: deck plus a parapet on each side.
   const bridgeGeos: THREE.BufferGeometry[] = [];
@@ -100,7 +112,7 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
       bridgeGeos.push(orientedBox(c.x - d.z * o * s, c.z + d.x * o * s, d.x, d.z, hl, 0.15, -0.35, 0.95));
     }
   }
-  addMerged(bridgeGeos, mat(BRIDGE));
+  addMerged(bridgeGeos, mat(BRIDGE, THREE.FrontSide, { map: stone, size: 2 }));
 
   // Plaza centrepieces: a low round step under the key-part pedestal.
   const pedMat = mat(0xc9c3b8);
@@ -136,15 +148,16 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
   addMerged(ringGeos, buildingMat);
 
   // Soft daylight; walls facing different ways read apart.
-  group.add(new THREE.HemisphereLight(0xf2f0ff, 0x8e887e, 1.7));
-  const sun = new THREE.DirectionalLight(0xfff2e0, 1.2);
+  group.add(new THREE.HemisphereLight(0xd0f0ff, 0xf6e0e8, 2.8));
+  const sun = new THREE.DirectionalLight(0xfff2e0, 1.6);
   sun.position.set(0.5, 1, 0.3);
   group.add(sun);
 
   return {
     group,
-    background: new THREE.Color(SKY),
-    fog: { color: new THREE.Color(SKY), near: 12, far: 70 },
+    background: new THREE.Color(SKY_HORIZON),
+    fog: { color: new THREE.Color(SKY_HORIZON), near: 12, far: 70 },
+    sky: { zenith: SKY_ZENITH, horizon: SKY_HORIZON },
     groundAt: () => 0,
     dispose() {
       disposables.forEach((d) => d.dispose());

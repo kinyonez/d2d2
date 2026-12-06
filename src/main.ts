@@ -15,4 +15,9 @@ new Game(document.getElementById('app')!, {
   startStage: Number(params.get('stage') ?? 0) || 0,
   debug: params.has('debug'),
   theme: (['palace', 'desert', 'canal'] as const).find((t) => t === params.get('theme')),
+  ps1: {
+    enabled: params.get('fx') !== '0',
+    ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),
+    ...(params.has('lines') ? { height: Math.max(120, Number(params.get('lines')) || 240) } : {}),
+  },
 });

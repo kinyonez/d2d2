@@ -3,6 +3,7 @@ import { fbm2 } from '../core/noise';
 import type { DesertExtra } from '../gen/desert';
 import type { StageLayout } from '../gen/types';
 import type { BuiltLevel } from './level';
+import { makeTexture } from './ps1';
 import { Terrain } from './terrain';
 
 /**
@@ -27,6 +28,7 @@ export function buildDesert(layout: StageLayout): BuiltLevel {
   const terrain = new Terrain(field, field.ox, field.oz, field.w * field.cell, field.h * field.cell, 2);
   const margin = -field.ox;
   const sandMat = track(new THREE.MeshLambertMaterial({ color: SAND, flatShading: true }));
+  sandMat.userData.ps1 = { map: track(makeTexture('sand', layout.seed)), size: 4 };
   group.add(new THREE.Mesh(track(terrain.geometry()), sandMat));
 
   // Far dunes: one big low-resolution sheet, sunk out of sight inside the stage.
