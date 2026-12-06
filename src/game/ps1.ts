@@ -1,0 +1,268 @@
+import * as THREE from 'three';
+
+/**
+ * PlayStation-style look (design memo: 見た目), done entirely at draw time:
+ * - the scene renders into a ~320×240 target, scaled up without filtering;
+ * - vertices snap to that target's pixel grid, so polygons wobble as they move;
+ * - textures (world-projected, 64 px, unfiltered) slide like affine mapping, by an adjustable amount;
+ * - the frame is cut to 15-bit colour with an ordered dither.
+ *
+ * Materials opt in to a texture through userData (see Ps1Texture); every mesh material in the scene
+ * gets vertex snapping.
+ */
+
+export interface Ps1Options {
+  enabled: boolean;
+  /** Rows of the low-resolution frame. */
+  height: number;
+  /** 0 = perspective-correct textures, 1 = full affine warp (bounded, see shader). */
+  affine: number;
+}
+
+export const DEFAULT_PS1: Ps1Options = { enabled: true, height: 240, affine: 0.6 };
+
+/** Put on material.userData.ps1 to texture a material. */
+export interface Ps1Texture {
+  map: THREE.Texture;
+  /** Metres per texture repeat. */
+  size: number;
+  /** Scroll speed in repeats per second (water). */
+  flow?: [number, number];
+}
+
+export class Ps1Pipeline {
+  private readonly rt: THREE.WebGLRenderTarget;
+  private readonly quad: THREE.Mesh;
+  private readonly quadScene = new THREE.Scene();
+  private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly shared = {
+    uPs1Res: { value: new THREE.Vector2(320, 240) },
+    uPs1Affine: { value: 0.6 },
+    uPs1Time: { value: 0 },
+  };
+
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    readonly opts: Ps1Options,
+  ) {
+    this.shared.uPs1Affine.value = opts.affine;
+    this.rt = new THREE.WebGLRenderTarget(320, 240, {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: true,
+    });
+    const post = new THREE.ShaderMaterial({
+      uniforms: { tFrame: { value: this.rt.texture }, uRes: this.shared.uPs1Res },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tFrame;
+        uniform vec2 uRes;
+        varying vec2 vUv;
+        float bayer4(vec2 p) {
+          int x = int(mod(p.x, 4.0));
+          int y = int(mod(p.y, 4.0));
+          int i = x + y * 4;
+          int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+          return (float(m[i]) + 0.5) / 16.0;
+        }
+        vec3 toSrgb(vec3 c) {
+          c = clamp(c, 0.0, 1.0);
+          return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+        }
+        void main() {
+          vec3 c = toSrgb(texture2D(tFrame, vUv).rgb);
+          // 5 bits per channel with a 4x4 ordered dither, per low-res pixel.
+          vec2 px = floor(vUv * uRes);
+          c = floor(c * 31.0 + bayer4(px)) / 31.0;
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post);
+    this.quad.frustumCulled = false;
+    this.quadScene.add(this.quad);
+  }
+
+  setSize(w: number, h: number) {
+    const lh = this.opts.height;
+    const lw = Math.max(1, Math.round((lh * w) / h));
+    this.rt.setSize(lw, lh);
+    this.shared.uPs1Res.value.set(lw, lh);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.Camera, time: number) {
+    this.shared.uPs1Time.value = time;
+    this.patchScene(scene);
+    if (!this.opts.enabled) {
+      this.renderer.render(scene, camera);
+      return;
+    }
+    this.renderer.setRenderTarget(this.rt);
+    this.renderer.render(scene, camera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.quadScene, this.quadCamera);
+  }
+
+  /** Give every not-yet-patched mesh material the snapping (and texture, if it asks for one). */
+  private patchScene(scene: THREE.Object3D) {
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) if (!m.userData.ps1Patched && !(m as THREE.ShaderMaterial).isShaderMaterial) this.patch(m);
+    });
+  }
+
+  private patch(m: THREE.Material) {
+    m.userData.ps1Patched = true;
+    if (!this.opts.enabled) return;
+    const tex = m.userData.ps1 as Ps1Texture | undefined;
+    const shared = this.shared;
+    m.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, shared);
+      if (tex) {
+        shader.uniforms.uPs1Tex = { value: tex.map };
+        shader.uniforms.uPs1Scale = { value: 1 / tex.size };
+        shader.uniforms.uPs1Flow = { value: new THREE.Vector2(...(tex.flow ?? [0, 0])) };
+      }
+      const texDecl = tex ? 'uniform sampler2D uPs1Tex;\nuniform float uPs1Scale;\nuniform vec2 uPs1Flow;\nvarying vec2 vPs1Uv;\nvarying vec3 vPs1UvW;\n' : '';
+      shader.vertexShader =
+        'uniform vec2 uPs1Res;\nuniform float uPs1Time;\n' +
+        texDecl +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          ${
+            tex
+              ? `{
+            // World-projected UVs on the dominant axis; affine copy carried as (uv * w, w).
+            vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            vec3 an = abs(normalize(mat3(modelMatrix) * objectNormal));
+            vec2 tuv = an.y >= max(an.x, an.z) ? wp.xz : (an.x > an.z ? vec2(wp.z, -wp.y) : vec2(wp.x, -wp.y));
+            tuv = tuv * uPs1Scale + uPs1Flow * uPs1Time;
+            vPs1Uv = tuv;
+            vPs1UvW = vec3(tuv * gl_Position.w, gl_Position.w);
+          }`
+              : ''
+          }
+          {
+            // Snap to the low-res pixel grid.
+            vec2 ps1Half = uPs1Res * 0.5;
+            gl_Position.xy = floor(gl_Position.xy / gl_Position.w * ps1Half + 0.5) / ps1Half * gl_Position.w;
+          }`,
+        );
+      if (tex) {
+        shader.fragmentShader =
+          'uniform float uPs1Affine;\n' +
+          texDecl +
+          shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            {
+              // Affine warp, bounded so huge polygons near the eye don't smear the texture away.
+              vec2 aff = vPs1UvW.xy / vPs1UvW.z;
+              vec2 d = clamp(aff - vPs1Uv, vec2(-0.35), vec2(0.35));
+              diffuseColor.rgb *= texture2D(uPs1Tex, vPs1Uv + d * uPs1Affine).rgb;
+            }`,
+          );
+      }
+    };
+    m.customProgramCacheKey = () => (tex ? 'ps1-tex' : 'ps1');
+    m.needsUpdate = true;
+  }
+}
+
+/** Small unfiltered textures, made procedurally (stand-ins until the asset step). */
+export function makeTexture(kind: 'plaster' | 'stone' | 'cobble' | 'sand' | 'water', seed = 1): THREE.Texture {
+  const S = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(S, S);
+  let s = seed >>> 0 || 1;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const noise = new Float32Array(S * S).map(() => rnd());
+  const at = (x: number, y: number) => noise[((y + S) % S) * S + ((x + S) % S)];
+  const smooth = (x: number, y: number) => (at(x, y) * 4 + at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1)) / 8;
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      let v = 1;
+      let tint: [number, number, number] = [1, 1, 1];
+      switch (kind) {
+        case 'plaster':
+          v = 0.9 + 0.1 * smooth(x, y);
+          break;
+        case 'stone': {
+          // Large tiles with grout.
+          const grout = x % 32 === 0 || y % 32 === 0;
+          v = grout ? 0.72 : 0.88 + 0.12 * smooth(x, y);
+          break;
+        }
+        case 'cobble': {
+          // Offset rows of small setts.
+          const row = Math.floor(y / 8);
+          const xx = (x + (row % 2) * 6) % 12;
+          const grout = y % 8 === 0 || xx === 0;
+          v = grout ? 0.68 : 0.84 + 0.16 * smooth(x, y);
+          break;
+        }
+        case 'sand':
+          v = 0.92 + 0.08 * at(x, y);
+          break;
+        case 'water': {
+          // Slow streaks along the flow.
+          const w = Math.sin((y / S) * Math.PI * 6 + smooth(x, y) * 2.5);
+          v = 0.86 + 0.14 * (0.5 + 0.5 * w);
+          tint = [0.95, 1, 1];
+          break;
+        }
+      }
+      const i = (y * S + x) * 4;
+      img.data[i] = Math.round(255 * v * tint[0]);
+      img.data[i + 1] = Math.round(255 * v * tint[1]);
+      img.data[i + 2] = Math.round(255 * v * tint[2]);
+      img.data[i + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+/** Sky dome: a vertical gradient that follows the camera (drawn first, unfogged). */
+export function skyDome(zenith: number, horizon: number): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uZenith: { value: new THREE.Color(zenith) }, uHorizon: { value: new THREE.Color(horizon) } },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uZenith;
+      uniform vec3 uHorizon;
+      varying vec3 vDir;
+      void main() {
+        float t = clamp(normalize(vDir).y, 0.0, 1.0);
+        gl_FragColor = vec4(mix(uHorizon, uZenith, pow(t, 0.6)), 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(150, 16, 12), mat);
+  dome.renderOrder = -1;
+  dome.frustumCulled = false;
+  return dome;
+}

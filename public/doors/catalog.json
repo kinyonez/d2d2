@@ -1,0 +1,632 @@
+{
+  "doors": [
+    {
+      "id": "ph-large-castle-door",
+      "file": "ph-large-castle-door.glb",
+      "width": 1.61,
+      "height": 2.67,
+      "outer": {
+        "width": 2.012,
+        "height": 2.965,
+        "depth": 0.296
+      },
+      "open": "double",
+      "tags": [
+        "castle",
+        "medieval",
+        "europe",
+        "wood"
+      ],
+      "title": "Large Castle Door",
+      "author": "Tina",
+      "source": "https://polyhaven.com/a/large_castle_door",
+      "license": "CC0",
+      "triangles": 2997
+    },
+    {
+      "id": "ph-large-iron-gate",
+      "file": "ph-large-iron-gate.glb",
+      "width": 2.36,
+      "height": 2.64,
+      "outer": {
+        "width": 2.95,
+        "height": 2.929,
+        "depth": 0.097
+      },
+      "open": "double",
+      "tags": [
+        "gate",
+        "iron",
+        "europe"
+      ],
+      "title": "Large Iron Gate",
+      "author": "Josh Dean",
+      "source": "https://polyhaven.com/a/large_iron_gate",
+      "license": "CC0",
+      "triangles": 2993
+    },
+    {
+      "id": "ph-rollershutter-door",
+      "file": "ph-rollershutter-door.glb",
+      "width": 0.86,
+      "height": 2.16,
+      "outer": {
+        "width": 1.08,
+        "height": 2.4,
+        "depth": 0.3
+      },
+      "open": "sliding",
+      "tags": [
+        "shutter",
+        "industrial",
+        "modern"
+      ],
+      "title": "Rollershutter Door",
+      "author": "MP",
+      "source": "https://polyhaven.com/a/rollershutter_door",
+      "license": "CC0",
+      "triangles": 552
+    },
+    {
+      "id": "sf-1e11be31",
+      "file": "sf-1e11be31.glb",
+      "width": 2.09,
+      "height": 2.25,
+      "outer": {
+        "width": 2.616,
+        "height": 2.5,
+        "depth": 0.214
+      },
+      "open": "double",
+      "tags": [
+        "modern",
+        "hospital",
+        "metal"
+      ],
+      "title": "Double Door",
+      "author": "Mehdi Shahsavan",
+      "source": "https://sketchfab.com/3d-models/double-door-1e11be3174194c9f912b7a5998533c24",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "sf-2738468b",
+      "file": "sf-2738468b.glb",
+      "width": 1.01,
+      "height": 1.98,
+      "outer": {
+        "width": 1.257,
+        "height": 2.2,
+        "depth": 0.298
+      },
+      "open": "single",
+      "tags": [
+        "modern",
+        "wood"
+      ],
+      "title": "Door",
+      "author": "DJMaesen",
+      "source": "https://sketchfab.com/3d-models/door-2738468b94d74c5f827e7e5df7be8359",
+      "license": "CC-BY-4.0",
+      "triangles": 590
+    },
+    {
+      "id": "sf-2af03373",
+      "file": "sf-2af03373.glb",
+      "width": 1.7,
+      "height": 2.4,
+      "outer": {
+        "width": 2.124,
+        "height": 2.667,
+        "depth": 0.113
+      },
+      "open": "double",
+      "tags": [
+        "castle",
+        "europe",
+        "glass",
+        "arch"
+      ],
+      "title": "Castle Style Door",
+      "author": "Visthétique",
+      "source": "https://sketchfab.com/3d-models/castle-style-door-2af03373580041bb97bd5ac0d8660167",
+      "license": "CC-BY-4.0",
+      "triangles": 2996
+    },
+    {
+      "id": "sf-2f2f149f",
+      "file": "sf-2f2f149f.glb",
+      "width": 0.83,
+      "height": 1.98,
+      "outer": {
+        "width": 1.036,
+        "height": 2.2,
+        "depth": 0.278
+      },
+      "open": "single",
+      "tags": [
+        "modern",
+        "interior"
+      ],
+      "title": "Door with frame",
+      "author": "witnessk",
+      "source": "https://sketchfab.com/3d-models/door-with-frame-2f2f149f3ec44d658a02c1f924dfa449",
+      "license": "CC-BY-4.0",
+      "triangles": 3010
+    },
+    {
+      "id": "sf-4da6b538",
+      "file": "sf-4da6b538.glb",
+      "width": 1.05,
+      "height": 1.98,
+      "outer": {
+        "width": 1.311,
+        "height": 2.2,
+        "depth": 0.165
+      },
+      "open": "single",
+      "tags": [
+        "industrial",
+        "metal"
+      ],
+      "title": "Metal Door 2",
+      "author": "tboiston",
+      "source": "https://sketchfab.com/3d-models/metal-door-2-4da6b538427244aaababe36d3e228a40",
+      "license": "CC-BY-4.0",
+      "triangles": 1474
+    },
+    {
+      "id": "sf-4f1bfbd0",
+      "file": "sf-4f1bfbd0.glb",
+      "width": 1.01,
+      "height": 2.23,
+      "outer": {
+        "width": 1.266,
+        "height": 2.474,
+        "depth": 0.327
+      },
+      "open": "single",
+      "tags": [
+        "classic",
+        "wood"
+      ],
+      "title": "Door -Wooden -Old - 8MB",
+      "author": "Mehdi Shahsavan",
+      "source": "https://sketchfab.com/3d-models/door-wooden-old-8mb-4f1bfbd0ee154eac873cf9aa55e80ce8",
+      "license": "CC-BY-4.0",
+      "triangles": 1374
+    },
+    {
+      "id": "sf-5035d797",
+      "file": "sf-5035d797.glb",
+      "width": 0.88,
+      "height": 1.98,
+      "outer": {
+        "width": 1.099,
+        "height": 2.2,
+        "depth": 0.235
+      },
+      "open": "single",
+      "tags": [
+        "old",
+        "wood",
+        "glass"
+      ],
+      "title": "Door",
+      "author": "Nikolayy",
+      "source": "https://sketchfab.com/3d-models/door-5035d79771554b0a8daca21bae3ce062",
+      "license": "CC-BY-4.0",
+      "triangles": 988
+    },
+    {
+      "id": "sf-581dc6a5",
+      "file": "sf-581dc6a5.glb",
+      "width": 1.06,
+      "height": 1.98,
+      "outer": {
+        "width": 1.322,
+        "height": 2.2,
+        "depth": 0.273
+      },
+      "open": "single",
+      "tags": [
+        "medieval",
+        "europe",
+        "wood",
+        "arch"
+      ],
+      "title": "medieval_door",
+      "author": "HASSAN",
+      "source": "https://sketchfab.com/3d-models/medieval-door-581dc6a53d2d4cafb5f781127f137c6f",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "sf-5ab1321d",
+      "file": "sf-5ab1321d.glb",
+      "width": 1.33,
+      "height": 2.34,
+      "outer": {
+        "width": 1.665,
+        "height": 2.6,
+        "depth": 0.09
+      },
+      "open": "double",
+      "tags": [
+        "old",
+        "wood",
+        "europe"
+      ],
+      "title": "Old_Door_Blue",
+      "author": "goodronx",
+      "source": "https://sketchfab.com/3d-models/old-door-blue-5ab1321da2b74521bbf9c1baa47ad496",
+      "license": "CC-BY-4.0",
+      "triangles": 824
+    },
+    {
+      "id": "sf-5c80236b",
+      "file": "sf-5c80236b.glb",
+      "width": 3.16,
+      "height": 2.83,
+      "outer": {
+        "width": 3.949,
+        "height": 3.142,
+        "depth": 0.589
+      },
+      "open": "double",
+      "tags": [
+        "classic",
+        "wood",
+        "grand"
+      ],
+      "title": "Door Wooden - 13MB",
+      "author": "Mehdi Shahsavan",
+      "source": "https://sketchfab.com/3d-models/door-wooden-13mb-5c80236b9d214da6b7aeaef94aa2098b",
+      "license": "CC-BY-4.0",
+      "triangles": 3254
+    },
+    {
+      "id": "sf-634fa160",
+      "file": "sf-634fa160.glb",
+      "width": 1.2,
+      "height": 1.98,
+      "outer": {
+        "width": 1.495,
+        "height": 2.2,
+        "depth": 0.05
+      },
+      "open": "single",
+      "tags": [
+        "carved",
+        "wood"
+      ],
+      "title": "SM Door",
+      "author": "DenisFernandes",
+      "source": "https://sketchfab.com/3d-models/sm-door-634fa1602d8f44e7a8e3868fb02c6d39",
+      "license": "CC-BY-4.0",
+      "triangles": 12
+    },
+    {
+      "id": "sf-8726b6c2",
+      "file": "sf-8726b6c2.glb",
+      "width": 0.9,
+      "height": 1.98,
+      "outer": {
+        "width": 1.127,
+        "height": 2.2,
+        "depth": 0.269
+      },
+      "open": "single",
+      "tags": [
+        "classic",
+        "wood"
+      ],
+      "title": "Wooden door",
+      "author": "HASSAN",
+      "source": "https://sketchfab.com/3d-models/wooden-door-8726b6c219a54ed585e096f267c2a35e",
+      "license": "CC-BY-4.0",
+      "triangles": 3008
+    },
+    {
+      "id": "sf-8c7d8004",
+      "file": "sf-8c7d8004.glb",
+      "width": 1.58,
+      "height": 1.97,
+      "outer": {
+        "width": 1.97,
+        "height": 2.189,
+        "depth": 0.146
+      },
+      "open": "double",
+      "tags": [
+        "classic",
+        "wood",
+        "glass"
+      ],
+      "title": "Wood Front Double Doors",
+      "author": "Adel Belloulhi",
+      "source": "https://sketchfab.com/3d-models/wood-front-double-doors-8c7d8004ecfe4b26a7adaffc46e32eb2",
+      "license": "CC-BY-4.0",
+      "triangles": 5449
+    },
+    {
+      "id": "sf-8d56d781",
+      "file": "sf-8d56d781.glb",
+      "width": 0.79,
+      "height": 1.8,
+      "outer": {
+        "width": 0.989,
+        "height": 2,
+        "depth": 0.166
+      },
+      "open": "single",
+      "tags": [
+        "industrial",
+        "metal"
+      ],
+      "title": "Metal Door",
+      "author": "Spellkaze",
+      "source": "https://sketchfab.com/3d-models/metal-door-8d56d78187684f54a5c38319b43a5b1d",
+      "license": "CC-BY-4.0",
+      "triangles": 228
+    },
+    {
+      "id": "sf-966bb4c0",
+      "file": "sf-966bb4c0.glb",
+      "width": 0.99,
+      "height": 1.98,
+      "outer": {
+        "width": 1.235,
+        "height": 2.2,
+        "depth": 0.493
+      },
+      "open": "single",
+      "tags": [
+        "old",
+        "metal"
+      ],
+      "title": "Door",
+      "author": "Daniyal Malik",
+      "source": "https://sketchfab.com/3d-models/door-966bb4c016024f35a568eb0f2a0b5bd4",
+      "license": "CC-BY-4.0",
+      "triangles": 386
+    },
+    {
+      "id": "sf-adf292f4",
+      "file": "sf-adf292f4.glb",
+      "width": 0.83,
+      "height": 1.98,
+      "outer": {
+        "width": 1.037,
+        "height": 2.2,
+        "depth": 0.149
+      },
+      "open": "single",
+      "tags": [
+        "modern",
+        "wood"
+      ],
+      "title": "Door",
+      "author": "hoschu",
+      "source": "https://sketchfab.com/3d-models/door-adf292f437f24151918a3b16ecef52d2",
+      "license": "CC-BY-4.0",
+      "triangles": 1577
+    },
+    {
+      "id": "sf-afed9756",
+      "file": "sf-afed9756.glb",
+      "width": 0.91,
+      "height": 2.16,
+      "outer": {
+        "width": 1.143,
+        "height": 2.4,
+        "depth": 0.149
+      },
+      "open": "single",
+      "tags": [
+        "rustic",
+        "wood"
+      ],
+      "title": "Door (wood)",
+      "author": "DiggenDigga",
+      "source": "https://sketchfab.com/3d-models/door-wood-afed9756ba974d1395a336124ff326fd",
+      "license": "CC-BY-4.0",
+      "triangles": 3078
+    },
+    {
+      "id": "sf-b037e932",
+      "file": "sf-b037e932.glb",
+      "width": 0.84,
+      "height": 1.98,
+      "outer": {
+        "width": 1.05,
+        "height": 2.2,
+        "depth": 0.108
+      },
+      "open": "single",
+      "tags": [
+        "medieval",
+        "europe",
+        "arch"
+      ],
+      "title": "Door",
+      "author": "Maria Stashko",
+      "source": "https://sketchfab.com/3d-models/door-b037e932fd774dd9b355ba0a403f5c79",
+      "license": "CC-BY-4.0",
+      "triangles": 21779
+    },
+    {
+      "id": "sf-c31f7441",
+      "file": "sf-c31f7441.glb",
+      "width": 0.91,
+      "height": 1.98,
+      "outer": {
+        "width": 1.134,
+        "height": 2.2,
+        "depth": 0.13
+      },
+      "open": "single",
+      "tags": [
+        "medieval",
+        "europe",
+        "wood",
+        "arch"
+      ],
+      "title": "Medieval Arched Wooden Door",
+      "author": "Kigha",
+      "source": "https://sketchfab.com/3d-models/medieval-arched-wooden-door-c31f74412c884fe0b3d92faadaec3356",
+      "license": "CC-BY-4.0",
+      "triangles": 1466
+    },
+    {
+      "id": "sf-c35bcce8",
+      "file": "sf-c35bcce8.glb",
+      "width": 1.65,
+      "height": 2.25,
+      "outer": {
+        "width": 2.066,
+        "height": 2.5,
+        "depth": 0.113
+      },
+      "open": "double",
+      "tags": [
+        "industrial",
+        "warehouse"
+      ],
+      "title": "Warehouse doors",
+      "author": "tboiston",
+      "source": "https://sketchfab.com/3d-models/warehouse-doors-c35bcce819c64079b26bd2f4d1c11096",
+      "license": "CC-BY-4.0",
+      "triangles": 526
+    },
+    {
+      "id": "sf-ced95830",
+      "file": "sf-ced95830.glb",
+      "width": 1.37,
+      "height": 1.8,
+      "outer": {
+        "width": 1.717,
+        "height": 2,
+        "depth": 0.172
+      },
+      "open": "double",
+      "tags": [
+        "industrial",
+        "metal"
+      ],
+      "title": "Worn Steel Door",
+      "author": "Maycho",
+      "source": "https://sketchfab.com/3d-models/worn-steel-door-ced95830bb3e4547ad3d1e208c34a00b",
+      "license": "CC-BY-4.0",
+      "triangles": 322
+    },
+    {
+      "id": "sf-cf0c6aba",
+      "file": "sf-cf0c6aba.glb",
+      "width": 3.09,
+      "height": 2.26,
+      "outer": {
+        "width": 3.864,
+        "height": 2.515,
+        "depth": 0.382
+      },
+      "open": "double",
+      "tags": [
+        "gate",
+        "iron",
+        "villa"
+      ],
+      "title": "Door Parking Garden villa - 16MB",
+      "author": "Mehdi Shahsavan",
+      "source": "https://sketchfab.com/3d-models/door-parking-garden-villa-16mb-cf0c6aba3d954881af69df546c4a0df5",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "sf-d2709483",
+      "file": "sf-d2709483.glb",
+      "width": 0.82,
+      "height": 2.09,
+      "outer": {
+        "width": 1.022,
+        "height": 2.32,
+        "depth": 0.171
+      },
+      "open": "single",
+      "tags": [
+        "old",
+        "wood"
+      ],
+      "title": "Door Wooden Old-18MB",
+      "author": "Mehdi Shahsavan",
+      "source": "https://sketchfab.com/3d-models/door-wooden-old-18mb-d2709483c3e644ed8d3aaa4998b5a47c",
+      "license": "CC-BY-4.0",
+      "triangles": 2684
+    },
+    {
+      "id": "sf-d45ad6b6",
+      "file": "sf-d45ad6b6.glb",
+      "width": 1.99,
+      "height": 1.98,
+      "outer": {
+        "width": 2.487,
+        "height": 2.2,
+        "depth": 0.523
+      },
+      "open": "single",
+      "tags": [
+        "classic",
+        "wood",
+        "grand"
+      ],
+      "title": "Door_ Wooden_18_MB",
+      "author": "Mehdi Shahsavan",
+      "source": "https://sketchfab.com/3d-models/door--wooden-18-mb-d45ad6b63bb14166afa5d3292e8e0862",
+      "license": "CC-BY-4.0",
+      "triangles": 4738
+    },
+    {
+      "id": "sf-f66689cc",
+      "file": "sf-f66689cc.glb",
+      "width": 1.04,
+      "height": 1.98,
+      "outer": {
+        "width": 1.304,
+        "height": 2.2,
+        "depth": 0.24
+      },
+      "open": "single",
+      "tags": [
+        "old",
+        "wood",
+        "scan"
+      ],
+      "title": "Wood Door Old 3D Scan",
+      "author": "grafi",
+      "source": "https://sketchfab.com/3d-models/wood-door-old-3d-scan-f66689cc6b884820beae3eb37b2b016c",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "sf-fcc87f41",
+      "file": "sf-fcc87f41.glb",
+      "width": 1.6,
+      "height": 1.98,
+      "outer": {
+        "width": 2,
+        "height": 2.2,
+        "depth": 0.273
+      },
+      "open": "double",
+      "tags": [
+        "modern",
+        "school"
+      ],
+      "title": "Door Classroom_9 MB",
+      "author": "Mehdi Shahsavan",
+      "source": "https://sketchfab.com/3d-models/door-classroom-9-mb-fcc87f41b47f49a8941d2b6847246909",
+      "license": "CC-BY-4.0",
+      "triangles": 3080
+    }
+  ]
+}

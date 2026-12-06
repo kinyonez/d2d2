@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>d2d2</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud"></div>
+    <div id="locked" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="56" height="56">
+        <path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#fff" stroke-width="2" />
+        <rect x="5" y="10" width="14" height="11" rx="1.5" fill="#fff" />
+      </svg>
+    </div>
+    <div id="fade"></div>
+    <pre id="debug"></pre>
+    <div id="pause" class="overlay"><p>クリックで再開</p></div>
+    <div id="title" class="overlay">
+      <h1>d2d2</h1>
+      <p class="start">クリックして開始</p>
+      <dl class="controls">
+        <dt>WASD / 矢印</dt><dd>移動</dd>
+        <dt>マウス</dt><dd>視点</dd>
+        <dt>Shift</dt><dd>走る</dd>
+        <dt>M / Tab</dt><dd>地図の拡大</dd>
+      </dl>
+      <p class="note">PCブラウザ専用です。スマートフォンには対応していません。</p>
+      <p class="note"><a href="credits.html" target="_blank" rel="noopener" onclick="event.stopPropagation()">素材クレジット</a></p>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
