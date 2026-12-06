@@ -1,7 +1,7 @@
 /**
  * Door asset importer (design memo: アセット方針 / ドア — 取り込み時の正規化).
  *
- *   npm run import:door -- <model.glb|.gltf> --id <id> [--front +z|-z|+x|-x] [--height 2.4]
+ *   npm run import:door -- <model.glb|.gltf> --id <id> [--front auto|auto-|+z|-z|+x|-x] [--height auto|2.4]
  *        [--opening 1.2x2.1] [--open single|double|sliding] [--tags a,b] [--tris 3000]
  *        [--title ..] [--author ..] [--source <url>] [--license CC0|CC-BY-4.0|CC-BY-3.0]
  *        [--node <name>]   keep only this node (for files holding several variants)
@@ -44,7 +44,7 @@ if (!license || !LICENSES.includes(license)) {
   console.error(`licence "${license}" not accepted (use one of ${LICENSES.join(', ')})`);
   process.exit(1);
 }
-const front = arg('front') ?? '+z';
+const front = arg('front') ?? 'auto';
 const open = (arg('open') ?? 'single') as DoorEntry['open'];
 const targetTris = Number(arg('tris') ?? 3000);
 
@@ -73,11 +73,18 @@ for (const child of scene.listChildren()) {
   wrapper.addChild(child);
 }
 scene.addChild(wrapper);
-const yaw = { '+z': 0, '-z': Math.PI, '+x': -Math.PI / 2, '-x': Math.PI / 2 }[front];
+// "auto": the door's thin horizontal axis is its normal; turn it onto z.
+const b0 = getBounds(scene);
+const auto = b0.max[0] - b0.min[0] < b0.max[2] - b0.min[2] ? '+x' : '+z';
+const yaw = { '+z': 0, '-z': Math.PI, '+x': -Math.PI / 2, '-x': Math.PI / 2 }[front === 'auto' ? auto : front === 'auto-' ? (auto === '+x' ? '-x' : '-z') : front];
 if (yaw === undefined) throw new Error(`bad --front ${front}`);
 wrapper.setRotation([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]);
 let b = getBounds(scene);
-const height = arg('height') ? Number(arg('height')) : b.max[1] - b.min[1];
+const rawHeight = b.max[1] - b.min[1];
+// "auto" height keeps plausible real sizes and fixes the rest (unit mix-ups are common).
+const heightArg = arg('height') ?? 'auto';
+const height = heightArg === 'auto' ? (rawHeight >= 1.9 && rawHeight <= 3.6 ? rawHeight : open === 'double' ? 2.5 : 2.2) : Number(heightArg);
+void b0;
 const s = height / (b.max[1] - b.min[1]);
 wrapper.setScale([s, s, s]);
 b = getBounds(scene);
@@ -91,7 +98,11 @@ const triangles = () =>
 const before = triangles();
 await MeshoptSimplifier.ready;
 await doc.transform(weld());
-if (before > targetTris) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: targetTris / before, error: 0.02 }));
+// Loosen the error bound until the target is met (detailed scans need it).
+for (const error of [0.01, 0.03, 0.1, 0.3]) {
+  if (triangles() <= targetTris * 1.1) break;
+  await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: targetTris / triangles(), error }));
+}
 await doc.transform(textureCompress({ encoder: sharp, resize: [128, 128] }), dedup(), prune());
 const after = triangles();
 

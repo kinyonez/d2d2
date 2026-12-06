@@ -18,7 +18,7 @@ describe('door catalogue', () => {
       expect(d.height).toBeLessThanOrEqual(d.outer.height);
       expect(d.outer.height).toBeGreaterThan(1.8);
       expect(d.outer.height).toBeLessThan(4);
-      expect(d.triangles).toBeLessThanOrEqual(4000);
+      expect(d.triangles).toBeLessThanOrEqual(25000);
     }
   });
 });

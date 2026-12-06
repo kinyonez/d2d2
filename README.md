@@ -17,6 +17,9 @@ npm run credits    # 素材のメタデータから CREDITS.md を生成
 ### ドアの取り込み
 
 ```sh
+npm run fetch:sketchfab -- search                   # Sketchfab の CC0 / CC BY・DL可のドア候補を列挙
+npm run fetch:sketchfab -- sheet 0 48               # 候補のサムネイル一覧(assets-src/sketchfab/sheet-0.png)
+npm run fetch:sketchfab -- get <uid>                # glTF を取得(要 .env.local の SKETCHFAB_TOKEN。コミットしない)
 npm run fetch:polyhaven -- large_castle_door        # Poly Haven(CC0)から assets-src/ に取得
 npm run import:door -- assets-src/polyhaven/large_castle_door/large_castle_door.gltf \
   --id ph-large-castle-door --open double --tags castle,medieval
@@ -91,5 +94,5 @@ URL パラメータ:
 - [x] 5. 砂漠
 - [x] 6. 水路都市(1様式の灰色の箱。様式の作り分けは手順9で)
 - [x] 7. 描画(低解像度化、頂点スナップ、減色、空、白基調の色)
-- [ ] 8. 鍵とドアの中身(パーツ各10種・取り込み工程・効果音の仕組みは済み。実物のドア20種と録音サンプルは未)
+- [ ] 8. 鍵とドアの中身(パーツ各10種、ドア29種の取り込み、効果音の仕組みは済み。録音サンプルは未)
 - [ ] 9. アセットの拡充

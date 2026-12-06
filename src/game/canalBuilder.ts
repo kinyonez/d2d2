@@ -77,7 +77,7 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
   );
 
   // Facade ornament in the stage's style.
-  const facades = buildFacades(extra.buildings, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c);
+  const facades = buildFacades(extra.buildings, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c, [layout.markers.entrance.pos, layout.markers.exit.pos]);
   addMerged(facades.trim, mat(TRIM, THREE.FrontSide, { map: plaster, size: 2.5 }));
   addMerged(facades.glass, mat(GLASS, THREE.DoubleSide));
   addMerged(facades.roof, mat(ROOF, THREE.DoubleSide, { map: stone, size: 1.5 }));
