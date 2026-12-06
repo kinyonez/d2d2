@@ -126,3 +126,8 @@ export function rectPoly(r: Rect): Vec2[] {
     { x: r.x1, z: r.z0 },
   ];
 }
+
+/** Yaw for a facing direction; 0 = north (-z), increasing clockwise seen from above. */
+export function dirToAngle(d: Vec2): number {
+  return Math.atan2(d.x, -d.z);
+}
