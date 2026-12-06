@@ -4,6 +4,7 @@ import {
   Ground,
   KEY_PARTS,
   buildGraph,
+  dirToAngle,
   rectPoly,
   type KeyMarker,
   type Portal,
@@ -355,6 +356,17 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
   const tree = growCorridorTree(vertices, edges, required, canCover, root, treeRng);
   const treeEdges = [...tree].map((id) => edges[id]);
 
+  // ---------- corridors, then rooms trimmed to clean rectangles beside them
+  const corridorRects: Rect[] = treeEdges.map((e) => {
+    const r: Rect = e.horizontal
+      ? { x0: e.lo - half, z0: e.line - half, x1: e.hi + half, z1: e.line + half }
+      : { x0: e.line - half, z0: e.lo - half, x1: e.line + half, z1: e.hi + half };
+    return { x0: Math.max(0, r.x0), z0: Math.max(0, r.z0), x1: Math.min(W, r.x1), z1: Math.min(D, r.z1) };
+  });
+  // A corridor's width and its end stubs would bite notches out of the rooms. Instead each room
+  // pulls its walls back so they run straight along the corridor; leftover strips become solid wall.
+  const roomRects = rooms.map((r) => clearOfRects(r, corridorRects));
+
   // ---------- rasterise
   const cw = Math.round(W / p.cell);
   const ch = Math.round(D / p.cell);
@@ -362,69 +374,84 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
   label.data.fill(-1);
   const regions: Region[] = [];
   const ceilings: number[] = [];
-  rooms.forEach((r, i) => {
+  roomRects.forEach((r, i) => {
     const a = area(r);
     const ceil = a > 120 ? 7 : a > 70 ? 6 : 5;
     regions.push({ id: i, kind: 'room', poly: rectPoly(r), ceiling: ceil });
     ceilings.push(ceil);
     label.fillRect(r.x0, r.z0, r.x1, r.z1, i);
   });
-  const corridorRects: Rect[] = [];
   const corridorOfEdge = new Map<number, number>();
-  for (const e of treeEdges) {
-    const r: Rect = e.horizontal
-      ? { x0: e.lo - half, z0: e.line - half, x1: e.hi + half, z1: e.line + half }
-      : { x0: e.line - half, z0: e.lo - half, x1: e.line + half, z1: e.hi + half };
-    const clipped: Rect = { x0: Math.max(0, r.x0), z0: Math.max(0, r.z0), x1: Math.min(W, r.x1), z1: Math.min(D, r.z1) };
+  treeEdges.forEach((e, k) => {
+    const r = corridorRects[k];
     const id = regions.length;
-    regions.push({ id, kind: 'corridor', poly: rectPoly(clipped), ceiling: p.corridorCeiling });
+    regions.push({ id, kind: 'corridor', poly: rectPoly(r), ceiling: p.corridorCeiling });
     ceilings.push(p.corridorCeiling);
-    corridorRects.push(clipped);
     corridorOfEdge.set(e.id, id);
-    label.fillRect(clipped.x0, clipped.z0, clipped.x1, clipped.z1, id);
-  }
+    label.fillRect(r.x0, r.z0, r.x1, r.z1, id);
+  });
   const isCorridor = (id: number) => id >= rooms.length;
+  const solidHeight = Math.max(...ceilings);
 
-  // Walls: room cells bordering a different region, and every cell on the stage edge.
+  // Walls: room cells bordering a different region, cells no region claims, and the stage edge.
   const wallHeight = label.like(Float32Array);
   for (let z = 0; z < ch; z++)
     for (let x = 0; x < cw; x++) {
       const l = label.get(x, z, -1);
       const edge = x === 0 || z === 0 || x === cw - 1 || z === ch - 1;
-      let wall = edge;
-      if (!wall && l >= 0 && !isCorridor(l)) {
+      let wall = edge || l < 0;
+      if (!wall && !isCorridor(l)) {
         wall =
           label.get(x - 1, z) !== l || label.get(x + 1, z) !== l || label.get(x, z - 1) !== l || label.get(x, z + 1) !== l;
       }
-      if (wall) wallHeight.set(x, z, l >= 0 ? ceilings[l] : 7);
+      if (wall) wallHeight.set(x, z, l >= 0 ? ceilings[l] : solidHeight);
     }
 
   // ---------- doors
   const doorway = label.like(Uint8Array);
   const portals: Portal[] = [];
   const doorRng = rng.fork('doors');
-  const carve = (e: Edge, offset: number, along: number) => {
-    // Clear the wall cells across the line at `line + offset`, centred on `along`.
+  /**
+   * Bore through the wall at `line + offset`, centred on `along`, in both directions until open
+   * floor (walls are one cell thick, or thicker where a room pulled back from a corridor).
+   * Nothing is changed unless every column of the opening gets through.
+   */
+  const carve = (e: Edge, offset: number, along: number): boolean => {
     const c = e.line + offset;
     const hw = p.doorWidth / 2;
-    const [x0, z0, x1, z1] = e.horizontal
-      ? [along - hw, c - 0.6, along + hw, c + 0.6]
-      : [c - 0.6, along - hw, c + 0.6, along + hw];
-    const a = label.cx(x0 + 0.01),
-      b = label.cx(x1 - 0.01),
-      cc = label.cz(z0 + 0.01),
-      d = label.cz(z1 - 0.01);
-    for (let z = cc; z <= d; z++)
-      for (let x = a; x <= b; x++)
-        if (wallHeight.inside(x, z) && wallHeight.get(x, z) > 0 && x > 0 && z > 0 && x < cw - 1 && z < ch - 1) {
-          doorway.set(x, z, 1);
+    const isWall = (x: number, z: number) => wallHeight.get(x, z) > 0;
+    const cells: number[] = [];
+    for (let t = along - hw + p.cell / 2; t < along + hw; t += p.cell)
+      for (const dir of [-1, 1]) {
+        let open = false;
+        for (let k = 0; k < 8 && !open; k++) {
+          const across = c + dir * (k + 0.5) * p.cell;
+          const x = e.horizontal ? label.cx(t) : label.cx(across);
+          const z = e.horizontal ? label.cz(across) : label.cz(t);
+          if (x <= 0 || z <= 0 || x >= cw - 1 || z >= ch - 1) return false;
+          if (isWall(x, z)) cells.push(label.idx(x, z));
+          else open = true;
         }
+        if (!open) return false;
+      }
+    for (const i of cells) doorway.data[i] = 1;
+    return true;
   };
-  const doorAlong = (e: Edge) => {
-    const lo = e.lo + half + p.doorWidth / 2 + 0.5;
-    const hi = e.hi - half - p.doorWidth / 2 - 0.5;
-    return Math.round(doorRng.range(lo, hi) * 2) / 2;
+  /** Door centres allowed on edge `e` so the opening lies within the corridor and every given room. */
+  const doorRange = (e: Edge, roomIds: number[]): [number, number] | null => {
+    const m = p.doorWidth / 2 + p.cell + 0.25;
+    let lo = e.lo + half + m;
+    let hi = e.hi - half - m;
+    for (const ri of roomIds) {
+      const r = roomRects[ri];
+      lo = Math.max(lo, (e.horizontal ? r.x0 : r.z0) + m);
+      hi = Math.min(hi, (e.horizontal ? r.x1 : r.z1) - m);
+    }
+    lo = Math.ceil(lo * 2) / 2;
+    hi = Math.floor(hi * 2) / 2;
+    return lo <= hi ? [lo, hi] : null;
   };
+  const doorAlong = ([lo, hi]: [number, number]) => lo + doorRng.int(0, Math.round((hi - lo) * 2)) / 2;
   const addPortal = (kind: Portal['kind'], a: number, b: number, pos: Vec2, normal: Vec2) =>
     portals.push({ id: portals.length, kind, a, b, pos, normal, width: p.doorWidth, height: p.doorHeight });
 
@@ -432,16 +459,19 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
   // Room ↔ corridor: one door per covered (non-inner) room.
   rooms.forEach((_, ri) => {
     if (inner.has(ri)) return;
-    const options = treeEdges.filter((e) => (e.neg === ri || e.pos === ri) && canCover(e));
-    if (options.length === 0) return;
-    const e = doorRng.pick(options);
-    const side = e.pos === ri ? 1 : -1;
-    const along = doorAlong(e);
-    carve(e, side * half, along);
-    const pos = e.horizontal ? { x: along, z: e.line + side * half } : { x: e.line + side * half, z: along };
-    const normal = e.horizontal ? { x: 0, z: side } : { x: side, z: 0 };
-    addPortal('door', corridorOfEdge.get(e.id)!, ri, pos, normal);
-    connected.add(ri);
+    const options = doorRng.shuffle(treeEdges.filter((e) => e.neg === ri || e.pos === ri));
+    for (const e of options) {
+      const range = doorRange(e, [ri]);
+      if (!range) continue;
+      const side = e.pos === ri ? 1 : -1;
+      const along = doorAlong(range);
+      if (!carve(e, side * half, along)) continue;
+      const pos = e.horizontal ? { x: along, z: e.line + side * half } : { x: e.line + side * half, z: along };
+      const normal = e.horizontal ? { x: 0, z: side } : { x: side, z: 0 };
+      addPortal('door', corridorOfEdge.get(e.id)!, ri, pos, normal);
+      connected.add(ri);
+      return;
+    }
   });
 
   // Room ↔ room: shared non-corridor walls.
@@ -452,11 +482,14 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
     if (!pairEdges.has(k)) pairEdges.set(k, []);
     pairEdges.get(k)!.push(e);
   }
-  const roomDoor = (e: Edge) => {
-    const along = doorAlong(e);
-    carve(e, 0, along);
+  const roomDoor = (e: Edge): boolean => {
+    const range = doorRange(e, [e.neg, e.pos]);
+    if (!range) return false;
+    const along = doorAlong(range);
+    if (!carve(e, 0, along)) return false;
     const pos = e.horizontal ? { x: along, z: e.line } : { x: e.line, z: along };
     addPortal('door', e.neg, e.pos, pos, e.horizontal ? { x: 0, z: 1 } : { x: 1, z: 0 });
+    return true;
   };
   // Inner rooms and rooms the tree couldn't reach get a door to an already connected neighbour.
   let progress = true;
@@ -466,16 +499,15 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
       if (connected.has(ri)) continue;
       const opts: Edge[] = [];
       for (const [, es] of pairEdges) for (const e of es) if ((e.neg === ri && connected.has(e.pos)) || (e.pos === ri && connected.has(e.neg))) opts.push(e);
-      if (opts.length === 0) continue;
-      const e = doorRng.pick(opts);
-      roomDoor(e);
+      const e = doorRng.shuffle(opts).find((o) => roomDoor(o));
+      if (!e) continue;
       pairEdges.delete(`${Math.min(e.neg, e.pos)}-${Math.max(e.neg, e.pos)}`);
       connected.add(ri);
       progress = true;
     }
   }
   if (connected.size < rooms.length) throw new GenerationError('unreachable room');
-  for (const [, es] of pairEdges) if (doorRng.chance(p.directDoorChance)) roomDoor(doorRng.pick(es));
+  for (const [, es] of pairEdges) if (doorRng.chance(p.directDoorChance)) doorRng.shuffle(es).find((o) => roomDoor(o));
 
   // Corridor ↔ corridor openings (for the region graph only; no geometry).
   for (const v of vertices) {
@@ -540,7 +572,7 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
 
   // ---------- key parts: one room from each of the near / middle / far thirds
   const keyRng = rng.fork('keys');
-  const roomCentres = rooms.map((r, i) => {
+  const roomCentres = roomRects.map((r, i) => {
     let c = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
     // Nudge to the nearest walkable cell of the room (the corridor may have eaten the middle).
     if (!walkable.get(walkable.cx(c.x), walkable.cz(c.z)) || label.get(walkable.cx(c.x), walkable.cz(c.z)) !== i) {
@@ -579,11 +611,30 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
     extra: {
       wallHeight,
       doorway,
-      rooms,
+      rooms: roomRects,
       corridors: corridorRects,
       doorHeight: p.doorHeight,
     } satisfies PalaceExtra,
   };
+}
+
+/** Shrink `r` side by side until it overlaps none of `blockers`, keeping as much area as possible. */
+function clearOfRects(r: Rect, blockers: Rect[]): Rect {
+  let cur = { ...r };
+  for (let guard = 0; guard < 64; guard++) {
+    const hit = blockers.find((b) => b.x0 < cur.x1 && b.x1 > cur.x0 && b.z0 < cur.z1 && b.z1 > cur.z0);
+    if (!hit) return cur;
+    const i = { x0: Math.max(cur.x0, hit.x0), z0: Math.max(cur.z0, hit.z0), x1: Math.min(cur.x1, hit.x1), z1: Math.min(cur.z1, hit.z1) };
+    const options: Rect[] = [];
+    if (i.x0 <= cur.x0) options.push({ ...cur, x0: i.x1 });
+    if (i.x1 >= cur.x1) options.push({ ...cur, x1: i.x0 });
+    if (i.z0 <= cur.z0) options.push({ ...cur, z0: i.z1 });
+    if (i.z1 >= cur.z1) options.push({ ...cur, z1: i.z0 });
+    const valid = options.filter((o) => o.x1 - o.x0 >= 2 && o.z1 - o.z0 >= 2);
+    if (valid.length === 0) throw new GenerationError('corridor swallows a room');
+    cur = valid.reduce((a, b) => (area(b) > area(a) ? b : a));
+  }
+  throw new GenerationError('room trimming did not converge');
 }
 
 function isCorner(v: Vertex, W: number, D: number): boolean {
@@ -596,11 +647,6 @@ function inwardDir(v: Vertex, W: number, D: number): Vec2 {
   if (v.z === 0) return { x: 0, z: 1 };
   if (v.z === D) return { x: 0, z: -1 };
   throw new GenerationError('root not on boundary');
-}
-
-/** Yaw for a facing direction; 0 = north (-z), increasing clockwise seen from above. */
-export function dirToAngle(d: Vec2): number {
-  return Math.atan2(d.x, -d.z);
 }
 
 function nearestCellOf(label: Grid<Int16Array>, walkable: Grid<Uint8Array>, id: number, c: Vec2): Vec2 | null {
