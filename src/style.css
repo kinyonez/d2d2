@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+#app canvas { display: block; }
+
+#hud { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.minimap { width: 200px; height: 200px; }
+.overview { display: none; position: fixed; left: 10vw; top: 10vh; border-radius: 8px; }
+
+.key-hud { display: flex; gap: 10px; height: 52px; align-items: center; }
+.key-slot { width: 52px; height: 52px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.75); background: rgba(20,20,28,0.45) center / 76% no-repeat; transition: border-color .3s; }
+.key-slot.filled { border-color: #fff; }
+.key-full { display: none; width: 176px; height: 52px; border-radius: 26px; border: 2px solid #fff; background: rgba(20,20,28,0.45) center / 90% no-repeat; }
+.key-hud.assembled .key-slot { display: none; }
+.key-hud.assembled .key-full { display: block; animation: assemble .6s ease-out; }
+@keyframes assemble { from { transform: scale(0.6); opacity: 0; filter: brightness(3); } to { transform: none; opacity: 1; } }
+
+#locked { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; filter: drop-shadow(0 0 6px rgba(0,0,0,.6)); }
+#fade { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#debug { display: none; position: fixed; left: 8px; top: 8px; margin: 0; color: #fff; font: 12px/1.4 ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; }
+
+.overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; background: rgba(10,10,16,0.72); cursor: pointer; user-select: none; }
+#pause { display: none; font-size: 20px; }
+#title { background: linear-gradient(180deg, #e9a7c4 0%, #9fe3ea 100%); color: #2a2a34; }
+#title h1 { font-size: 64px; letter-spacing: .2em; margin: 0 0 24px; font-weight: 300; }
+#title .start { font-size: 20px; margin: 0 0 32px; animation: blink 1.6s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+.controls { display: grid; grid-template-columns: auto auto; gap: 6px 20px; margin: 0 0 32px; font-size: 14px; }
+.controls dt { text-align: right; font-weight: 600; }
+.controls dd { margin: 0; }
+.note { font-size: 13px; opacity: .8; }
