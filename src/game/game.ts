@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
-import { buildDoor, doorFromIndex, type DoorInstance } from './doors';
+import { Sfx, surfaceOf } from './audio';
+import { allDoors, buildDoor, doorFromIndex, type DoorInstance } from './doors';
 import { Exploration } from './exploration';
 import { KeyHud } from './keyHud';
 import { buildKey, buildPart, centred, designKey, type KeyDesign } from './keyParts';
@@ -46,6 +47,8 @@ export interface GameOptions {
   ps1?: Partial<Ps1Options>;
   /** Force the canal city style (debugging). */
   canalStyle?: string;
+  /** Force every door to this catalogue id (debugging). */
+  door?: string;
 }
 
 export class Game {
@@ -66,6 +69,7 @@ export class Game {
   private unlockT = 0;
   private unlockKey: THREE.Object3D | null = null;
   private nextEntranceDoor: number;
+  private lastStep = 0;
 
   private ui: {
     title: HTMLElement;
@@ -78,6 +82,7 @@ export class Game {
   constructor(
     container: HTMLElement,
     private readonly opts: GameOptions,
+    private readonly sfx: Sfx = new Sfx(),
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false });
     this.renderer.setPixelRatio(1);
@@ -111,6 +116,9 @@ export class Game {
     this.ui.title.addEventListener('click', () => {
       this.ui.title.style.display = 'none';
       this.state = 'playing';
+      this.sfx.unlock();
+      // The entrance shuts behind the player.
+      this.sfx.doorClose();
       lock();
     });
     this.ui.pause.addEventListener('click', lock);
@@ -164,9 +172,10 @@ export class Game {
     });
 
     // The entrance reuses the door just walked through; it never opens.
-    const entranceDoor = buildDoor(doorFromIndex(this.nextEntranceDoor));
+    const forced = this.opts.door ? allDoors().find((d) => d.id === this.opts.door) : undefined;
+    const entranceDoor = buildDoor(forced ?? doorFromIndex(this.nextEntranceDoor));
     placeDoor(entranceDoor, layout, level, layout.markers.entrance.pos, layout.markers.entrance.angle);
-    const exitDoor = buildDoor(doorFromIndex(plan.exitDoor));
+    const exitDoor = buildDoor(forced ?? doorFromIndex(plan.exitDoor));
     placeDoor(exitDoor, layout, level, layout.markers.exit.pos, layout.markers.exit.angle);
     root.add(entranceDoor.root, exitDoor.root);
     this.scene.add(root);
@@ -174,6 +183,8 @@ export class Game {
     const exploration = new Exploration(layout.occluder);
     this.stage = { plan, layout, level, design, pickups, entranceDoor, exitDoor, exploration, root };
     this.player.place(layout.markers.spawn.pos, layout.markers.spawn.angle);
+    this.lastStep = this.player.walked;
+    if (this.state !== 'title') this.sfx.doorClose();
     this.minimap.reset(layout, exploration);
     exploration.update(this.player.pos, true);
     this.minimap.reveal(exploration.takeDirty());
@@ -232,6 +243,14 @@ export class Game {
     const s = this.stage;
     const w = s.layout.walkable;
     this.player.update(dt, (cx, cz) => !w.get(cx, cz), w);
+    // Footsteps by stride, on the ground under the player.
+    const stride = this.player.running ? 1.05 : 0.75;
+    if (this.player.walked - this.lastStep >= stride) {
+      this.lastStep = this.player.walked;
+      const g = s.layout.ground;
+      const surface = surfaceOf(g.get(g.cx(this.player.pos.x), g.cz(this.player.pos.z)));
+      if (surface) this.sfx.step(surface, this.player.running);
+    }
 
     if (s.exploration.update(this.player.pos)) {
       this.minimap.reveal(s.exploration.takeDirty());
@@ -244,7 +263,11 @@ export class Game {
       p.obj.visible = false;
       this.keyHud.collect(p.marker.part);
       this.minimap.collectedSpots.push(p.marker.pos);
-      if (this.hasKey()) this.keyHud.assemble();
+      this.sfx.pickup(s.pickups.filter((x) => x.collected).length);
+      if (this.hasKey()) {
+        this.keyHud.assemble();
+        this.sfx.combine();
+      }
     }
 
     // Only the door's front counts (desert doors stand free and can be walked around).
@@ -269,7 +292,9 @@ export class Game {
     const key = centred(buildKey(this.stage.design));
     this.stage.root.add(key);
     this.unlockKey = key;
+    this.unlockSounded = false;
   }
+  private unlockSounded = false;
 
   private updateUnlocking(dt: number) {
     const s = this.stage;
@@ -295,6 +320,10 @@ export class Game {
       if (t > 0.9) this.unlockKey.rotateY(Math.min(1, (t - 0.9) / 0.3) * (Math.PI / 2));
     }
     // 1.2–2.2 s: the door opens onto white light.
+    if (t > 1.0 && !this.unlockSounded) {
+      this.unlockSounded = true;
+      this.sfx.doorOpen(s.exitDoor.meta.open);
+    }
     if (t > 1.2 && this.unlockKey) {
       this.unlockKey.visible = false;
       s.exitDoor.setGlow(true);
@@ -330,7 +359,7 @@ function placeDoor(door: DoorInstance, layout: StageLayout, level: BuiltLevel, p
   door.root.position.set(pos.x + f.x * 0.14, layout.heightfield ? y - 0.15 : y, pos.z + f.z * 0.14);
   door.root.rotation.y = Math.PI - angle;
   // Squeeze doors that are wider (frame included) than the space in front of them.
-  const outer = door.meta.width + 0.36;
+  const outer = door.meta.outerWidth ?? door.meta.width + 0.36;
   const room = clearWidth(layout, { x: pos.x + f.x * 0.3, z: pos.z + f.z * 0.3 }, { x: f.z, z: -f.x });
   door.root.scale.x = Math.min(1, (room - 0.1) / outer);
 }

@@ -11,13 +11,35 @@ npm run dev        # http://localhost:5173
 npm test           # 生成・当たり判定のテスト
 npm run build      # dist/ に静的ファイルを出力
 npm run layouts -- --theme desert --count 48 --run 1   # 2Dレイアウトを out/layouts/*.png に出力(sheet.png は一覧)
+npm run credits    # 素材のメタデータから CREDITS.md を生成
 ```
+
+### ドアの取り込み
+
+```sh
+npm run fetch:polyhaven -- large_castle_door        # Poly Haven(CC0)から assets-src/ に取得
+npm run import:door -- assets-src/polyhaven/large_castle_door/large_castle_door.gltf \
+  --id ph-large-castle-door --open double --tags castle,medieval
+npm run credits
+```
+
+`import:door` は正面を +z にそろえ(`--front`)、実寸に合わせ(`--height`)、原点を敷居の中央へ移し、
+ポリゴンを `--tris`(既定 3000)まで減らし、テクスチャを 128px 以下のベースカラーだけにして
+`public/doors/<id>.glb` と `public/doors/catalog.json` に書き出す。開口は `--opening 1.2x2.1` で指定(省略時は外寸から推定)。
+ライセンスは CC0 / CC BY のみ受け付け、出典・作者は同じフォルダの `source.json` か引数から記録する。
+ドアの確認は `npm run dev` で `/debug/doors.html`(正面と背面)、鍵パーツは `/debug/keys.html`。
+
+### 効果音
+
+`public/sfx/manifest.json` にファイルを登録すると録音サンプルを鳴らす(複数テイクからランダム)。
+登録がない音はゲーム内で合成する。各ファイルは `credits` に出典とライセンスを書く(テストで確認)。
 
 URL パラメータ:
 
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
 - `?stage=5`: 開始ステージ番号
 - `?theme=palace|desert|canal`: 全ステージのテーマを固定
+- `?door=<id>`: ドアを固定(例 `ph-large-castle-door`)
 - `?style=venice|chinese|levant`: 水路都市の様式を固定
 - `?fx=0`: 初代PS風の描画(低解像度・頂点スナップ・減色)を切る
 - `?affine=0..1`: テクスチャの歪みの強さ(既定 0.6、酔う場合は下げる)
@@ -54,9 +76,11 @@ URL パラメータ:
 | `src/game/exploration.ts` | レイによる探索済みマスクの更新 |
 | `src/game/minimap.ts` / `keyHud.ts` | ミニマップと鍵パーツ HUD |
 | `src/game/keyParts.ts` | 鍵パーツの手続き生成(接合部の規格を共通化) |
-| `src/game/doors.ts` | ドアカタログ(現在は手続き生成のプレースホルダ) |
+| `src/game/doors.ts` / `doorCatalog.ts` | ドア(取り込んだ glTF と手続き生成の代替) |
+| `src/game/audio.ts` | 効果音(サンプル再生と合成のフォールバック) |
 | `src/game/game.ts` | ステージの読み込み、取得・解錠・遷移 |
 | `tools/layouts.ts` | レイアウト画像の一括出力 |
+| `tools/import-door.ts` / `fetch-polyhaven.ts` / `credits.ts` | ドアの取り込みと正規化、素材の取得、クレジット生成 |
 
 ## 進捗(設計メモの実装順序)
 
@@ -67,5 +91,5 @@ URL パラメータ:
 - [x] 5. 砂漠
 - [x] 6. 水路都市(1様式の灰色の箱。様式の作り分けは手順9で)
 - [x] 7. 描画(低解像度化、頂点スナップ、減色、空、白基調の色)
-- [ ] 8. 鍵とドアの中身(パーツのバリアント拡充、ドアの取り込み工程、効果音)
+- [ ] 8. 鍵とドアの中身(パーツ各10種・取り込み工程・効果音の仕組みは済み。実物のドア20種と録音サンプルは未)
 - [ ] 9. アセットの拡充
