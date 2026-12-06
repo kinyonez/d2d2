@@ -20,7 +20,7 @@ new Game(document.getElementById('app')!, {
   runSeed,
   startStage: Number(params.get('stage') ?? 0) || 0,
   debug: params.has('debug'),
-  theme: (['palace', 'desert', 'canal', 'museum', 'islamic'] as const).find((t) => t === params.get('theme')),
+  theme: (['palace', 'desert', 'canal', 'museum', 'islamic', 'namib'] as const).find((t) => t === params.get('theme')),
   door: params.get('door') ?? undefined,
   canalStyle: (['venice', 'chinese', 'levant'] as const).find((t) => t === params.get('style')),
   ps1: {

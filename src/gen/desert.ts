@@ -1,4 +1,4 @@
-import { Grid, bfsDistance, clearance, countComponents } from '../core/grid';
+import { Grid, bfsDistance, clearance, countComponents, labelComponents } from '../core/grid';
 import { fbm1, fbm2 } from '../core/noise';
 import { Rng, hashString } from '../core/rng';
 import { GenerationError } from './palace';
@@ -63,6 +63,13 @@ export interface DesertParams {
   doorClearance: number;
   /** How far beyond the stage edge the drawn terrain extends. */
   renderMargin: number;
+  /** Which desert this is (theme), and what stands in its most open place. */
+  variant: 'desert' | 'namib';
+  feature: 'oasis' | 'deadvlei';
+  /** Low hummocks over the open sand (m). */
+  hummock: number;
+  /** Share of the nearby dune height carried out onto the flat as a soft apron at each dune's foot. */
+  apron: number;
 }
 
 export const DEFAULT_DESERT: DesertParams = {
@@ -92,7 +99,50 @@ export const DEFAULT_DESERT: DesertParams = {
   sightLimit: 1.8,
   doorClearance: 3,
   renderMargin: 40,
+  variant: 'desert',
+  feature: 'oasis',
+  hummock: 0.35,
+  apron: 0.28,
 };
+
+/**
+ * The Namib: red sand, taller dunes with broad aprons, so less of it can be walked; a Deadvlei —
+ * a white clay pan with dead camel-thorn trees — in its most open place.
+ */
+export const NAMIB_DESERT: Partial<DesertParams> = {
+  width: 124,
+  depth: 100,
+  spacing: [30, 46],
+  minSeparation: 22,
+  ridge: [8, 12],
+  gentleWidth: 12,
+  steepWidth: 6.5,
+  gapHalf: 2.6,
+  gapRamp: 13,
+  barchanHeight: [4.5, 6.5],
+  barchanLength: [12, 24],
+  barchanBow: [2, 7],
+  barchanGentle: 7.5,
+  barchanSteep: 4.5,
+  variant: 'namib',
+  feature: 'deadvlei',
+  apron: 0.3,
+};
+
+export interface DesertFeature {
+  kind: 'oasis' | 'deadvlei';
+  centre: Vec2;
+  /** Outer radius of the feature. */
+  radius: number;
+  /** Pool radius (oasis) or clay pan radius (Deadvlei). */
+  inner: number;
+  /** Water surface (oasis) or pan floor (Deadvlei) height. */
+  level: number;
+  /** Palms (oasis) or dead trees (Deadvlei). */
+  trees: Vec2[];
+  /** Low bushes round the water (oasis). */
+  bushes: Vec2[];
+}
 
 export interface DesertExtra {
   /** Unit vector the wind blows towards. */
@@ -101,6 +151,8 @@ export interface DesertExtra {
   farSeed: number;
   /** Height at 1 m resolution covering the stage plus renderMargin on every side (drawing only). */
   renderField: Grid<Float32Array>;
+  variant: 'desert' | 'namib';
+  feature: DesertFeature | null;
 }
 
 interface Line {
@@ -391,8 +443,11 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
 
   // ---------- 6–7. ground detail, masks
   const groundSeed = hashString('ground') ^ seed;
+  // Open sand: broad swells, low hummocks and fine wind ripples.
   const baseAt = (x: number, z: number) =>
-    0.35 * fbm2(groundSeed, x / 16, z / 16, 2) + 0.03 * Math.sin(toU(x, z) * 4.5 + 2 * fbm2(groundSeed + 7, x / 5, z / 5, 1));
+    0.35 * fbm2(groundSeed, x / 16, z / 16, 2) +
+    p.hummock * fbm2(groundSeed + 13, x / 6, z / 6, 2) +
+    0.03 * Math.sin(toU(x, z) * 4.5 + 2 * fbm2(groundSeed + 7, x / 5, z / 5, 1));
   const heightfield = dune.like(Float32Array);
   const occluder = dune.like(Uint8Array);
   const ground = dune.like(Uint8Array);
@@ -484,6 +539,64 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
   blockDoor(entrancePos, inward);
   blockDoor(exitPos, exitFacing);
 
+  // ---------- the most open place: an oasis, or a Deadvlei
+  const feature = placeFeature();
+  function placeFeature(): DesertFeature | null {
+    const fRng = rng.fork('feature');
+    const clr = clearance(walkable);
+    const avoid: Vec2[] = [spawnPos, entrancePos, exitPos!, exitApproach, ...keys.map((k) => k.pos)];
+    const want = p.feature === 'deadvlei' ? 7 : 6;
+    let best: { pt: Vec2; c: number } | null = null;
+    for (let z = 0; z < ch; z += 2)
+      for (let x = 0; x < cw; x += 2) {
+        const c = clr[walkable.idx(x, z)] * p.cell;
+        if (c < 4 || (best && c <= best.c)) continue;
+        const pt = { x: dune.wx(x), z: dune.wz(z) };
+        if (avoid.some((a) => Math.hypot(a.x - pt.x, a.z - pt.z) < Math.min(c, want) + 3)) continue;
+        best = { pt, c };
+      }
+    if (!best) return null;
+    const R = Math.min(best.c - 0.5, p.feature === 'deadvlei' ? 12 : 8);
+    const { pt: centre } = best;
+    const cellsWithin = (cx: number, cz: number, r: number) => {
+      const out: number[] = [];
+      for (let z = walkable.cz(cz - r); z <= walkable.cz(cz + r); z++)
+        for (let x = walkable.cx(cx - r); x <= walkable.cx(cx + r); x++)
+          if (walkable.inside(x, z) && Math.hypot(walkable.wx(x) - cx, walkable.wz(z) - cz) <= r) out.push(walkable.idx(x, z));
+      return out;
+    };
+    /** Block a footprint if the open sand stays in one piece. */
+    const block = (cells: number[]) => {
+      const was = cells.map((i) => walkable.data[i]);
+      for (const i of cells) walkable.data[i] = 0;
+      if (labelComponents(walkable).sizes.length <= 1) return true;
+      cells.forEach((i, k) => (walkable.data[i] = was[k]));
+      return false;
+    };
+    const ring = (n: number, r0: number, r1: number, minGap: number) => {
+      const out: Vec2[] = [];
+      for (let t = 0; t < n * 8 && out.length < n; t++) {
+        const a = fRng.range(0, Math.PI * 2);
+        const r = fRng.range(r0, r1);
+        const q = { x: centre.x + Math.cos(a) * r, z: centre.z + Math.sin(a) * r };
+        if (out.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < minGap)) continue;
+        out.push(q);
+      }
+      return out;
+    };
+    if (p.feature === 'oasis') {
+      const inner = Math.max(2, Math.min(3.5, R * 0.45));
+      if (!block(cellsWithin(centre.x, centre.z, inner))) return null;
+      for (const i of cellsWithin(centre.x, centre.z, inner)) ground.data[i] = Ground.Water;
+      const trees = ring(fRng.int(5, 9), inner + 1.0, R - 0.5, 1.6).filter((q) => block(cellsWithin(q.x, q.z, 0.3)));
+      const bushes = ring(fRng.int(10, 16), inner + 0.3, inner + 1.6, 0.9).filter((q) => block(cellsWithin(q.x, q.z, 0.35)));
+      return { kind: 'oasis', centre, radius: R, inner, level: 0, trees, bushes };
+    }
+    const trees = ring(fRng.int(6, 11), 1.5, R - 1.5, 2.6).filter((q) => block(cellsWithin(q.x, q.z, 0.35)));
+    for (const i of cellsWithin(centre.x, centre.z, R)) if (walkable.data[i]) ground.data[i] = Ground.Clay;
+    return { kind: 'deadvlei', centre, radius: R, inner: R, level: 0, trees, bushes: [] };
+  }
+
   // ---------- terrain for drawing: the same dunes carried on past the invisible edge
   const rw = W + 2 * M;
   const rd = D + 2 * M;
@@ -502,8 +615,46 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
         const rim = Math.min(wx + M, wz + M, W + M - wx, D + M - wz);
         h *= smoothstep(0, 15, rim);
       }
-      renderField.set(x, z, baseAt(wx, wz) + h);
+      renderField.set(x, z, h);
     }
+  // A soft apron: the dunes' height, spread wide and shallow, eases each dune's foot into the flat.
+  const spread = blur(renderField, 6, 3);
+  for (let i = 0; i < renderField.data.length; i++) {
+    const x = i % rw;
+    const z = (i - x) / rw;
+    const h = renderField.data[i];
+    renderField.data[i] = baseAt(renderField.wx(x), renderField.wz(z)) + Math.max(h, h + p.apron * spread[i] * (1 - smoothstep(0, 2.5, h)));
+  }
+  // The feature: a hollow of water ringed by sand, or a dead-flat clay pan.
+  if (feature) {
+    const { centre, radius, inner } = feature;
+    const sample = (r: number) => {
+      let sum = 0;
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        sum += renderField.get(renderField.cx(centre.x + Math.cos(a) * r), renderField.cz(centre.z + Math.sin(a) * r));
+      }
+      return sum / 16;
+    };
+    feature.level = feature.kind === 'oasis' ? sample(inner + 0.5) - 0.35 : Math.min(sample(radius * 0.5), sample(radius * 0.9)) - 0.25;
+    for (let z = renderField.cz(centre.z - radius - 3); z <= renderField.cz(centre.z + radius + 3); z++)
+      for (let x = renderField.cx(centre.x - radius - 3); x <= renderField.cx(centre.x + radius + 3); x++) {
+        if (!renderField.inside(x, z)) continue;
+        const d = Math.hypot(renderField.wx(x) - centre.x, renderField.wz(z) - centre.z);
+        const i = renderField.idx(x, z);
+        if (feature.kind === 'oasis') {
+          // A bowl under the water, the bank sloping gently down to it.
+          if (d < inner) renderField.data[i] = feature.level - 0.6 * (1 - d / inner);
+          else if (d < inner + 2) renderField.data[i] = feature.level + 0.15 + (renderField.data[i] - feature.level - 0.15) * smoothstep(inner, inner + 2, d);
+        } else {
+          const w = 1 - smoothstep(radius * 0.85, radius + 2, d);
+          renderField.data[i] += (feature.level - renderField.data[i]) * w;
+        }
+      }
+  }
+  // The walking-height field in the layout follows the drawn terrain.
+  for (let z = 0; z < ch; z++)
+    for (let x = 0; x < cw; x++) heightfield.set(x, z, sampleField(renderField, heightfield.wx(x), heightfield.wz(z)));
 
   // ---------- regions, portals
   const regions: Region[] = [];
@@ -519,7 +670,7 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
   portals.push({ id: portals.length, kind: 'exit', a: exitBand, b: -1, pos: exitPos, normal: exitFacing, width: 1.2, height: 2.4 });
 
   return {
-    theme: 'desert',
+    theme: p.variant,
     seed,
     bounds: { x0: 0, z0: 0, x1: W, z1: D },
     regions,
@@ -537,6 +688,45 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
       exitApproach,
       keys,
     },
-    extra: { wind, farSeed: hashString('far') ^ seed, renderField } satisfies DesertExtra,
+    extra: { wind, farSeed: hashString('far') ^ seed, renderField, variant: p.variant, feature } satisfies DesertExtra,
   };
+}
+
+/** Separable box blur, repeated (a cheap wide Gaussian). */
+function blur(g: Grid<Float32Array>, radius: number, passes: number): Float32Array {
+  const a = Float32Array.from(g.data);
+  const b = new Float32Array(a.length);
+  const { w, h } = g;
+  const n = 2 * radius + 1;
+  for (let pass = 0; pass < passes; pass++) {
+    for (let z = 0; z < h; z++) {
+      let sum = 0;
+      for (let x = -radius; x <= radius; x++) sum += a[z * w + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) {
+        b[z * w + x] = sum / n;
+        sum += a[z * w + Math.min(w - 1, x + radius + 1)] - a[z * w + Math.max(0, x - radius)];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let z = -radius; z <= radius; z++) sum += b[Math.min(h - 1, Math.max(0, z)) * w + x];
+      for (let z = 0; z < h; z++) {
+        a[z * w + x] = sum / n;
+        sum += b[Math.min(h - 1, z + radius + 1) * w + x] - b[Math.max(0, z - radius) * w + x];
+      }
+    }
+  }
+  return a;
+}
+
+/** Bilinear sample of a field in world coordinates (clamped to its extent). */
+function sampleField(g: Grid<Float32Array>, x: number, z: number): number {
+  const fx = Math.max(0, Math.min(g.w - 1.001, (x - g.ox) / g.cell - 0.5));
+  const fz = Math.max(0, Math.min(g.h - 1.001, (z - g.oz) / g.cell - 0.5));
+  const x0 = Math.floor(fx);
+  const z0 = Math.floor(fz);
+  const tx = fx - x0;
+  const tz = fz - z0;
+  const v = (xx: number, zz: number) => g.data[zz * g.w + xx];
+  return (v(x0, z0) * (1 - tx) + v(x0 + 1, z0) * tx) * (1 - tz) + (v(x0, z0 + 1) * (1 - tx) + v(x0 + 1, z0 + 1) * tx) * tz;
 }

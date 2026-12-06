@@ -1,7 +1,7 @@
 import { Rng, attemptSeed, stageSeed } from '../core/rng';
 import { generateCanal } from './canal';
 import { addCourtyard } from './courtyard';
-import { generateDesert } from './desert';
+import { NAMIB_DESERT, generateDesert } from './desert';
 import { generateMuseum } from './museum';
 import { GenerationError, generatePalace } from './palace';
 import type { StageLayout, ThemeId } from './types';
@@ -15,7 +15,7 @@ import { validateLayout } from './validate';
 export const MAX_ATTEMPTS = 64;
 
 /** Themes the run picks from. */
-export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic'];
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic', 'namib'];
 
 export interface StagePlan {
   runSeed: number;
@@ -57,6 +57,8 @@ export function generateLayout(theme: ThemeId, seed: number): StageLayout {
     }
     case 'desert':
       return generateDesert(seed);
+    case 'namib':
+      return generateDesert(seed, NAMIB_DESERT);
     case 'canal':
       return generateCanal(seed);
     case 'museum':

@@ -47,6 +47,8 @@ export function renderLayout(layout: StageLayout, scale = 4): Image {
           ? [Math.round(240 - 30 * k), Math.round(215 - 40 * k), Math.round(150 - 50 * k)]
           : [Math.round(200 - 90 * k), Math.round(150 - 80 * k), Math.round(90 - 50 * k)];
         if (!g.get(x, z) && !layout.occluder.get(x, z)) c = [215, 180, 120];
+        if (layout.ground.get(x, z) === Ground.Water) c = [70, 130, 190];
+        if (layout.ground.get(x, z) === Ground.Clay) c = [236, 232, 222];
       } else if (layout.theme === 'canal') {
         const gr = layout.ground.get(x, z);
         const bh = (layout.extra as unknown as CanalExtra).buildingHeight.get(x, z);

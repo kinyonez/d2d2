@@ -31,6 +31,7 @@ export interface SfxManifest {
 export function surfaceOf(ground: number): StepSurface | null {
   switch (ground) {
     case Ground.StoneFloor:
+    case Ground.Clay:
       return 'stone';
     case Ground.Sand:
       return 'sand';

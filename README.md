@@ -51,7 +51,7 @@ URL パラメータ:
 
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
 - `?stage=5`: 開始ステージ番号
-- `?theme=palace|desert|canal|museum|islamic`: 全ステージのテーマを固定
+- `?theme=palace|desert|canal|museum|islamic|namib`: 全ステージのテーマを固定
 - `?door=<id>`: ドアを固定(例 `ph-large-castle-door`)
 - `?style=venice|chinese|levant`: 水路都市の様式を固定
 - `?fx=0`: 初代PS風の描画(低解像度・頂点スナップ・減色)を切る
@@ -71,7 +71,7 @@ URL パラメータ:
 | `src/core/grid.ts` | 0.5m セルのグリッドと BFS |
 | `src/gen/types.ts` | 共通中間表現 `StageLayout` |
 | `src/gen/palace.ts` | 宮殿ジェネレータ(BSP → 分割線グラフ → 廊下の木 → 扉 → 入口・出口・鍵) |
-| `src/gen/desert.ts` | 砂漠ジェネレータ(風向 → 線状丘陵と切れ目 → バルハン → 高さ場とマスク → 配置) |
+| `src/gen/desert.ts` | 砂漠ジェネレータ(風向 → 線状丘陵と切れ目 → バルハン → 高さ場とマスク → 配置 → 最も開けた場所にオアシス/デッドフレイ)。ナミブは同じ生成器の別パラメータ |
 | `src/gen/canal.ts` | 水路都市ジェネレータ(蛇行する水路 → 街区 → 広場 → 少し傾いた分割線で道 → 広場の開口 → 橋の全域木 → 袋小路に入口・出口) |
 | `src/core/poly.ts` | 多角形の演算(polygon-clipping)とラスタライズ |
 | `src/gen/museum.ts` | 美術館ステージ(宮殿の間取りそのままに、彫刻の台座とベンチを置く) |
@@ -81,7 +81,7 @@ URL パラメータ:
 | `src/gen/debugImage.ts` | レイアウトの画像化(Node とブラウザ共通) |
 | `src/game/level.ts` | テーマ別ビルダーの振り分け |
 | `src/game/palaceBuilder.ts` | 宮殿の 3D 化(灰色の箱) |
-| `src/game/desertBuilder.ts` / `terrain.ts` | 砂漠の 3D 化(2m 格子の高さ場メッシュ、遠景の砂丘) |
+| `src/game/desertBuilder.ts` / `terrain.ts` / `desertFeatures.ts` | 砂漠の 3D 化(2m 格子の高さ場メッシュ、遠景の砂丘、オアシスとデッドフレイ) |
 | `src/game/canalBuilder.ts` | 水路都市の 3D 化(建物の多角形の押し出し、水面、縁石、橋、外周の建物) |
 | `src/game/ps1.ts` | 描画パイプライン(低解像度ターゲット、頂点スナップ、アフィン風テクスチャ、15bit 減色とディザ)、手続きテクスチャ、空のグラデーション |
 | `src/game/facades.ts` | 水路都市のファサード装飾(様式別の窓、帯、軒、コーニス、煙突、マシュラビーヤ、胸壁) |

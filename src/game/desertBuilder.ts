@@ -3,6 +3,7 @@ import { fbm2 } from '../core/noise';
 import type { DesertExtra } from '../gen/desert';
 import type { StageLayout } from '../gen/types';
 import type { BuiltLevel } from './level';
+import { buildFeature } from './desertFeatures';
 import { makeTexture } from './ps1';
 import { Terrain } from './terrain';
 
@@ -13,11 +14,17 @@ import { Terrain } from './terrain';
  * and low-resolution dunes beyond them fill the horizon.
  */
 
-const SAND = 0xe2bf72;
-const SKY = 0x3f86d6;
+// The Sahara-like desert is golden; the Namib's sand is iron-red, its sky a deeper blue.
+const LOOKS = {
+  desert: { sand: 0xe2bf72, sky: 0x3f86d6, sun: 0xfff2d8, ground: 0xd9b06a },
+  namib: { sand: 0xd0703e, sky: 0x2a6ac4, sun: 0xffe8c8, ground: 0xc46a3a },
+};
 
 export function buildDesert(layout: StageLayout): BuiltLevel {
   const extra = layout.extra as unknown as DesertExtra;
+  const look = LOOKS[extra.variant ?? 'desert'];
+  const SAND = look.sand;
+  const SKY = look.sky;
   const field = extra.renderField;
   const b = layout.bounds;
   const group = new THREE.Group();
@@ -57,9 +64,12 @@ export function buildDesert(layout: StageLayout): BuiltLevel {
     group.add(ped);
   }
 
+  // The oasis or the Deadvlei in the most open place.
+  if (extra.feature) buildFeature(extra.feature, terrain, group, track, layout.seed);
+
   // Sun from upwind, so the lee faces fall slightly darker.
-  group.add(new THREE.HemisphereLight(0xcfe4ff, 0xd9b06a, 1.3));
-  const sun = new THREE.DirectionalLight(0xfff2d8, 1.5);
+  group.add(new THREE.HemisphereLight(0xcfe4ff, look.ground, 1.3));
+  const sun = new THREE.DirectionalLight(look.sun, 1.5);
   sun.position.set(-extra.wind.x * 0.8, 1, -extra.wind.z * 0.8 + 0.3);
   group.add(sun);
 

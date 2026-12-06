@@ -23,6 +23,7 @@ export function buildLevel(layout: StageLayout): BuiltLevel {
     case 'palace':
       return buildPalace(layout);
     case 'desert':
+    case 'namib':
       return buildDesert(layout);
     case 'canal':
       return buildCanal(layout);
