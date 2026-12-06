@@ -121,3 +121,28 @@ export function clearance(g: Grid<Uint8Array>): Int32Array {
   }
   return dist;
 }
+
+/** Number of 4-connected components of non-zero cells. */
+export function countComponents(g: Grid<Uint8Array>): number {
+  const seen = new Uint8Array(g.w * g.h);
+  const stack: number[] = [];
+  let count = 0;
+  for (let s = 0; s < seen.length; s++) {
+    if (!g.data[s] || seen[s]) continue;
+    count++;
+    seen[s] = 1;
+    stack.push(s);
+    while (stack.length) {
+      const i = stack.pop()!;
+      const x = i % g.w;
+      const visit = (j: number) => {
+        if (g.data[j] && !seen[j]) (seen[j] = 1), stack.push(j);
+      };
+      if (x > 0) visit(i - 1);
+      if (x < g.w - 1) visit(i + 1);
+      if (i >= g.w) visit(i - g.w);
+      if (i < seen.length - g.w) visit(i + g.w);
+    }
+  }
+  return count;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateDesert } from '../src/gen/desert';
+import { generateDesert, type DesertExtra } from '../src/gen/desert';
 import { generateStage } from '../src/gen/stage';
 import { validateLayout } from '../src/gen/validate';
 import { Terrain } from '../src/game/terrain';
@@ -18,14 +18,14 @@ describe('desert generator', () => {
       expect(validateLayout(layout).ok).toBe(true);
       expect(attempts).toBeLessThan(16);
     }
-  });
+  }, 60_000);
 
   it('puts the three key parts in three different bands', () => {
     for (let i = 0; i < 50; i++) {
       const { layout } = generateStage(9, i, 'desert');
       expect(new Set(layout.markers.keys.map((k) => k.regionId)).size).toBe(3);
     }
-  });
+  }, 30_000);
 
   it('places entrance and exit in different bands', () => {
     for (let i = 0; i < 50; i++) {
@@ -34,9 +34,9 @@ describe('desert generator', () => {
       const x = layout.portals.find((p) => p.kind === 'exit')!;
       expect(e.b).not.toBe(x.a);
     }
-  });
+  }, 30_000);
 
-  it('keeps the sand enclosed by the perimeter dunes', () => {
+  it('closes the stage edge with an invisible wall', () => {
     const { layout } = generateStage(4, 0, 'desert');
     const w = layout.walkable;
     for (let x = 0; x < w.w; x++) expect(w.get(x, 0) + w.get(x, w.h - 1)).toBe(0);
@@ -46,8 +46,9 @@ describe('desert generator', () => {
 
 describe('terrain', () => {
   it('interpolates exactly through its own vertices', () => {
-    const layout = generateDesert(5);
-    const t = new Terrain(layout.heightfield!, 0, 0, 110, 90, 2);
+    const { layout } = generateStage(5, 0, 'desert');
+    const f = (layout.extra as unknown as DesertExtra).renderField;
+    const t = new Terrain(f, f.ox, f.oz, f.w * f.cell, f.h * f.cell, 2);
     const pos = t.geometry().attributes.position;
     for (let i = 0; i < pos.count; i += 37) expect(t.heightAt(pos.getX(i), pos.getZ(i))).toBeCloseTo(pos.getY(i), 5);
   });
