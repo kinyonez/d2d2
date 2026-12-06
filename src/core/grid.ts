@@ -87,3 +87,37 @@ export function bfsDistance(g: Grid<Uint8Array>, startCx: number, startCz: numbe
   }
   return dist;
 }
+
+/**
+ * Distance (in cells, 8-connected, so never more than the true distance) from each passable cell
+ * to the nearest impassable cell or the grid edge. Impassable cells get 0.
+ */
+export function clearance(g: Grid<Uint8Array>): Int32Array {
+  const n = g.w * g.h;
+  const dist = new Int32Array(n).fill(-1);
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  for (let z = 0; z < g.h; z++)
+    for (let x = 0; x < g.w; x++) {
+      const i = g.idx(x, z);
+      if (!g.data[i]) (dist[i] = 0), (queue[tail++] = i);
+      else if (x === 0 || z === 0 || x === g.w - 1 || z === g.h - 1) (dist[i] = 1), (queue[tail++] = i);
+    }
+  while (head < tail) {
+    const i = queue[head++];
+    const x = i % g.w;
+    const z = (i - x) / g.w;
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const nz = z + dz;
+        if (!g.inside(nx, nz)) continue;
+        const j = g.idx(nx, nz);
+        if (dist[j] >= 0) continue;
+        dist[j] = dist[i] + 1;
+        queue[tail++] = j;
+      }
+  }
+  return dist;
+}

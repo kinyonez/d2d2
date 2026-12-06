@@ -1,4 +1,5 @@
 import { Rng, attemptSeed, stageSeed } from '../core/rng';
+import { generateDesert } from './desert';
 import { GenerationError, generatePalace } from './palace';
 import type { StageLayout, ThemeId } from './types';
 import { validateLayout } from './validate';
@@ -11,7 +12,7 @@ import { validateLayout } from './validate';
 export const MAX_ATTEMPTS = 64;
 
 /** Themes implemented so far. Desert and canal city come later in the implementation order. */
-export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace'];
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert'];
 
 export interface StagePlan {
   runSeed: number;
@@ -24,14 +25,14 @@ export interface StagePlan {
   keySeed: number;
 }
 
-export function planStage(runSeed: number, stageIndex: number): StagePlan {
+export function planStage(runSeed: number, stageIndex: number, forceTheme?: ThemeId): StagePlan {
   const seed = stageSeed(runSeed, stageIndex);
   const rng = new Rng(seed);
   return {
     runSeed,
     stageIndex,
     seed,
-    theme: rng.fork('theme').pick(AVAILABLE_THEMES),
+    theme: forceTheme ?? rng.fork('theme').pick(AVAILABLE_THEMES),
     exitDoor: Math.floor(rng.fork('door').next() * 0x7fffffff),
     keySeed: Math.floor(rng.fork('key').next() * 0x7fffffff),
   };
@@ -41,6 +42,8 @@ export function generateLayout(theme: ThemeId, seed: number): StageLayout {
   switch (theme) {
     case 'palace':
       return generatePalace(seed);
+    case 'desert':
+      return generateDesert(seed);
     default:
       throw new Error(`theme not implemented: ${theme}`);
   }
@@ -52,8 +55,8 @@ export interface GeneratedStage {
   attempts: number;
 }
 
-export function generateStage(runSeed: number, stageIndex: number): GeneratedStage {
-  const plan = planStage(runSeed, stageIndex);
+export function generateStage(runSeed: number, stageIndex: number, forceTheme?: ThemeId): GeneratedStage {
+  const plan = planStage(runSeed, stageIndex, forceTheme);
   let lastError = '';
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const seed = attemptSeed(plan.seed, attempt);

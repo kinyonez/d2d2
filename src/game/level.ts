@@ -1,0 +1,25 @@
+import type * as THREE from 'three';
+import type { StageLayout } from '../gen/types';
+import { buildDesert } from './desertBuilder';
+import { buildPalace } from './palaceBuilder';
+
+/** What a theme builder hands the game (pipeline step 5: 3D化). */
+export interface BuiltLevel {
+  group: THREE.Group;
+  background: THREE.Color;
+  fog: { color: THREE.Color; near: number; far: number } | null;
+  /** Floor height under a point, matching the drawn ground. */
+  groundAt(x: number, z: number): number;
+  dispose(): void;
+}
+
+export function buildLevel(layout: StageLayout): BuiltLevel {
+  switch (layout.theme) {
+    case 'palace':
+      return buildPalace(layout);
+    case 'desert':
+      return buildDesert(layout);
+    default:
+      throw new Error(`no 3D builder for theme ${layout.theme}`);
+  }
+}

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Grid } from '../core/grid';
 import type { PalaceExtra } from '../gen/palace';
 import type { Rect, StageLayout } from '../gen/types';
+import type { BuiltLevel } from './level';
 
 /**
  * Pipeline step 5 for the palace (design memo: 宮殿の生成 / 3D化), gray-box stage:
@@ -10,14 +11,6 @@ import type { Rect, StageLayout } from '../gen/types';
  * corridors low ones, so stepping through a door opens up the space.
  */
 
-export interface BuiltLevel {
-  group: THREE.Group;
-  fogColor: THREE.Color;
-  fogNear: number;
-  fogFar: number;
-  background: THREE.Color;
-  dispose(): void;
-}
 
 const WALL = 0xbdb8ae;
 const FLOOR = 0x8f8a80;
@@ -85,10 +78,9 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
 
   return {
     group,
-    fogColor: new THREE.Color(0xd8d4cc),
-    fogNear: 6,
-    fogFar: 38,
+    fog: { color: new THREE.Color(0xd8d4cc), near: 6, far: 38 },
     background: new THREE.Color(0xd8d4cc),
+    groundAt: () => 0,
     dispose() {
       disposables.forEach((d) => d.dispose());
     },

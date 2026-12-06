@@ -36,7 +36,16 @@ export function renderLayout(layout: StageLayout, scale = 4): Image {
       const region = layout.regionMap.get(x, z, -1);
       const kind = region >= 0 ? layout.regions[region].kind : null;
       let c: [number, number, number];
-      if (doorway?.get(x, z)) c = [230, 190, 90];
+      const hf = layout.heightfield;
+      if (hf) {
+        // Sand shaded by height; blocked dunes darker and redder.
+        const h = hf.get(x, z);
+        const k = Math.max(0, Math.min(1, h / 9));
+        c = g.get(x, z)
+          ? [Math.round(240 - 30 * k), Math.round(215 - 40 * k), Math.round(150 - 50 * k)]
+          : [Math.round(200 - 90 * k), Math.round(150 - 80 * k), Math.round(90 - 50 * k)];
+        if (!g.get(x, z) && !layout.occluder.get(x, z)) c = [215, 180, 120];
+      } else if (doorway?.get(x, z)) c = [230, 190, 90];
       else if (!g.get(x, z)) c = [40, 40, 48];
       else if (kind === 'corridor') c = [215, 215, 200];
       else c = roomColor(region);
