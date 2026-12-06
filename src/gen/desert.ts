@@ -31,6 +31,9 @@ export interface DesertParams {
   spacing: [number, number];
   /** Max angle of a single line away from the wind direction, radians. */
   lineSkew: number;
+  /** Sideways meander of a dune line (m, before fbm scaling) and its wavelength (m). */
+  meander: [number, number];
+  meanderLength: [number, number];
   /** Lines must stay at least this far apart (centre to centre) inside the map. */
   minSeparation: number;
   /** Lines crossing less than this much of the map are dropped. */
@@ -61,6 +64,8 @@ export const DEFAULT_DESERT: DesertParams = {
   cell: 0.5,
   spacing: [13, 26],
   lineSkew: (7 * Math.PI) / 180,
+  meander: [3, 6.5],
+  meanderLength: [18, 36],
   minSeparation: 11,
   minLineSpan: 24,
   ridge: [5, 7.5],
@@ -162,9 +167,9 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
   const TAB_STEP = 0.5;
   const tabStart = uMin - p.renderMargin * 1.5 - 2;
   const tabLen = Math.ceil((uMax - uMin + p.renderMargin * 3 + 4) / TAB_STEP) + 2;
-  const wobbleTable = (seed: number) => {
+  const wobbleTable = (seed: number, wavelength: number) => {
     const t = new Float32Array(tabLen);
-    for (let k = 0; k < tabLen; k++) t[k] = fbm1(seed, (tabStart + k * TAB_STEP) / 28, 2);
+    for (let k = 0; k < tabLen; k++) t[k] = fbm1(seed, (tabStart + k * TAB_STEP) / wavelength, 3);
     return t;
   };
   const lineV = (l: Line, u: number) => {
@@ -191,20 +196,21 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
     const line: Line = {
       base: v,
       slope: Math.tan(lineRng.range(-p.lineSkew, p.lineSkew)),
-      amp: lineRng.range(1, 2.5),
-      wobble: wobbleTable(lineRng.int(0, 0x7fffffff)),
+      amp: lineRng.range(p.meander[0], p.meander[1]),
+      wobble: wobbleTable(lineRng.int(0, 0x7fffffff), lineRng.range(p.meanderLength[0], p.meanderLength[1])),
       gaps: [],
       heights: [],
       span: [0, 0],
     };
     v += lineRng.range(p.spacing[0], p.spacing[1]);
-    // Keep clear of the previous line (across the drawn area); straighten if needed.
     const tooClose = () => {
       if (!prev) return false;
       for (let u = uMin - M; u <= uMax + M; u += 1) if (lineV(line, u) - lineV(prev, u) < p.minSeparation) return true;
       return false;
     };
+    // Keep clear of the previous line: match its angle, then calm the meander, then give up.
     if (tooClose()) line.slope = prev!.slope;
+    for (let k = 0; k < 3 && tooClose(); k++) line.amp *= 0.6;
     if (tooClose()) continue;
     prev = line;
     const span = spanOf(line);
