@@ -1,6 +1,7 @@
 import { Sfx } from './game/audio';
 import { loadDoorAssets } from './game/doorCatalog';
 import { Game } from './game/game';
+import { loadStatueAssets } from './game/statueCatalog';
 
 function randomSeed(): number {
   const a = new Uint32Array(1);
@@ -14,7 +15,7 @@ const runSeed = seedParam !== null && /^\d+$/.test(seedParam) ? Number(seedParam
 
 // Door models and sound samples load before the first stage is built.
 const sfx = new Sfx();
-await Promise.all([loadDoorAssets(), sfx.load()]);
+await Promise.all([loadDoorAssets(), loadStatueAssets(), sfx.load()]);
 
 new Game(document.getElementById('app')!, {
   runSeed,

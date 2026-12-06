@@ -1,0 +1,1039 @@
+{
+  "statues": [
+    {
+      "id": "st-0285f6b2",
+      "file": "st-0285f6b2.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.945,
+        "height": 1.995,
+        "depth": 1.096
+      },
+      "title": "Bronze Moses at Augustana University",
+      "author": "jerryfisher",
+      "source": "https://sketchfab.com/3d-models/bronze-moses-at-augustana-university-0285f6b21ed545918511f4ee0fcd40ff",
+      "license": "CC-BY-4.0",
+      "triangles": 2994
+    },
+    {
+      "id": "st-03b12df1",
+      "file": "st-03b12df1.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.032,
+        "height": 1.991,
+        "depth": 0.654
+      },
+      "title": "Le Grazie Canova",
+      "author": "Loudlab",
+      "source": "https://sketchfab.com/3d-models/le-grazie-canova-03b12df1cbca4f3da4fe9d7fe57d5323",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "st-0b36d63f",
+      "file": "st-0b36d63f.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.022,
+        "height": 1.993,
+        "depth": 0.831
+      },
+      "title": "The Punishment- A study of Farnese Hercules",
+      "author": "Deepak C C",
+      "source": "https://sketchfab.com/3d-models/the-punishment-a-study-of-farnese-hercules-0b36d63fd4e44ab6b59088438d4da441",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-10a13a5d",
+      "file": "st-10a13a5d.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.216,
+        "height": 2,
+        "depth": 1.834
+      },
+      "title": "Satyr And Nymph Statue",
+      "author": "artfletch",
+      "source": "https://sketchfab.com/3d-models/satyr-and-nymph-statue-10a13a5defbe4873a9ce677b6d33c7f2",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-1b04fbcc",
+      "file": "st-1b04fbcc.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.713,
+        "height": 1.991,
+        "depth": 0.717
+      },
+      "title": "Vine - sculpture",
+      "author": "3dhdscan",
+      "source": "https://sketchfab.com/3d-models/vine-sculpture-1b04fbccaf6943c4ba0cffc51a00106c",
+      "license": "CC-BY-4.0",
+      "triangles": 2981
+    },
+    {
+      "id": "st-1ddc0509",
+      "file": "st-1ddc0509.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.747,
+        "height": 1.998,
+        "depth": 0.643
+      },
+      "title": "Greek Statue",
+      "author": "restore50",
+      "source": "https://sketchfab.com/3d-models/greek-statue-1ddc050975664dc4a05851b7fede57ec",
+      "license": "CC-BY-4.0",
+      "triangles": 2997
+    },
+    {
+      "id": "st-1e3b296f",
+      "file": "st-1e3b296f.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.931,
+        "height": 1.998,
+        "depth": 1.051
+      },
+      "title": "Sculpture of Hercules for Metateca Project",
+      "author": "ARS 3D HERITAGE",
+      "source": "https://sketchfab.com/3d-models/sculpture-of-hercules-for-metateca-project-1e3b296f4ec84a788965a01f74abcb7b",
+      "license": "CC-BY-4.0",
+      "triangles": 2995
+    },
+    {
+      "id": "st-213c3865",
+      "file": "st-213c3865.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.051,
+        "height": 1.999,
+        "depth": 1.243
+      },
+      "title": "Statue Bust of Nike",
+      "author": "skullreaper134",
+      "source": "https://sketchfab.com/3d-models/statue-bust-of-nike-213c38657eec4be19f75f2a3fee10a7a",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-216d3aff",
+      "file": "st-216d3aff.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.379,
+        "height": 1.923,
+        "depth": 1.808
+      },
+      "title": "Zeus Statue",
+      "author": "Mariano Oliva",
+      "source": "https://sketchfab.com/3d-models/zeus-statue-216d3aff33b9439f87bd0e79c677f9eb",
+      "license": "CC-BY-4.0",
+      "triangles": 2971
+    },
+    {
+      "id": "st-2983d92a",
+      "file": "st-2983d92a.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.655,
+        "height": 2,
+        "depth": 0.602
+      },
+      "title": "Venus de Milo #StatuesTexturingChallenge [SMK]",
+      "author": "SMK – National Gallery of Denmark",
+      "source": "https://sketchfab.com/3d-models/venus-de-milo-statuestexturingchallenge-smk-2983d92ac4e744f485492580ca7629f2",
+      "license": "CC0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-2a766193",
+      "file": "st-2a766193.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.258,
+        "height": 1.998,
+        "depth": 0.717
+      },
+      "title": "\"Dancing Satyr\"",
+      "author": "Virtual Museums of Małopolska",
+      "source": "https://sketchfab.com/3d-models/dancing-satyr-2a766193240349baa77a987a35bd5342",
+      "license": "CC0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-2b213f98",
+      "file": "st-2b213f98.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.707,
+        "height": 2,
+        "depth": 0.728
+      },
+      "title": "Doryphoros (The Spear Bearer)",
+      "author": "SMK – National Gallery of Denmark",
+      "source": "https://sketchfab.com/3d-models/doryphoros-the-spear-bearer-2b213f98afa742a5880af130b4d4eddc",
+      "license": "CC0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-2c879fc6",
+      "file": "st-2c879fc6.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.571,
+        "height": 2,
+        "depth": 0.807
+      },
+      "title": "Angel (old marble version)",
+      "author": "SebastianSosnowski",
+      "source": "https://sketchfab.com/3d-models/angel-old-marble-version-2c879fc654b44f5e8d12527948535b51",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-2f3fa0e1",
+      "file": "st-2f3fa0e1.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.624,
+        "height": 1.999,
+        "depth": 0.535
+      },
+      "title": "Statue of woman (possibly Venus / Aphrodite)",
+      "author": "Migo's Workshop",
+      "source": "https://sketchfab.com/3d-models/statue-of-woman-possibly-venus-aphrodite-2f3fa0e1a80b4e8cb9854a00c217dc28",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-2f551fe5",
+      "file": "st-2f551fe5.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.604,
+        "height": 1.999,
+        "depth": 0.595
+      },
+      "title": "Venus Verticordia",
+      "author": "Fitzwilliam Museum",
+      "source": "https://sketchfab.com/3d-models/venus-verticordia-2f551fe5aa6346878834805787d1dbdf",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-3a8f65d7",
+      "file": "st-3a8f65d7.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.58,
+        "height": 0.747,
+        "depth": 0.559
+      },
+      "title": "David by Michelangelo",
+      "author": "jerryfisher",
+      "source": "https://sketchfab.com/3d-models/david-by-michelangelo-3a8f65d7db8e4ba7a0ea886e2b636128",
+      "license": "CC-BY-4.0",
+      "triangles": 2996
+    },
+    {
+      "id": "st-41b02481",
+      "file": "st-41b02481.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.32,
+        "height": 1.999,
+        "depth": 0.551
+      },
+      "title": "Female Marble Statue (Polished but old)",
+      "author": "A JNIK STUDIO",
+      "source": "https://sketchfab.com/3d-models/female-marble-statue-polished-but-old-41b024813afd49fb827d942219d89b93",
+      "license": "CC-BY-4.0",
+      "triangles": 3152
+    },
+    {
+      "id": "st-447cfe36",
+      "file": "st-447cfe36.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.742,
+        "height": 1.999,
+        "depth": 0.369
+      },
+      "title": "Votary Figure, c. 470 BCE",
+      "author": "Minneapolis Institute of Art",
+      "source": "https://sketchfab.com/3d-models/votary-figure-c-470-bce-447cfe3643b54fa9bac4972f76f9f9ff",
+      "license": "CC0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-47e56738",
+      "file": "st-47e56738.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.252,
+        "height": 1.94,
+        "depth": 0.944
+      },
+      "title": "Roman Emperor Hadrian",
+      "author": "alieser",
+      "source": "https://sketchfab.com/3d-models/roman-emperor-hadrian-47e5673827be4a2db2907b0894958346",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-4ad04a92",
+      "file": "st-4ad04a92.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.365,
+        "height": 0.748,
+        "depth": 0.474
+      },
+      "title": "Head of Antinous",
+      "author": "Fitzwilliam Museum",
+      "source": "https://sketchfab.com/3d-models/head-of-antinous-4ad04a925ccb4cfba58afbd89fbe4bb8",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-4edd6459",
+      "file": "st-4edd6459.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.284,
+        "height": 1.999,
+        "depth": 1.453
+      },
+      "title": "Winged Victory of Samothrace",
+      "author": "CosmoWenman",
+      "source": "https://sketchfab.com/3d-models/winged-victory-of-samothrace-4edd6459f2834e7ab0b395e71cee2513",
+      "license": "CC-BY-4.0",
+      "triangles": 2986
+    },
+    {
+      "id": "st-4f183b38",
+      "file": "st-4f183b38.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.388,
+        "height": 0.75,
+        "depth": 0.335
+      },
+      "title": "Roman Bust",
+      "author": "Viktor Pecsi",
+      "source": "https://sketchfab.com/3d-models/roman-bust-4f183b3891b7413e852c058de6589be0",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-50f50abf",
+      "file": "st-50f50abf.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.249,
+        "height": 2,
+        "depth": 0.609
+      },
+      "title": "Discobolus (The Discus Thrower)",
+      "author": "SMK – National Gallery of Denmark",
+      "source": "https://sketchfab.com/3d-models/discobolus-the-discus-thrower-50f50abf45414ad8a658325df7a5fcb3",
+      "license": "CC0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-53082b5d",
+      "file": "st-53082b5d.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.659,
+        "height": 1.999,
+        "depth": 0.601
+      },
+      "title": "Venus de Milo (Aphrodite of Milos)",
+      "author": "SMK – National Gallery of Denmark",
+      "source": "https://sketchfab.com/3d-models/venus-de-milo-aphrodite-of-milos-53082b5d6cef4c34a9701a2a24f58075",
+      "license": "CC0",
+      "triangles": 2990
+    },
+    {
+      "id": "st-5647b4e2",
+      "file": "st-5647b4e2.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.705,
+        "height": 2,
+        "depth": 0.729
+      },
+      "title": "Doryphoros #StatuesTexturingChallenge [SMK]",
+      "author": "SMK – National Gallery of Denmark",
+      "source": "https://sketchfab.com/3d-models/doryphoros-statuestexturingchallenge-smk-5647b4e28f1a41b0a47774361dd69ab7",
+      "license": "CC0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-58e0ae19",
+      "file": "st-58e0ae19.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.29,
+        "height": 2,
+        "depth": 0.653
+      },
+      "title": "3D Printable The Three Graces",
+      "author": "3DLadnik",
+      "source": "https://sketchfab.com/3d-models/3d-printable-the-three-graces-58e0ae19e2984b86883edc41bf43415a",
+      "license": "CC-BY-4.0",
+      "triangles": 2982
+    },
+    {
+      "id": "st-5a9fa6a4",
+      "file": "st-5a9fa6a4.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.893,
+        "height": 1.997,
+        "depth": 0.622
+      },
+      "title": "Roman-Catholic Cathedral_King Stephen I",
+      "author": "Calin Suteu",
+      "source": "https://sketchfab.com/3d-models/roman-catholic-cathedral-king-stephen-i-5a9fa6a4952c43dd8496748792135daa",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-5aa411fc",
+      "file": "st-5aa411fc.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.064,
+        "height": 1.99,
+        "depth": 0.54
+      },
+      "title": "Poseidon of Milos",
+      "author": "jerryfisher",
+      "source": "https://sketchfab.com/3d-models/poseidon-of-milos-5aa411fc7b2b4e69979d55ae6a7cb052",
+      "license": "CC-BY-4.0",
+      "triangles": 2933
+    },
+    {
+      "id": "st-648281b9",
+      "file": "st-648281b9.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.39,
+        "height": 2,
+        "depth": 1.317
+      },
+      "title": "Odysseus Archer",
+      "author": "freckt.",
+      "source": "https://sketchfab.com/3d-models/odysseus-archer-648281b994124d2fbd8f28f02dc77b8a",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-649bd0a9",
+      "file": "st-649bd0a9.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.691,
+        "height": 1.998,
+        "depth": 0.698
+      },
+      "title": "Amazon Warrior (Roman Sculpture)",
+      "author": "Abby Gancz",
+      "source": "https://sketchfab.com/3d-models/amazon-warrior-roman-sculpture-649bd0a9246546b5ae2954476aa92076",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-6827af12",
+      "file": "st-6827af12.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.899,
+        "height": 1.999,
+        "depth": 0.705
+      },
+      "title": "1968.212 Terpsichore Lyran",
+      "author": "Cleveland Museum of Art",
+      "source": "https://sketchfab.com/3d-models/1968212-terpsichore-lyran-6827af1276ab407ebbfa1e7d0a4b9a19",
+      "license": "CC0",
+      "triangles": 2986
+    },
+    {
+      "id": "st-68506a94",
+      "file": "st-68506a94.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.532,
+        "height": 0.75,
+        "depth": 0.375
+      },
+      "title": "Antinoos Bust",
+      "author": "freyjona",
+      "source": "https://sketchfab.com/3d-models/antinoos-bust-68506a94f5cc432fb603c5a8f5110bd4",
+      "license": "CC-BY-4.0",
+      "triangles": 2996
+    },
+    {
+      "id": "st-69071d2b",
+      "file": "st-69071d2b.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.391,
+        "height": 2,
+        "depth": 0.545
+      },
+      "title": "Statue of Mary Magdalene",
+      "author": "10Bit Scans",
+      "source": "https://sketchfab.com/3d-models/statue-of-mary-magdalene-69071d2b9b3c4263893b8e9a82d7bdc7",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "st-6e772486",
+      "file": "st-6e772486.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.833,
+        "height": 1.997,
+        "depth": 0.808
+      },
+      "title": "Athena #3DST8",
+      "author": "Digitage",
+      "source": "https://sketchfab.com/3d-models/athena-3dst8-6e77248670c64c478ac556ba64f250aa",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-6f90971e",
+      "file": "st-6f90971e.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.171,
+        "height": 1.996,
+        "depth": 1.433
+      },
+      "title": "George Washington Greenough Statue (1840)",
+      "author": "The Smithsonian Institution",
+      "source": "https://sketchfab.com/3d-models/george-washington-greenough-statue-1840-6f90971e3eb24c0b8091086242f2c3b3",
+      "license": "CC0",
+      "triangles": 2968
+    },
+    {
+      "id": "st-71edd9ef",
+      "file": "st-71edd9ef.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.02,
+        "height": 1.993,
+        "depth": 1.197
+      },
+      "title": "Girl With Amphora - Statue",
+      "author": "3dhdscan",
+      "source": "https://sketchfab.com/3d-models/girl-with-amphora-statue-71edd9efc26548758924ec455ac4a197",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-765af548",
+      "file": "st-765af548.glb",
+      "kind": "reclining",
+      "size": {
+        "width": 2,
+        "height": 1.741,
+        "depth": 1.109
+      },
+      "title": "Achilles' Heel",
+      "author": "Anselm Ng",
+      "source": "https://sketchfab.com/3d-models/achilles-heel-765af548d5c74d00bc083795745628e1",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-774421a3",
+      "file": "st-774421a3.glb",
+      "kind": "reclining",
+      "size": {
+        "width": 0.587,
+        "height": 0.367,
+        "depth": 1.281
+      },
+      "title": "Sleeping Hermaphroditus / Ermafrodito dormiente",
+      "author": "davide100",
+      "source": "https://sketchfab.com/3d-models/sleeping-hermaphroditus-ermafrodito-dormiente-774421a30f264926b68a8a843f75134b",
+      "license": "CC-BY-4.0",
+      "triangles": 2986
+    },
+    {
+      "id": "st-782f99ea",
+      "file": "st-782f99ea.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.807,
+        "height": 2,
+        "depth": 1.163
+      },
+      "title": "Zeus",
+      "author": "LZCreation",
+      "source": "https://sketchfab.com/3d-models/zeus-782f99eadca041b8b52d9e0a2c6f4e3f",
+      "license": "CC-BY-4.0",
+      "triangles": 2985
+    },
+    {
+      "id": "st-7841917c",
+      "file": "st-7841917c.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.636,
+        "height": 1.99,
+        "depth": 1.636
+      },
+      "title": "Aphrodite crouching at her bath - British museum",
+      "author": "HoangHiepVu",
+      "source": "https://sketchfab.com/3d-models/aphrodite-crouching-at-her-bath-british-museum-7841917c9033465ebf63e2b9ddb1532b",
+      "license": "CC-BY-4.0",
+      "triangles": 2992
+    },
+    {
+      "id": "st-7fa78479",
+      "file": "st-7fa78479.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.737,
+        "height": 1.997,
+        "depth": 0.558
+      },
+      "title": "Statue d'époque romaine / Statue roman period",
+      "author": "Frédérique Bertrand - 3D Imago Urbis",
+      "source": "https://sketchfab.com/3d-models/statue-depoque-romaine-statue-roman-period-7fa78479a63b4358bd1edeba44f8266f",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-815dd495",
+      "file": "st-815dd495.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.907,
+        "height": 0.749,
+        "depth": 0.689
+      },
+      "title": "Rodin - Le  Sommeil",
+      "author": "Sakado",
+      "source": "https://sketchfab.com/3d-models/rodin-le-sommeil-815dd495c7544d37afaeca301d97017d",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "st-88c18407",
+      "file": "st-88c18407.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.795,
+        "height": 2,
+        "depth": 0.791
+      },
+      "title": "1918.328 The Age of Bronze",
+      "author": "Cleveland Museum of Art",
+      "source": "https://sketchfab.com/3d-models/1918328-the-age-of-bronze-88c184078caa45da98c21cfe5f1d6845",
+      "license": "CC0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-8f4827cf",
+      "file": "st-8f4827cf.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.829,
+        "height": 1.996,
+        "depth": 0.666
+      },
+      "title": "David by Michelangelo",
+      "author": "jerryfisher",
+      "source": "https://sketchfab.com/3d-models/david-by-michelangelo-8f4827cf36964a17b90bad11f48298ac",
+      "license": "CC-BY-4.0",
+      "triangles": 2994
+    },
+    {
+      "id": "st-94fa3d79",
+      "file": "st-94fa3d79.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.526,
+        "height": 2,
+        "depth": 0.29
+      },
+      "title": "Caryatid-1 1180х310х172mm",
+      "author": "Dikart",
+      "source": "https://sketchfab.com/3d-models/caryatid-1-1180310172mm-94fa3d798f30439bbe323bc7493110fc",
+      "license": "CC-BY-4.0",
+      "triangles": 2991
+    },
+    {
+      "id": "st-95a8422d",
+      "file": "st-95a8422d.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.731,
+        "height": 1.995,
+        "depth": 0.435
+      },
+      "title": "Newton Hall (Walston) Athena",
+      "author": "Fitzwilliam Museum",
+      "source": "https://sketchfab.com/3d-models/newton-hall-walston-athena-95a8422dc20348539503dc7b68d72aa7",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-98d5f777",
+      "file": "st-98d5f777.glb",
+      "kind": "reclining",
+      "size": {
+        "width": 1.992,
+        "height": 1.653,
+        "depth": 1.555
+      },
+      "title": "The Knucklebone Player",
+      "author": "artfletch",
+      "source": "https://sketchfab.com/3d-models/the-knucklebone-player-98d5f777e9204a3eb58452900fb6fc95",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-9bf6c2aa",
+      "file": "st-9bf6c2aa.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.816,
+        "height": 1.997,
+        "depth": 0.542
+      },
+      "title": "4k Ancient roman statue (megascan)",
+      "author": "Lokaton",
+      "source": "https://sketchfab.com/3d-models/4k-ancient-roman-statue-megascan-9bf6c2aafe0849fdbf9b8427585c4d12",
+      "license": "CC-BY-4.0",
+      "triangles": 2996
+    },
+    {
+      "id": "st-9e83703e",
+      "file": "st-9e83703e.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.592,
+        "height": 1.997,
+        "depth": 0.604
+      },
+      "title": "Greek Statue of a Slave",
+      "author": "The New Way Museum",
+      "source": "https://sketchfab.com/3d-models/greek-statue-of-a-slave-9e83703e8e674f94a4b8fac7499265ad",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-a01dbaf0",
+      "file": "st-a01dbaf0.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.96,
+        "height": 2,
+        "depth": 0.574
+      },
+      "title": "Apollo Statue",
+      "author": "artfletch",
+      "source": "https://sketchfab.com/3d-models/apollo-statue-a01dbaf0b7db4c308c9fcecade6d4283",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-ad93cfbd",
+      "file": "st-ad93cfbd.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.216,
+        "height": 1.996,
+        "depth": 0.959
+      },
+      "title": "Statue of the Muse Thalia",
+      "author": "Samuel F. Angrick-Johanns (Oneironauticus)",
+      "source": "https://sketchfab.com/3d-models/statue-of-the-muse-thalia-ad93cfbdac2e4b83b860c065aecc2606",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-adf56b25",
+      "file": "st-adf56b25.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.434,
+        "height": 0.714,
+        "depth": 0.416
+      },
+      "title": "Gian Lorenzo Bernini, Medusa, Capitoline Museum",
+      "author": "ZeuxisVR",
+      "source": "https://sketchfab.com/3d-models/gian-lorenzo-bernini-medusa-capitoline-museum-adf56b25e96e4675b27e0f59348978b0",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-b94d8c93",
+      "file": "st-b94d8c93.glb",
+      "kind": "reclining",
+      "size": {
+        "width": 1.999,
+        "height": 1.701,
+        "depth": 1.398
+      },
+      "title": "Pieta A 3D Tribute to Michelangelo's Masterpiece",
+      "author": "SUJESH NAIR",
+      "source": "https://sketchfab.com/3d-models/pieta-a-3d-tribute-to-michelangelos-masterpiece-b94d8c93e9e947cbb29a5ebeb1dd09c4",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-b9985a30",
+      "file": "st-b9985a30.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.66,
+        "height": 2,
+        "depth": 0.764
+      },
+      "title": "Artemis Fountain",
+      "author": "Rigsters",
+      "source": "https://sketchfab.com/3d-models/artemis-fountain-b9985a307aac41bbad4339fa46122d7a",
+      "license": "CC-BY-4.0",
+      "triangles": 2996
+    },
+    {
+      "id": "st-bac6ecaa",
+      "file": "st-bac6ecaa.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.481,
+        "height": 0.75,
+        "depth": 0.584
+      },
+      "title": "Marble head of Herakles",
+      "author": "danielpett",
+      "source": "https://sketchfab.com/3d-models/marble-head-of-herakles-bac6ecaae6974d9597b71e028af53a7b",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-bdcd0813",
+      "file": "st-bdcd0813.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.761,
+        "height": 1.998,
+        "depth": 0.925
+      },
+      "title": "“Mercury about to kill Argos” by B. Thorvaldsen",
+      "author": "Virtual Museums of Małopolska",
+      "source": "https://sketchfab.com/3d-models/mercury-about-to-kill-argos-by-b-thorvaldsen-bdcd0813bf54467fb879ee1681a3a6d3",
+      "license": "CC0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-c0380c5b",
+      "file": "st-c0380c5b.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.11,
+        "height": 1.996,
+        "depth": 1.612
+      },
+      "title": "Rodin - Le Baiser",
+      "author": "Sakado",
+      "source": "https://sketchfab.com/3d-models/rodin-le-baiser-c0380c5bf9964bd6b71884b452c70bdf",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "st-c0cf5a23",
+      "file": "st-c0cf5a23.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.557,
+        "height": 2,
+        "depth": 0.557
+      },
+      "title": "The Lycean Apollo",
+      "author": "Samuel F. Angrick-Johanns (Oneironauticus)",
+      "source": "https://sketchfab.com/3d-models/the-lycean-apollo-c0cf5a23f26d49a08e3a4509049c0f3d",
+      "license": "CC-BY-4.0",
+      "triangles": 3192
+    },
+    {
+      "id": "st-c6b163d1",
+      "file": "st-c6b163d1.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.185,
+        "height": 1.998,
+        "depth": 1.215
+      },
+      "title": "Statue of Male Figure",
+      "author": "The Hunt Museum",
+      "source": "https://sketchfab.com/3d-models/statue-of-male-figure-c6b163d1b94d4e5595ee930de8de75fa",
+      "license": "CC0",
+      "triangles": 2999
+    },
+    {
+      "id": "st-c7575737",
+      "file": "st-c7575737.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.344,
+        "height": 1.999,
+        "depth": 0.422
+      },
+      "title": "Cast of Statue of Apollo",
+      "author": "Thomas Flynn",
+      "source": "https://sketchfab.com/3d-models/cast-of-statue-of-apollo-c757573759ed49f8a0627c77998afa80",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-d01f7d7b",
+      "file": "st-d01f7d7b.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.487,
+        "height": 1.996,
+        "depth": 0.888
+      },
+      "title": "Laocoon and His Sons",
+      "author": "Raphael Escamilla",
+      "source": "https://sketchfab.com/3d-models/laocoon-and-his-sons-d01f7d7b76e24f79961911e6ce1018ea",
+      "license": "CC-BY-4.0",
+      "triangles": 2995
+    },
+    {
+      "id": "st-d29af503",
+      "file": "st-d29af503.glb",
+      "kind": "bust",
+      "size": {
+        "width": 0.5,
+        "height": 0.749,
+        "depth": 0.521
+      },
+      "title": "Head Of Michelangelo's David, Optimised",
+      "author": "Thomas Flynn",
+      "source": "https://sketchfab.com/3d-models/head-of-michelangelos-david-optimised-d29af50360624e5e9b1855666475380d",
+      "license": "CC-BY-4.0",
+      "triangles": 2998
+    },
+    {
+      "id": "st-de078950",
+      "file": "st-de078950.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.527,
+        "height": 1.999,
+        "depth": 0.821
+      },
+      "title": "Marble torso from a statue of Dionysos",
+      "author": "Thomas Flynn",
+      "source": "https://sketchfab.com/3d-models/marble-torso-from-a-statue-of-dionysos-de078950bd474c73bb6cd7e1cf31de9b",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-e0c91271",
+      "file": "st-e0c91271.glb",
+      "kind": "reclining",
+      "size": {
+        "width": 1.989,
+        "height": 1.049,
+        "depth": 1.294
+      },
+      "title": "A cast of the Dying Gaul",
+      "author": "danielpett",
+      "source": "https://sketchfab.com/3d-models/a-cast-of-the-dying-gaul-e0c912712d414eb69b5cfefca61ee993",
+      "license": "CC-BY-4.0",
+      "triangles": 2997
+    },
+    {
+      "id": "st-f0e3d5b9",
+      "file": "st-f0e3d5b9.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.865,
+        "height": 1.997,
+        "depth": 0.859
+      },
+      "title": "David Statue",
+      "author": "Filip",
+      "source": "https://sketchfab.com/3d-models/david-statue-f0e3d5b992d54d159ee26003e239b972",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-f5433e5d",
+      "file": "st-f5433e5d.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.837,
+        "height": 2,
+        "depth": 0.715
+      },
+      "title": "Hercules Statue",
+      "author": "ARtemis 3D",
+      "source": "https://sketchfab.com/3d-models/hercules-statue-f5433e5d7a684108a3d63772c8bab9bf",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-f98704b1",
+      "file": "st-f98704b1.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.538,
+        "height": 1.996,
+        "depth": 0.532
+      },
+      "title": "Venus",
+      "author": "Dockive",
+      "source": "https://sketchfab.com/3d-models/venus-f98704b144d14473898053ab58e7569c",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "st-fc0ac58d",
+      "file": "st-fc0ac58d.glb",
+      "kind": "figure",
+      "size": {
+        "width": 0.544,
+        "height": 2,
+        "depth": 0.516
+      },
+      "title": "Caryatid - Ancient Greece Collection",
+      "author": "3Dystopia",
+      "source": "https://sketchfab.com/3d-models/caryatid-ancient-greece-collection-fc0ac58d0ab14c3a939da89063f8f57e",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "st-fe5c0cff",
+      "file": "st-fe5c0cff.glb",
+      "kind": "figure",
+      "size": {
+        "width": 1.259,
+        "height": 1.997,
+        "depth": 0.866
+      },
+      "title": "Apollo Belvedere",
+      "author": "SMK – National Gallery of Denmark",
+      "source": "https://sketchfab.com/3d-models/apollo-belvedere-fe5c0cffdc2a4f3985872212c692af0c",
+      "license": "CC0",
+      "triangles": 2996
+    }
+  ]
+}

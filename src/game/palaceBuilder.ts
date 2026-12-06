@@ -4,6 +4,7 @@ import type { Grid } from '../core/grid';
 import type { Courtyard } from '../gen/courtyard';
 import type { PalaceExtra } from '../gen/palace';
 import { buildCourtyard } from './courtyardBuilder';
+import { pickStatue } from './statueCatalog';
 import type { Rect, StageLayout } from '../gen/types';
 import { mergeAll } from './geom';
 import type { BuiltLevel } from './level';
@@ -156,6 +157,35 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   // The courtyard: arcade, parterre and fountain under the open sky.
   const court = courtyardOf(layout);
   if (court) buildCourtyard(court, 'palace', layout.regions[court.region].ceiling ?? 6, group, track, layout.seed);
+
+  // Marble statues on their plinths, facing into the rooms.
+  const marbleTex = track(makeTexture('paint', layout.seed + 7));
+  const statueGeos: THREE.BufferGeometry[] = [];
+  const plinthGeos: THREE.BufferGeometry[] = [];
+  const plinthTops: THREE.BufferGeometry[] = [];
+  for (const slot of (layout.extra as unknown as PalaceExtra).statues ?? []) {
+    const st = pickStatue(slot.kind, slot.pick);
+    const turn = Math.PI - slot.angle;
+    const place = (g: THREE.BufferGeometry, y: number) => g.rotateY(turn).translate(slot.pos.x, y, slot.pos.z);
+    const ph = slot.kind === 'bust' ? 1.15 : slot.kind === 'reclining' ? 0.7 : 0.9;
+    if (slot.kind === 'bust') {
+      plinthGeos.push(place(new THREE.CylinderGeometry(0.2, 0.24, ph - 0.12, 10).translate(0, (ph - 0.12) / 2, 0), 0));
+      plinthTops.push(place(new THREE.BoxGeometry(slot.width, 0.12, slot.depth).translate(0, ph - 0.06, 0), 0));
+    } else {
+      plinthGeos.push(place(new THREE.BoxGeometry(slot.width + 0.12, 0.14, slot.depth + 0.12).translate(0, 0.07, 0), 0));
+      plinthGeos.push(place(new THREE.BoxGeometry(slot.width, ph - 0.26, slot.depth).translate(0, 0.14 + (ph - 0.26) / 2, 0), 0));
+      plinthTops.push(place(new THREE.BoxGeometry(slot.width + 0.1, 0.12, slot.depth + 0.1).translate(0, ph - 0.06, 0), 0));
+    }
+    if (!st) continue;
+    // Shrink anything wider than its plinth.
+    const { width, depth } = st.entry.size;
+    const k = Math.min(1, (slot.width * 1.15) / Math.max(width, 0.01), (slot.depth * 1.15) / Math.max(depth, 0.01));
+    statueGeos.push(place(st.geometry.clone().scale(k, k, k), ph));
+  }
+  add(plinthGeos, darkMat);
+  add(plinthTops, trimMat);
+  const statueMat = textured(new THREE.MeshLambertMaterial({ color: 0xf3efe6 }), { map: marbleTex, size: 1 });
+  add(statueGeos, statueMat);
 
   // Pedestals for the key parts: a marble column with a gilded top.
   for (const k of layout.markers.keys) {

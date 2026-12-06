@@ -31,7 +31,9 @@ npm run credits
 ポリゴンを `--tris`(既定 3000)まで減らし、テクスチャを 128px 以下のベースカラーだけにして
 `public/doors/<id>.glb` と `public/doors/catalog.json` に書き出す。開口は `--opening 1.2x2.1` で指定(省略時は外寸から推定)。
 ライセンスは CC0 / CC BY のみ受け付け、出典・作者は同じフォルダの `source.json` か引数から記録する。
-ドアの確認は `npm run dev` で `/debug/doors.html`(正面と背面)、鍵パーツは `/debug/keys.html`。
+ドアの確認は `npm run dev` で `/debug/doors.html`(正面と背面)、鍵パーツは `/debug/keys.html`、彫刻は `/debug/statues.html`。
+
+彫刻は `npm run fetch:sketchfab -- --set statues search|sheet|get ...` で候補を集め、`npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upright x] [--turn 90]` で取り込む。
 
 ### 効果音と BGM
 
@@ -76,6 +78,7 @@ URL パラメータ:
 | `src/core/poly.ts` | 多角形の演算(polygon-clipping)とラスタライズ |
 | `src/gen/museum.ts` | 美術館ステージ(宮殿の間取りそのままに、彫刻の台座とベンチを置く) |
 | `src/gen/courtyard.ts` | 宮殿系(宮殿・美術館・イスラム宮殿)の中庭: 大きな部屋を1つ吹き抜けにし、柱廊・泉・植栽を置く |
+| `src/gen/statues.ts` | 宮殿(西洋)の大きな部屋に彫刻の台座を置く |
 | `src/gen/validate.ts` | 到達性・距離の検証 |
 | `src/gen/stage.ts` | パイプライン(シード決定 → 生成 → 検証 → 失敗時は派生シードで再生成) |
 | `src/gen/debugImage.ts` | レイアウトの画像化(Node とブラウザ共通) |
@@ -98,6 +101,7 @@ URL パラメータ:
 | `src/game/audio.ts` | 効果音(サンプル再生と合成のフォールバック) |
 | `src/game/game.ts` | ステージの読み込み、取得・解錠・遷移 |
 | `tools/layouts.ts` | レイアウト画像の一括出力 |
+| `tools/import-statue.ts` | 有名彫刻のスキャンを白大理石のローポリ複製に正規化(`public/statues/`) |
 | `tools/import-door.ts` / `fetch-polyhaven.ts` / `credits.ts` | ドアの取り込みと正規化、素材の取得、クレジット生成 |
 
 ## 進捗(設計メモの実装順序)

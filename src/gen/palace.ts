@@ -62,6 +62,8 @@ export interface PalaceExtra {
   doorHeight: number;
   /** Set by addCourtyard (courtyard.ts) for the palace-plan stages. */
   courtyard?: import('./courtyard').Courtyard;
+  /** Statue plinths (palace theme; statues.ts). */
+  statues?: import('./statues').StatueSlot[];
 }
 
 export class GenerationError extends Error {}
