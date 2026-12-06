@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
-import type { KeyMarker, StageLayout, Vec2 } from '../gen/types';
+import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { buildDoor, doorFromIndex, type DoorInstance } from './doors';
 import { Exploration } from './exploration';
 import { KeyHud } from './keyHud';
 import { buildKey, buildPart, centred, designKey, type KeyDesign } from './keyParts';
 import { Minimap } from './minimap';
-import { buildPalace, type BuiltLevel } from './palaceBuilder';
+import { buildLevel, type BuiltLevel } from './level';
 import { EYE_HEIGHT, PLAYER_RADIUS, Player } from './player';
 
 const PICKUP_RANGE = 1.0;
@@ -20,6 +20,7 @@ interface KeyPickup {
   marker: KeyMarker;
   obj: THREE.Object3D;
   collected: boolean;
+  baseY: number;
 }
 
 interface Stage {
@@ -38,6 +39,8 @@ export interface GameOptions {
   runSeed: number;
   startStage: number;
   debug: boolean;
+  /** Force every stage to one theme (debugging). */
+  theme?: ThemeId;
 }
 
 export class Game {
@@ -132,27 +135,27 @@ export class Game {
 
   private loadStage(index: number) {
     if (this.stage) this.unloadStage();
-    const { plan, layout } = generateStage(this.opts.runSeed, index);
-    const level = buildPalace(layout);
+    const { plan, layout } = generateStage(this.opts.runSeed, index, this.opts.theme);
+    const level = buildLevel(layout);
     const root = new THREE.Group();
     root.add(level.group);
     this.scene.background = level.background;
-    this.scene.fog = new THREE.Fog(level.fogColor, level.fogNear, level.fogFar);
+    this.scene.fog = level.fog ? new THREE.Fog(level.fog.color, level.fog.near, level.fog.far) : null;
 
     const design = designKey(plan.keySeed);
     const pickups: KeyPickup[] = layout.markers.keys.map((marker) => {
       const obj = centred(buildPart(design, marker.part));
       obj.scale.setScalar(2.4);
-      obj.position.set(marker.pos.x, KEY_HEIGHT, marker.pos.z);
+      obj.position.set(marker.pos.x, level.groundAt(marker.pos.x, marker.pos.z) + KEY_HEIGHT, marker.pos.z);
       root.add(obj);
-      return { marker, obj, collected: false };
+      return { marker, obj, collected: false, baseY: obj.position.y };
     });
 
     // The entrance reuses the door just walked through; it never opens.
     const entranceDoor = buildDoor(doorFromIndex(this.nextEntranceDoor));
-    placeDoor(entranceDoor, layout, layout.markers.entrance.pos, layout.markers.entrance.angle);
+    placeDoor(entranceDoor, layout, level, layout.markers.entrance.pos, layout.markers.entrance.angle);
     const exitDoor = buildDoor(doorFromIndex(plan.exitDoor));
-    placeDoor(exitDoor, layout, layout.markers.exit.pos, layout.markers.exit.angle);
+    placeDoor(exitDoor, layout, level, layout.markers.exit.pos, layout.markers.exit.angle);
     root.add(entranceDoor.root, exitDoor.root);
     this.scene.add(root);
 
@@ -194,10 +197,11 @@ export class Game {
     for (const p of s.pickups) {
       if (p.collected) continue;
       p.obj.rotation.y = this.time * 0.9;
-      p.obj.position.y = KEY_HEIGHT + Math.sin(this.time * 1.6 + p.marker.pos.x) * 0.06;
+      p.obj.position.y = p.baseY + Math.sin(this.time * 1.6 + p.marker.pos.x) * 0.06;
     }
 
-    this.camera.position.set(this.player.pos.x, EYE_HEIGHT, this.player.pos.z);
+    const ground = s.level.groundAt(this.player.pos.x, this.player.pos.z);
+    this.camera.position.set(this.player.pos.x, ground + EYE_HEIGHT, this.player.pos.z);
     this.camera.rotation.set(this.player.pitch, -this.player.yaw, 0);
     this.renderer.render(this.scene, this.camera);
     this.minimap.draw(this.player.pos, this.player.yaw);
@@ -230,7 +234,10 @@ export class Game {
       if (this.hasKey()) this.keyHud.assemble();
     }
 
-    if (dist(this.player.pos, s.layout.markers.exit.pos) < DOOR_RANGE) {
+    // Only the door's front counts (desert doors stand free and can be walked around).
+    const ex = s.layout.markers.exit;
+    const front = (this.player.pos.x - ex.pos.x) * Math.sin(ex.angle) - (this.player.pos.z - ex.pos.z) * Math.cos(ex.angle);
+    if (front > 0 && dist(this.player.pos, ex.pos) < DOOR_RANGE) {
       if (this.hasKey()) this.beginUnlock();
       else {
         if (this.lockedCooldown <= 0) this.lockedCooldown = 1.5;
@@ -264,10 +271,10 @@ export class Game {
       const e = k * k * (3 - 2 * k);
       const start = new THREE.Vector3(
         this.player.pos.x + this.player.forward.x * 0.5,
-        EYE_HEIGHT - 0.25,
+        s.level.groundAt(this.player.pos.x, this.player.pos.z) + EYE_HEIGHT - 0.25,
         this.player.pos.z + this.player.forward.z * 0.5,
       );
-      const end = new THREE.Vector3(ex.pos.x + facing.x * 0.3, 1.05, ex.pos.z + facing.z * 0.3);
+      const end = new THREE.Vector3(ex.pos.x + facing.x * 0.3, s.level.groundAt(ex.pos.x, ex.pos.z) + 1.05, ex.pos.z + facing.z * 0.3);
       this.unlockKey.position.lerpVectors(start, end, e);
       // Bit first, pointing into the door; then a quarter turn.
       const into = new THREE.Vector3(-facing.x, 0, -facing.z);
@@ -302,10 +309,12 @@ function dist(a: Vec2, b: Vec2): number {
 }
 
 /** Door origin = threshold centre; local +z is its front. `angle` is the facing yaw (0 = north). */
-function placeDoor(door: DoorInstance, layout: StageLayout, pos: Vec2, angle: number) {
+function placeDoor(door: DoorInstance, layout: StageLayout, level: BuiltLevel, pos: Vec2, angle: number) {
   const f = { x: Math.sin(angle), z: -Math.cos(angle) };
   // Stand just proud of the wall face so the light plane behind the leaf isn't buried in it.
-  door.root.position.set(pos.x + f.x * 0.14, 0, pos.z + f.z * 0.14);
+  // (Free-standing desert doors sink slightly so no gap shows under the frame on uneven sand.)
+  const y = level.groundAt(pos.x, pos.z);
+  door.root.position.set(pos.x + f.x * 0.14, layout.heightfield ? y - 0.15 : y, pos.z + f.z * 0.14);
   door.root.rotation.y = Math.PI - angle;
   // Squeeze doors that are wider (frame included) than the space in front of them.
   const outer = door.meta.width + 0.36;

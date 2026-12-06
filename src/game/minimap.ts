@@ -56,6 +56,7 @@ export class Minimap {
   reveal(cells: number[]): void {
     if (cells.length === 0) return;
     const occ = this.layout.occluder.data;
+    const walk = this.layout.walkable.data;
     const d = this.img.data;
     for (const i of cells) {
       const o = i * 4;
@@ -63,6 +64,11 @@ export class Minimap {
         d[o] = 70;
         d[o + 1] = 68;
         d[o + 2] = 78;
+      } else if (!walk[i]) {
+        // Blocked but low (dune flanks, free-standing doors): seen over, not walkable.
+        d[o] = 150;
+        d[o + 1] = 144;
+        d[o + 2] = 140;
       } else {
         d[o] = 236;
         d[o + 1] = 232;

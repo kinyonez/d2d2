@@ -10,13 +10,14 @@ npm install
 npm run dev        # http://localhost:5173
 npm test           # 生成・当たり判定のテスト
 npm run build      # dist/ に静的ファイルを出力
-npm run layouts -- --count 48 --run 1   # 2Dレイアウトを out/layouts/*.png に出力(sheet.png は一覧)
+npm run layouts -- --theme desert --count 48 --run 1   # 2Dレイアウトを out/layouts/*.png に出力(sheet.png は一覧)
 ```
 
 URL パラメータ:
 
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
 - `?stage=5`: 開始ステージ番号
+- `?theme=palace|desert`: 全ステージのテーマを固定
 - `?debug`: シード・座標・fps を表示し、`window.__game` を公開
 
 操作: WASD / 矢印で移動、マウスで視点、Shift で走る、M / Tab で地図の拡大。
@@ -31,10 +32,13 @@ URL パラメータ:
 | `src/core/grid.ts` | 0.5m セルのグリッドと BFS |
 | `src/gen/types.ts` | 共通中間表現 `StageLayout` |
 | `src/gen/palace.ts` | 宮殿ジェネレータ(BSP → 分割線グラフ → 廊下の木 → 扉 → 入口・出口・鍵) |
+| `src/gen/desert.ts` | 砂漠ジェネレータ(風向 → 線状丘陵と切れ目 → バルハン → 高さ場とマスク → 配置) |
 | `src/gen/validate.ts` | 到達性・距離の検証 |
 | `src/gen/stage.ts` | パイプライン(シード決定 → 生成 → 検証 → 失敗時は派生シードで再生成) |
 | `src/gen/debugImage.ts` | レイアウトの画像化(Node とブラウザ共通) |
+| `src/game/level.ts` | テーマ別ビルダーの振り分け |
 | `src/game/palaceBuilder.ts` | 宮殿の 3D 化(灰色の箱) |
+| `src/game/desertBuilder.ts` / `terrain.ts` | 砂漠の 3D 化(2m 格子の高さ場メッシュ、遠景の砂丘) |
 | `src/game/player.ts` | 一人称移動と walkable マスクへの円の押し戻し |
 | `src/game/exploration.ts` | レイによる探索済みマスクの更新 |
 | `src/game/minimap.ts` / `keyHud.ts` | ミニマップと鍵パーツ HUD |
@@ -49,7 +53,7 @@ URL パラメータ:
 - [x] 2. 灰色の箱での 3D 化と移動
 - [x] 3. ゲームの一周(パーツ取得、合体、解錠、次ステージへの遷移)
 - [x] 4. ミニマップと鍵 HUD
-- [ ] 5. 砂漠
+- [x] 5. 砂漠
 - [ ] 6. 水路都市
 - [ ] 7. 描画(低解像度化、頂点スナップ、減色、空、白基調の色)
 - [ ] 8. 鍵とドアの中身(パーツのバリアント拡充、ドアの取り込み工程、効果音)

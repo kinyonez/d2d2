@@ -32,7 +32,7 @@ describe('palace generator', () => {
 
   it('generates valid stages for 200 consecutive stage indices', () => {
     for (let i = 0; i < 200; i++) {
-      const { layout, attempts } = generateStage(99, i);
+      const { layout, attempts } = generateStage(99, i, 'palace');
       expect(validateLayout(layout).ok).toBe(true);
       expect(attempts).toBeLessThan(16);
     }
@@ -48,6 +48,24 @@ describe('palace generator', () => {
       for (let c = 0; c < d.length; c++) if (d[c] >= 0) reached.add(layout.regionMap.data[c]);
       // Very short corridor edges can be painted over entirely by their neighbours; rooms never are.
       for (const r of layout.regions.filter((r) => r.kind === 'room' || present.has(r.id))) expect(reached.has(r.id), `stage ${i} region ${r.id} (${r.kind})`).toBe(true);
+    }
+  });
+
+  it('keeps rooms rectangular, with no corridor notches', () => {
+    for (let i = 0; i < 100; i++) {
+      const { layout } = generateStage(21, i, 'palace');
+      const extra = layout.extra as unknown as PalaceExtra;
+      const g = layout.regionMap;
+      extra.rooms.forEach((r, id) => {
+        // Every cell inside the room's rectangle belongs to the room, and no cell outside it does.
+        let inside = 0;
+        for (let z = g.cz(r.z0); z < g.cz(r.z1); z++)
+          for (let x = g.cx(r.x0); x < g.cx(r.x1); x++) {
+            expect(g.get(x, z), `stage ${i} room ${id}`).toBe(id);
+            inside++;
+          }
+        expect(g.data.filter((v) => v === id).length).toBe(inside);
+      });
     }
   });
 
