@@ -39,10 +39,8 @@ describe('canal city generator', () => {
     for (let i = 0; i < 60; i++) {
       const { layout } = generateStage(12, i, 'canal');
       const extra = layout.extra as unknown as CanalExtra;
-      const plazaOf = layout.markers.keys.map((k) =>
-        extra.plazas.findIndex((p) => k.pos.x > p.x0 && k.pos.x < p.x1 && k.pos.z > p.z0 && k.pos.z < p.z1),
-      );
-      expect(plazaOf.every((p) => p >= 0)).toBe(true);
+      const plazaOf = layout.markers.keys.map((k) => layout.regionMap.get(layout.regionMap.cx(k.pos.x), layout.regionMap.cz(k.pos.z)));
+      expect(plazaOf.every((r) => r >= 0 && layout.regions[r].kind === 'plaza')).toBe(true);
       expect(new Set(plazaOf).size).toBe(3);
       expect(extra.bridges.length).toBeGreaterThanOrEqual(extra.canals.length > 0 ? 1 : 0);
     }
