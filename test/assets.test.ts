@@ -42,7 +42,7 @@ describe.skipIf(!existsSync(audioManifest))('sound manifest', () => {
       expect(c, `credit for ${f}`).toBeDefined();
       // Sound sites with their own terms are named explicitly (効果音ラボ: free use, no credit needed,
       // no redistribution of the files as material).
-      expect([...LICENSES, '効果音ラボ利用規約', 'Project']).toContain(c!.license);
+      expect([...LICENSES, '効果音ラボ利用規約', 'Original']).toContain(c!.license);
     }
   });
 });
