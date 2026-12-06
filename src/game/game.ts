@@ -18,7 +18,7 @@ const KEY_HEIGHT = 1.35;
 
 type State = 'title' | 'playing' | 'paused' | 'unlocking' | 'ended';
 
-const THEME_NAMES: Record<string, string> = { palace: '宮殿', desert: '砂漠', canal: '水上都市', museum: '美術館', islamic: 'イスラム宮殿', namib: 'ナミブ砂漠' };
+const THEME_NAMES: Record<string, string> = { palace: 'Palace', desert: 'Desert', canal: 'Canal city', museum: 'Museum', islamic: 'Islamic palace', namib: 'Namib' };
 
 interface KeyPickup {
   marker: KeyMarker;
@@ -175,8 +175,9 @@ export class Game {
     };
     for (const r of this.results) row([String(r.stage + 1), THEME_NAMES[r.theme] ?? r.theme, fmt(r.seconds)]);
     // The stage left unfinished, greyed out.
-    row([String(this.stageIndex + 1), THEME_NAMES[this.stage.plan.theme] ?? this.stage.plan.theme, `${fmt(this.stageTime)}（未クリア）`], 'unfinished');
+    row([String(this.stageIndex + 1), THEME_NAMES[this.stage.plan.theme] ?? this.stage.plan.theme, `${fmt(this.stageTime)} (unfinished)`], 'unfinished');
     document.getElementById('end-count')!.textContent = String(this.results.length);
+    document.getElementById('end-label')!.textContent = this.results.length === 1 ? 'door opened' : 'doors opened';
     const total = this.results.reduce((a, r) => a + r.seconds, 0) + this.stageTime;
     document.getElementById('end-total')!.textContent = fmt(total);
     document.getElementById('end')!.style.display = 'flex';

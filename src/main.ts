@@ -2,6 +2,7 @@ import { Sfx } from './game/audio';
 import { loadDoorAssets } from './game/doorCatalog';
 import { Game } from './game/game';
 import { loadStatueAssets } from './game/statueCatalog';
+import { startTitleSlides } from './title';
 
 function randomSeed(): number {
   const a = new Uint32Array(1);
@@ -12,6 +13,8 @@ function randomSeed(): number {
 const params = new URLSearchParams(location.search);
 const seedParam = params.get('seed');
 const runSeed = seedParam !== null && /^\d+$/.test(seedParam) ? Number(seedParam) >>> 0 : randomSeed();
+
+startTitleSlides();
 
 // Door models and sound samples load before the first stage is built.
 const sfx = new Sfx();
