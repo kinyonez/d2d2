@@ -10,12 +10,13 @@ import type { DoorCatalog } from '../src/game/doorCatalog';
 
 const read = <T>(path: string, fallback: T): T => (existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : fallback);
 const doors = read<DoorCatalog>('public/doors/catalog.json', { doors: [] }).doors;
-// One line per recording (several takes are cut from the same one).
+// One line per recording (several takes are cut from the same one). 'Original' = made for this
+// game by its author; recorded in the manifest but not listed.
 const sounds = (read<SfxManifest>('public/audio/manifest.json', {}).credits ?? []).filter(
-  (c, i, all) => all.findIndex((o) => o.title === c.title && o.author === c.author) === i,
+  (c, i, all) => c.license !== 'Original' && all.findIndex((o) => o.title === c.title && o.author === c.author) === i,
 );
 
-const needsCredit = (license: string) => license.startsWith('CC-BY') || license === '効果音ラボ利用規約' || license === 'Project';
+const needsCredit = (license: string) => license.startsWith('CC-BY') || license === '効果音ラボ利用規約';
 const line = (title: string, author: string, source: string, license: string) =>
   `- ${source ? `[${title}](${source})` : title} — ${author} — ${license}${needsCredit(license) ? '' : ' (attribution not required)'}`;
 
