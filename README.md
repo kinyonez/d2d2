@@ -51,7 +51,7 @@ URL パラメータ:
 
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
 - `?stage=5`: 開始ステージ番号
-- `?theme=palace|desert|canal`: 全ステージのテーマを固定
+- `?theme=palace|desert|canal|museum`: 全ステージのテーマを固定
 - `?door=<id>`: ドアを固定(例 `ph-large-castle-door`)
 - `?style=venice|chinese|levant`: 水路都市の様式を固定
 - `?fx=0`: 初代PS風の描画(低解像度・頂点スナップ・減色)を切る
@@ -74,6 +74,7 @@ URL パラメータ:
 | `src/gen/desert.ts` | 砂漠ジェネレータ(風向 → 線状丘陵と切れ目 → バルハン → 高さ場とマスク → 配置) |
 | `src/gen/canal.ts` | 水路都市ジェネレータ(蛇行する水路 → 街区 → 広場 → 少し傾いた分割線で道 → 広場の開口 → 橋の全域木 → 袋小路に入口・出口) |
 | `src/core/poly.ts` | 多角形の演算(polygon-clipping)とラスタライズ |
+| `src/gen/museum.ts` | 美術館ステージ(宮殿の間取りそのままに、彫刻の台座とベンチを置く) |
 | `src/gen/validate.ts` | 到達性・距離の検証 |
 | `src/gen/stage.ts` | パイプライン(シード決定 → 生成 → 検証 → 失敗時は派生シードで再生成) |
 | `src/gen/debugImage.ts` | レイアウトの画像化(Node とブラウザ共通) |
@@ -85,6 +86,7 @@ URL パラメータ:
 | `src/game/facades.ts` | 水路都市のファサード装飾(様式別の窓、帯、軒、コーニス、煙突、マシュラビーヤ、胸壁) |
 | `src/game/palaceDecor.ts` | 宮殿の室内装飾(幅木、腰長押、廻り縁、付け柱、扉の額縁、天井の梁) |
 | `src/game/geom.ts` | 壁ローカル座標での箱・アーチの配置、ジオメトリの結合 |
+| `src/game/museumBuilder.ts` / `artworks.ts` | 美術館の 3D 化(白い展示室、絵画と解説パネル、天井の照明スリット、彫刻とベンチ)と手続き生成の抽象画 |
 | `src/game/player.ts` | 一人称移動と walkable マスクへの円の押し戻し |
 | `src/game/exploration.ts` | レイによる探索済みマスクの更新 |
 | `src/game/minimap.ts` / `keyHud.ts` | ミニマップと鍵パーツ HUD |

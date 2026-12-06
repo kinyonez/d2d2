@@ -14,7 +14,7 @@ export interface PalaceDecor {
   beams: THREE.BufferGeometry[];
 }
 
-interface Run {
+export interface WallRun {
   /** Wall face from p to q, facing `n` (into the floor side). */
   p: { x: number; z: number };
   q: { x: number; z: number };
@@ -26,49 +26,11 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
   const extra = layout.extra as unknown as PalaceExtra;
   const wh = extra.wallHeight;
   const door = extra.doorway;
-  const regionMap = layout.regionMap;
-  const out: PalaceDecor = { trim: [], beams: [] };
-  const floor = (x: number, z: number) => wh.inside(x, z) && (wh.get(x, z) === 0 || door.get(x, z) === 1);
-  const solid = (x: number, z: number) => wh.inside(x, z) && wh.get(x, z) > 0 && door.get(x, z) === 0;
+    const out: PalaceDecor = { trim: [], beams: [] };
   const ceilingOf = (region: number) => layout.regions[region]?.ceiling ?? 3.2;
 
-  // ---------- wall faces, as runs of floor cells with a wall on one side
-  const runs: Run[] = [];
+  const runs = wallRuns(layout);
   const c = wh.cell;
-  for (const [dx, dz] of [
-    [0, -1],
-    [0, 1],
-    [-1, 0],
-    [1, 0],
-  ]) {
-    const alongX = dz !== 0;
-    const outer = alongX ? wh.h : wh.w;
-    const inner = alongX ? wh.w : wh.h;
-    for (let a = 0; a < outer; a++) {
-      let start = -1;
-      let reg = -1;
-      for (let b = 0; b <= inner; b++) {
-        const x = alongX ? b : a;
-        const z = alongX ? a : b;
-        const r = b < inner ? regionMap.get(x, z) : -2;
-        const on = b < inner && floor(x, z) && !door.get(x, z) && solid(x + dx, z + dz);
-        if (start >= 0 && (!on || r !== reg)) {
-          // Face on the cell edge towards the wall.
-          const line = alongX ? wh.oz + (dz < 0 ? a : a + 1) * c : wh.ox + (dx < 0 ? a : a + 1) * c;
-          const s0 = (alongX ? wh.ox : wh.oz) + start * c;
-          const s1 = (alongX ? wh.ox : wh.oz) + b * c;
-          runs.push({
-            p: alongX ? { x: s0, z: line } : { x: line, z: s0 },
-            q: alongX ? { x: s1, z: line } : { x: line, z: s1 },
-            n: { x: -dx, z: -dz },
-            region: reg,
-          });
-          start = -1;
-        }
-        if (on && start < 0) (start = b), (reg = r);
-      }
-    }
-  }
 
   for (const run of runs) {
     const { f, len } = wallFrame(run.p, run.q, run.n);
@@ -138,4 +100,53 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
       out.trim.push(wallBox(f, u - 0.36, u + 0.36, ceil - 0.6, ceil - 0.34, 0, 0.22));
     }
   }
+}
+
+/** Wall faces, as runs of floor cells with a wall on one side (split where the floor's region changes). */
+export function wallRuns(layout: StageLayout): WallRun[] {
+  const extra = layout.extra as unknown as PalaceExtra;
+  const wh = extra.wallHeight;
+  const door = extra.doorway;
+  const regionMap = layout.regionMap;
+  const c = wh.cell;
+  const floor = (x: number, z: number) => wh.inside(x, z) && (wh.get(x, z) === 0 || door.get(x, z) === 1);
+  const solid = (x: number, z: number) => wh.inside(x, z) && wh.get(x, z) > 0 && door.get(x, z) === 0;
+  // ---------- wall faces, as runs of floor cells with a wall on one side
+  const runs: WallRun[] = [];
+  for (const [dx, dz] of [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+  ]) {
+    const alongX = dz !== 0;
+    const outer = alongX ? wh.h : wh.w;
+    const inner = alongX ? wh.w : wh.h;
+    for (let a = 0; a < outer; a++) {
+      let start = -1;
+      let reg = -1;
+      for (let b = 0; b <= inner; b++) {
+        const x = alongX ? b : a;
+        const z = alongX ? a : b;
+        const r = b < inner ? regionMap.get(x, z) : -2;
+        const on = b < inner && floor(x, z) && !door.get(x, z) && solid(x + dx, z + dz);
+        if (start >= 0 && (!on || r !== reg)) {
+          // Face on the cell edge towards the wall.
+          const line = alongX ? wh.oz + (dz < 0 ? a : a + 1) * c : wh.ox + (dx < 0 ? a : a + 1) * c;
+          const s0 = (alongX ? wh.ox : wh.oz) + start * c;
+          const s1 = (alongX ? wh.ox : wh.oz) + b * c;
+          runs.push({
+            p: alongX ? { x: s0, z: line } : { x: line, z: s0 },
+            q: alongX ? { x: s1, z: line } : { x: line, z: s1 },
+            n: { x: -dx, z: -dz },
+            region: reg,
+          });
+          start = -1;
+        }
+        if (on && start < 0) (start = b), (reg = r);
+      }
+    }
+  }
+
+  return runs;
 }

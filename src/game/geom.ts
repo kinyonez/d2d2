@@ -64,6 +64,18 @@ export function wallArch(f: WallFrame, u: number, y: number, d: number, radius: 
   return geo;
 }
 
+/** A flat panel of w × h centred at (u, y), `d` proud of the wall, facing out; uv covers `uv` [u0, v0, u1, v1]. */
+export function wallPlane(f: WallFrame, u: number, y: number, d: number, w: number, h: number, uv?: [number, number, number, number]): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(w, h);
+  if (uv) {
+    const a = geo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < a.count; i++) a.setXY(i, uv[0] + a.getX(i) * (uv[2] - uv[0]), uv[1] + a.getY(i) * (uv[3] - uv[1]));
+  }
+  geo.translate(u, y, d);
+  geo.applyMatrix4(frameMatrix(f));
+  return geo;
+}
+
 /** Merge into one geometry with position and normal only (mixed sources, indexed or not). */
 export function mergeAll(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   if (!geos.length) return null;
