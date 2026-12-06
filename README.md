@@ -11,6 +11,7 @@ npm run dev        # http://localhost:5173
 npm test           # 生成・当たり判定のテスト
 npm run build      # dist/ に静的ファイルを出力
 npm run layouts -- --theme desert --count 48 --run 1   # 2Dレイアウトを out/layouts/*.png に出力(sheet.png は一覧)
+npm run assets     # 非公開の音源(../d2d2-assets)を public/audio にコピー
 npm run credits    # 素材のメタデータから CREDITS.md を生成
 ```
 
@@ -32,10 +33,16 @@ npm run credits
 ライセンスは CC0 / CC BY のみ受け付け、出典・作者は同じフォルダの `source.json` か引数から記録する。
 ドアの確認は `npm run dev` で `/debug/doors.html`(正面と背面)、鍵パーツは `/debug/keys.html`。
 
-### 効果音
+### 効果音と BGM
 
-`public/sfx/manifest.json` にファイルを登録すると録音サンプルを鳴らす(複数テイクからランダム)。
-登録がない音はゲーム内で合成する。各ファイルは `credits` に出典とライセンスを書く(テストで確認)。
+音源(効果音ラボの効果音、BGM)は規約上ファイルの再配布ができないため、非公開リポジトリ
+`kinyonez/d2d2-assets` に置き、公開リポジトリには含めない。ローカルでは隣に clone して
+`npm run assets` で `public/audio/`(git 管理外)へコピーする。GitHub Actions は読み取り専用の
+deploy key(シークレット `ASSETS_DEPLOY_KEY`)で取得し、ビルドにだけ組み込む。
+
+`audio/manifest.json` に登録した効果音を鳴らし(複数テイクからランダム)、登録がない音はゲーム内で合成する。
+BGM は `bgm` に並べた曲からステージごとに1曲を選んでループし、ステージの切り替わりでフェードする。
+各ファイルは `credits` に出典とライセンスを書く(テストで確認)。音源がない環境ではこのテストは飛ばされる。
 
 公開: `main` に push すると GitHub Actions(`.github/workflows/pages.yml`)がテストとビルドを行い、
 GitHub Pages(https://kinyonez.github.io/d2d2/)へデプロイする。Actions タブから手動実行もできる。

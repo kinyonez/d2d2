@@ -6,8 +6,12 @@ import type { OpenStyle as DoorOpen } from './doors';
  * the door (unlock and open per opening type, and the entrance closing behind the player), and
  * footsteps per ground type.
  *
- * Recorded samples come from public/sfx/manifest.json when present (several takes per sound, picked
- * at random). Anything the manifest lacks is synthesised, so the game always has sound.
+ * Recorded samples come from public/audio/manifest.json when present (several takes per sound, picked
+ * at random). Anything the manifest lacks is synthesised, so the game always has sound. The audio
+ * itself is kept in a private repository (licence terms forbid redistributing the files) and copied
+ * in at build time; see README.
+ *
+ * Background music: one looping track per stage, chosen from manifest.bgm, crossfaded between stages.
  */
 
 export type StepSurface = 'stone' | 'sand' | 'cobble' | 'bridge';
@@ -18,6 +22,8 @@ export interface SfxManifest {
   door?: Partial<Record<DoorOpen, string[]>>;
   doorClose?: string[];
   step?: Partial<Record<StepSurface, string[]>>;
+  /** Looping background tracks. */
+  bgm?: string[];
   /** Where each file came from (for the credits list). */
   credits?: { file: string; title: string; author: string; source: string; license: string }[];
 }
@@ -37,6 +43,8 @@ export function surfaceOf(ground: number): StepSurface | null {
   }
 }
 
+const MUSIC_VOLUME = 0.35;
+
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -45,7 +53,7 @@ export class Sfx {
   private manifest: SfxManifest = {};
 
   /** Load the sample manifest (missing file = synth only). */
-  async load(base = `${import.meta.env.BASE_URL}sfx/`): Promise<void> {
+  async load(base = `${import.meta.env.BASE_URL}audio/`): Promise<void> {
     try {
       const res = await fetch(`${base}manifest.json`);
       if (!res.ok) return;
@@ -148,6 +156,72 @@ export class Sfx {
     const base = surface === 'bridge' ? 0.82 : 1;
     if (this.sample(this.manifest.step?.[surface], gain, base * (0.92 + Math.random() * 0.16))) return;
     this.synthStep(surface, gain);
+  }
+
+  // ------------------------------------------------------------ music
+
+  private music: { src: AudioBufferSourceNode; gain: GainNode; file: string } | null = null;
+  private wantedTrack: string | null = null;
+  private trackCache = new Map<string, Promise<AudioBuffer | null>>();
+
+  /** Number of background tracks available. */
+  get trackCount(): number {
+    return this.manifest.bgm?.length ?? 0;
+  }
+
+  /** Loop track `index` (fading in), fading out whatever played before. */
+  playTrack(index: number): void {
+    const list = this.manifest.bgm;
+    if (!list?.length) return;
+    const file = list[((index % list.length) + list.length) % list.length];
+    this.wantedTrack = file;
+    if (this.music?.file === file) return;
+    this.fadeOutMusic(1.2);
+    void this.track(file).then((buf) => {
+      const ctx = this.ctx;
+      if (!buf || !ctx || !this.master || this.wantedTrack !== file) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const gain = ctx.createGain();
+      const t = ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(MUSIC_VOLUME, t + 1.5);
+      src.connect(gain).connect(this.master);
+      src.start();
+      this.music = { src, gain, file };
+    });
+  }
+
+  /** Fade the current track out (e.g. while the exit door opens). */
+  fadeOutMusic(seconds: number): void {
+    const m = this.music;
+    const ctx = this.ctx;
+    if (!m || !ctx) return;
+    this.music = null;
+    const t = ctx.currentTime;
+    m.gain.gain.cancelScheduledValues(t);
+    m.gain.gain.setValueAtTime(Math.max(0.0001, m.gain.gain.value), t);
+    m.gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    m.src.stop(t + seconds + 0.05);
+  }
+
+  /** Fetch and decode a track once (only the tracks actually played are downloaded). */
+  private track(file: string): Promise<AudioBuffer | null> {
+    let p = this.trackCache.get(file);
+    if (!p) {
+      p = (async () => {
+        if (!this.ctx) return null;
+        try {
+          const res = await fetch(this.base + file);
+          return await this.ctx.decodeAudioData(await res.arrayBuffer());
+        } catch {
+          return null;
+        }
+      })();
+      this.trackCache.set(file, p);
+    }
+    return p;
   }
 
   // ------------------------------------------------------------ synthesis

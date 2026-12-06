@@ -20,11 +20,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Audio may not be redistributed as files, so it lives in a private repository and is only
+      # copied into the built game (read-only deploy key).
+      - uses: actions/checkout@v4
+        with:
+          repository: kinyonez/d2d2-assets
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          path: .assets-private
+          sparse-checkout: audio
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run assets
+        env:
+          ASSETS_DIR: .assets-private
+      - run: npm run credits
       - run: npm test
       - run: npm run build
       - uses: actions/configure-pages@v5
