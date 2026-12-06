@@ -1,0 +1,71 @@
+{
+  "doors": [
+    {
+      "id": "ph-large-castle-door",
+      "file": "ph-large-castle-door.glb",
+      "width": 1.61,
+      "height": 2.67,
+      "outer": {
+        "width": 2.012,
+        "height": 2.965,
+        "depth": 0.296
+      },
+      "open": "double",
+      "tags": [
+        "castle",
+        "medieval",
+        "europe",
+        "wood"
+      ],
+      "title": "Large Castle Door",
+      "author": "Tina",
+      "source": "https://polyhaven.com/a/large_castle_door",
+      "license": "CC0",
+      "triangles": 2997
+    },
+    {
+      "id": "ph-large-iron-gate",
+      "file": "ph-large-iron-gate.glb",
+      "width": 2.36,
+      "height": 2.64,
+      "outer": {
+        "width": 2.95,
+        "height": 2.929,
+        "depth": 0.097
+      },
+      "open": "double",
+      "tags": [
+        "gate",
+        "iron",
+        "europe"
+      ],
+      "title": "Large Iron Gate",
+      "author": "Josh Dean",
+      "source": "https://polyhaven.com/a/large_iron_gate",
+      "license": "CC0",
+      "triangles": 2993
+    },
+    {
+      "id": "ph-rollershutter-door",
+      "file": "ph-rollershutter-door.glb",
+      "width": 0.86,
+      "height": 2.16,
+      "outer": {
+        "width": 1.08,
+        "height": 2.4,
+        "depth": 0.3
+      },
+      "open": "sliding",
+      "tags": [
+        "shutter",
+        "industrial",
+        "modern"
+      ],
+      "title": "Rollershutter Door",
+      "author": "MP",
+      "source": "https://polyhaven.com/a/rollershutter_door",
+      "license": "CC0",
+      "triangles": 552
+    }
+  ]
+}

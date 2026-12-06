@@ -1,0 +1,8 @@
+{
+  "pickup": [],
+  "combine": [],
+  "door": { "single": [], "double": [], "sliding": [] },
+  "doorClose": [],
+  "step": { "stone": [], "sand": [], "cobble": [], "bridge": [] },
+  "credits": []
+}

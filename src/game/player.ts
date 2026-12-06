@@ -21,6 +21,7 @@ export class Player {
   /** Distance walked, for footstep timing. */
   walked = 0;
   moving = false;
+  running = false;
 
   private keys = new Set<string>();
 
@@ -56,7 +57,8 @@ export class Player {
     this.moving = f !== 0 || s !== 0;
     if (!this.moving) return;
     const len = Math.hypot(f, s);
-    const speed = k.has('ShiftLeft') || k.has('ShiftRight') ? RUN_SPEED : WALK_SPEED;
+    this.running = k.has('ShiftLeft') || k.has('ShiftRight');
+    const speed = this.running ? RUN_SPEED : WALK_SPEED;
     const fw = this.forward;
     const right = { x: Math.cos(this.yaw), z: Math.sin(this.yaw) };
     const dx = ((fw.x * f + right.x * s) / len) * speed * dt;

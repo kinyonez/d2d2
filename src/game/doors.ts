@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
+import { importedDoors, instantiate, type LoadedDoor } from './doorCatalog';
 
 /**
- * Door catalogue (design memo: ドア). Real glTF assets come later (implementation step 8);
- * until then each entry is a procedural door with the same metadata the asset pipeline will produce.
- * Origin = centre of the threshold, front faces +z.
+ * Door catalogue (design memo: ドア): imported glTF assets (doorCatalog.ts) first, then procedural
+ * stand-ins with the same metadata. Origin = centre of the threshold, front faces +z.
  */
 
 export type OpenStyle = 'single' | 'double' | 'sliding';
@@ -18,6 +18,10 @@ export interface DoorMeta {
   tags: string[];
   source: string;
   license: string;
+  /** Width including the frame (defaults to width + frame). */
+  outerWidth?: number;
+  /** Set for imported models. */
+  asset?: LoadedDoor;
 }
 
 interface ProceduralDoor extends DoorMeta {
@@ -60,8 +64,25 @@ export const DOOR_CATALOGUE: ProceduralDoor[] = (() => {
   return out;
 })();
 
-export function doorFromIndex(index: number): ProceduralDoor {
-  return DOOR_CATALOGUE[index % DOOR_CATALOGUE.length];
+/** Every door the game can pick: imported assets, then the procedural ones. */
+export function allDoors(): DoorMeta[] {
+  const imported: DoorMeta[] = importedDoors().map((d) => ({
+    id: d.entry.id,
+    width: d.entry.width,
+    height: d.entry.height,
+    open: d.entry.open,
+    tags: d.entry.tags,
+    source: d.entry.source,
+    license: d.entry.license,
+    outerWidth: d.entry.outer.width,
+    asset: d,
+  }));
+  return [...imported, ...DOOR_CATALOGUE];
+}
+
+export function doorFromIndex(index: number): DoorMeta {
+  const all = allDoors();
+  return all[index % all.length];
 }
 
 export interface DoorInstance {
@@ -74,6 +95,7 @@ export interface DoorInstance {
 }
 
 export function buildDoor(meta: DoorMeta): DoorInstance {
+  if (meta.asset) return buildImportedDoor(meta, meta.asset);
   const d = meta as ProceduralDoor;
   const root = new THREE.Group();
   const frameMat = new THREE.MeshLambertMaterial({ color: d.frame });
@@ -153,6 +175,31 @@ export function buildDoor(meta: DoorMeta): DoorInstance {
     },
     setGlow(on: boolean) {
       glow.visible = on;
+    },
+  };
+}
+
+/**
+ * An imported door is one rigid model (frame and leaves together), so it doesn't swing: as it
+ * "opens" it fills with white light, and the white fade carries the cut (design memo: 開く瞬間を白フェードで隠す).
+ */
+function buildImportedDoor(meta: DoorMeta, asset: LoadedDoor): DoorInstance {
+  const root = new THREE.Group();
+  const { root: model, materials } = instantiate(asset);
+  root.add(model);
+  const white = new THREE.Color(0xffffff);
+  return {
+    root,
+    meta,
+    setOpen(t: number) {
+      const e = t * t * (3 - 2 * t);
+      for (const m of materials) {
+        m.emissive = white;
+        m.emissiveIntensity = e * 1.6;
+      }
+    },
+    setGlow() {
+      /* the model itself lights up in setOpen */
     },
   };
 }
