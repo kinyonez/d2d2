@@ -44,10 +44,31 @@ export function surfaceOf(ground: number): StepSurface | null {
 }
 
 const MUSIC_VOLUME = 0.35;
+const SETTINGS_KEY = 'd2d2.volume';
+
+/** Player volume settings, 0..1 each (kept in localStorage when it is available). */
+export interface Volumes {
+  music: number;
+  sfx: number;
+}
+
+function loadVolumes(): Volumes {
+  try {
+    const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as Partial<Volumes> | null;
+    const clamp = (x: unknown, d: number) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : d);
+    return { music: clamp(v?.music, 0.8), sfx: clamp(v?.sfx, 0.8) };
+  } catch {
+    return { music: 0.8, sfx: 0.8 };
+  }
+}
 
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** Effects and music go through their own gains, under the player's volume settings. */
+  private sfxBus: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  readonly volumes: Volumes = loadVolumes();
   private noise: AudioBuffer | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private manifest: SfxManifest = {};
@@ -77,6 +98,11 @@ export class Sfx {
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.7;
     this.master.connect(this.ctx.destination);
+    this.sfxBus = this.ctx.createGain();
+    this.musicBus = this.ctx.createGain();
+    this.sfxBus.connect(this.master);
+    this.musicBus.connect(this.master);
+    this.applyVolumes();
     const len = this.ctx.sampleRate;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -107,6 +133,24 @@ export class Sfx {
     );
   }
 
+  /** Set a volume (0..1) and remember it. */
+  setVolume(kind: keyof Volumes, value: number): void {
+    this.volumes[kind] = Math.max(0, Math.min(1, value));
+    this.applyVolumes();
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.volumes));
+    } catch {
+      /* private mode etc.: the setting just isn't kept */
+    }
+  }
+
+  private applyVolumes() {
+    // Squared, so the slider feels even to the ear.
+    const t = this.ctx?.currentTime ?? 0;
+    this.sfxBus?.gain.setTargetAtTime(this.volumes.sfx ** 2, t, 0.02);
+    this.musicBus?.gain.setTargetAtTime(this.volumes.music ** 2, t, 0.02);
+  }
+
   /** Play one of the takes if any is loaded; false if none is. */
   private sample(list: string[] | undefined, gain = 1, rate = 1): boolean {
     const ctx = this.ctx;
@@ -118,7 +162,7 @@ export class Sfx {
     src.playbackRate.value = rate;
     const g = ctx.createGain();
     g.gain.value = gain;
-    src.connect(g).connect(this.master);
+    src.connect(g).connect(this.sfxBus ?? this.master);
     src.start();
     return true;
   }
@@ -187,7 +231,7 @@ export class Sfx {
       const t = ctx.currentTime;
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(MUSIC_VOLUME, t + 1.5);
-      src.connect(gain).connect(this.master);
+      src.connect(gain).connect(this.musicBus ?? this.master);
       src.start();
       this.music = { src, gain, file };
     });
@@ -245,7 +289,7 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(this.sfxBus ?? this.master);
     src.start(t, Math.random() * 0.5);
     src.stop(t + dur + 0.05);
   }
@@ -262,7 +306,7 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(this.sfxBus ?? this.master);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -310,7 +354,7 @@ export class Sfx {
     g.gain.exponentialRampToValueAtTime(0.22, t + 0.1);
     g.gain.setValueAtTime(0.22, t + dur * 0.7);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(f).connect(g).connect(this.master);
+    o.connect(f).connect(g).connect(this.sfxBus ?? this.master);
     o.start(t);
     o.stop(t + dur + 0.05);
   }

@@ -125,6 +125,7 @@ export class Game {
       lock();
     });
     this.ui.pause.addEventListener('click', lock);
+    this.setupSettings();
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === this.renderer.domElement;
       if (!locked && this.state === 'playing') this.state = 'paused';
@@ -140,6 +141,27 @@ export class Game {
 
     this.loadStage(this.stageIndex);
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /** Volume sliders on the pause screen (clicks there don't resume the game). */
+  private setupSettings() {
+    const panel = document.getElementById('settings')!;
+    for (const ev of ['click', 'pointerdown', 'mousedown'] as const) panel.addEventListener(ev, (e) => e.stopPropagation());
+    const bind = (kind: 'music' | 'sfx') => {
+      const input = document.getElementById(`vol-${kind}`) as HTMLInputElement;
+      const out = document.getElementById(`vol-${kind}-out`)!;
+      const show = () => (out.textContent = input.value);
+      input.value = String(Math.round(this.sfx.volumes[kind] * 100));
+      show();
+      input.addEventListener('input', () => {
+        this.sfx.setVolume(kind, Number(input.value) / 100);
+        show();
+      });
+      // Let the player hear the new effects level.
+      if (kind === 'sfx') input.addEventListener('change', () => this.sfx.pickup(1));
+    };
+    bind('music');
+    bind('sfx');
   }
 
   private resize() {
@@ -195,7 +217,7 @@ export class Game {
       this.sfx.doorClose();
       this.sfx.playTrack(this.stage.track);
     }
-    this.minimap.reset(layout, exploration);
+    this.minimap.reset(layout);
     exploration.update(this.player.pos, true);
     this.minimap.reveal(exploration.takeDirty());
     this.keyHud.prepare(this.renderer, design);
