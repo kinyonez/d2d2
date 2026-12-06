@@ -1,4 +1,5 @@
 import { Rng, attemptSeed, stageSeed } from '../core/rng';
+import { generateCanal } from './canal';
 import { generateDesert } from './desert';
 import { GenerationError, generatePalace } from './palace';
 import type { StageLayout, ThemeId } from './types';
@@ -11,8 +12,8 @@ import { validateLayout } from './validate';
 
 export const MAX_ATTEMPTS = 64;
 
-/** Themes implemented so far. Desert and canal city come later in the implementation order. */
-export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert'];
+/** Themes the run picks from. */
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal'];
 
 export interface StagePlan {
   runSeed: number;
@@ -44,6 +45,8 @@ export function generateLayout(theme: ThemeId, seed: number): StageLayout {
       return generatePalace(seed);
     case 'desert':
       return generateDesert(seed);
+    case 'canal':
+      return generateCanal(seed);
     default:
       throw new Error(`theme not implemented: ${theme}`);
   }

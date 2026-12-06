@@ -146,3 +146,31 @@ export function countComponents(g: Grid<Uint8Array>): number {
   }
   return count;
 }
+
+/** 4-connected component labels of non-zero cells (-1 elsewhere), with each component's size. */
+export function labelComponents(g: Grid<Uint8Array>): { labels: Int32Array; sizes: number[] } {
+  const labels = new Int32Array(g.w * g.h).fill(-1);
+  const sizes: number[] = [];
+  const stack: number[] = [];
+  for (let s = 0; s < labels.length; s++) {
+    if (!g.data[s] || labels[s] >= 0) continue;
+    const id = sizes.length;
+    let size = 0;
+    labels[s] = id;
+    stack.push(s);
+    while (stack.length) {
+      const i = stack.pop()!;
+      size++;
+      const x = i % g.w;
+      const visit = (j: number) => {
+        if (g.data[j] && labels[j] < 0) (labels[j] = id), stack.push(j);
+      };
+      if (x > 0) visit(i - 1);
+      if (x < g.w - 1) visit(i + 1);
+      if (i >= g.w) visit(i - g.w);
+      if (i + g.w < labels.length) visit(i + g.w);
+    }
+    sizes.push(size);
+  }
+  return { labels, sizes };
+}

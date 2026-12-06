@@ -40,7 +40,7 @@ describe('palace generator', () => {
 
   it('makes every room reachable from the spawn', () => {
     for (let i = 0; i < 100; i++) {
-      const { layout } = generateStage(3, i);
+      const { layout } = generateStage(3, i, 'palace');
       const w = layout.walkable;
       const d = bfsDistance(w, w.cx(layout.markers.spawn.pos.x), w.cz(layout.markers.spawn.pos.z));
       const reached = new Set<number>();

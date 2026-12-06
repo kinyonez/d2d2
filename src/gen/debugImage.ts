@@ -1,4 +1,6 @@
+import type { CanalExtra } from './canal';
 import type { PalaceExtra } from './palace';
+import { Ground } from './types';
 import type { StageLayout, Vec2 } from './types';
 
 /** Pure RGBA rendering of a StageLayout for eyeballing generator output (Node and browser). */
@@ -45,6 +47,14 @@ export function renderLayout(layout: StageLayout, scale = 4): Image {
           ? [Math.round(240 - 30 * k), Math.round(215 - 40 * k), Math.round(150 - 50 * k)]
           : [Math.round(200 - 90 * k), Math.round(150 - 80 * k), Math.round(90 - 50 * k)];
         if (!g.get(x, z) && !layout.occluder.get(x, z)) c = [215, 180, 120];
+      } else if (layout.theme === 'canal') {
+        const gr = layout.ground.get(x, z);
+        const bh = (layout.extra as unknown as CanalExtra).buildingHeight.get(x, z);
+        if (gr === Ground.Water) c = [70, 130, 190];
+        else if (gr === Ground.Bridge) c = [170, 120, 70];
+        else if (kind === 'plaza') c = [235, 215, 160];
+        else if (g.get(x, z)) c = [220, 220, 210];
+        else c = [Math.round(40 + bh * 4), Math.round(40 + bh * 4), Math.round(50 + bh * 4)];
       } else if (doorway?.get(x, z)) c = [230, 190, 90];
       else if (!g.get(x, z)) c = [40, 40, 48];
       else if (kind === 'corridor') c = [215, 215, 200];
