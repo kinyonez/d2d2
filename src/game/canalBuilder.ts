@@ -8,7 +8,7 @@ import { CANAL_LOOKS } from './canalStyles';
 import { buildFacades } from './facades';
 import { colorize, mergeAll } from './geom';
 import type { BuiltLevel } from './level';
-import { makeTexture, type Ps1Texture, type TextureKind } from './ps1';
+import { decal, makeTexture, type Ps1Texture, type TextureKind } from './ps1';
 
 /**
  * Canal city 3D (design memo: 水路都市 / 3D化): building outlines extruded in the colours and
@@ -83,12 +83,12 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
     return c >= 0 && layout.ground.data[c] === Ground.Water;
   };
   const facades = buildFacades(extra.buildings, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c, [layout.markers.entrance.pos, layout.markers.exit.pos], isWater);
-  addMerged(facades.trim, mat(look.trim, THREE.FrontSide, { map: trimTex, size: 1.5 }));
-  addMerged(facades.plinth, mat(look.plinth, THREE.FrontSide, { map: stone, size: 1.5 }));
-  addMerged(facades.glass, mat(look.glass, THREE.DoubleSide));
-  addMerged(facades.wood, mat(look.wood, THREE.FrontSide, { map: wood, size: 1.2 }));
-  addMerged(facades.shutters, mat(look.shutters ?? look.wood, THREE.FrontSide, { map: wood, size: 0.8 }));
-  addMerged(facades.accent, mat(look.accent, THREE.FrontSide, { map: wood, size: 1.2 }));
+  addMerged(facades.trim, decal(mat(look.trim, THREE.FrontSide, { map: trimTex, size: 1.5 })));
+  addMerged(facades.plinth, decal(mat(look.plinth, THREE.FrontSide, { map: stone, size: 1.5 })));
+  addMerged(facades.glass, decal(mat(look.glass, THREE.DoubleSide)));
+  addMerged(facades.wood, decal(mat(look.wood, THREE.FrontSide, { map: wood, size: 1.2 })));
+  addMerged(facades.shutters, decal(mat(look.shutters ?? look.wood, THREE.FrontSide, { map: wood, size: 0.8 })));
+  addMerged(facades.accent, decal(mat(look.accent, THREE.FrontSide, { map: wood, size: 1.2 })));
   addMerged(facades.eaves, mat(look.roof, THREE.DoubleSide, { map: tiles, size: 1 }));
   addMerged(facades.poles, mat(look.wood));
   addMerged(facades.lantern, mat(look.lanterns ?? 0xc8281e, THREE.FrontSide, undefined));

@@ -1,6 +1,7 @@
 import { Rng, attemptSeed, stageSeed } from '../core/rng';
 import { generateCanal } from './canal';
 import { addCourtyard } from './courtyard';
+import { addMihrabs } from './mihrab';
 import { addStatues } from './statues';
 import { NAMIB_DESERT, generateDesert } from './desert';
 import { generateMuseum } from './museum';
@@ -55,6 +56,7 @@ export function generateLayout(theme: ThemeId, seed: number): StageLayout {
       const l = generatePalace(seed);
       l.theme = 'islamic';
       addCourtyard(l, 'islamic', seed);
+      addMihrabs(l, seed);
       return l;
     }
     case 'desert':

@@ -60,7 +60,7 @@ export class Game {
   private ps1: Ps1Pipeline;
   private sky: THREE.Mesh | null = null;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
+  private camera = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
   private player: Player;
   private minimap: Minimap;
   private keyHud: KeyHud;

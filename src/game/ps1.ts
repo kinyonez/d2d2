@@ -383,8 +383,9 @@ export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
+  // Unfiltered up close; smaller copies far away so fine patterns don't sparkle as you move.
+  tex.minFilter = THREE.NearestMipmapNearestFilter;
+  tex.generateMipmaps = true;
   return tex;
 }
 
@@ -415,4 +416,16 @@ export function skyDome(zenith: number, horizon: number): THREE.Mesh {
   dome.renderOrder = -1;
   dome.frustumCulled = false;
   return dome;
+}
+
+/**
+ * Mark a material as a decal laid on another surface (paintings, panels, rugs, paving overlays):
+ * a depth bias draws it in front of the surface under it even where vertex snapping nudges the two
+ * apart differently, which otherwise makes thin layers flicker as the camera moves.
+ */
+export function decal<T extends THREE.Material>(m: T, strength = 1): T {
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = -1.5 * strength;
+  m.polygonOffsetUnits = -6 * strength;
+  return m;
 }

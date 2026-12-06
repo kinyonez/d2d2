@@ -50,8 +50,9 @@ export function makeArtAtlas(seed: number): ArtAtlas {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
+  // Unfiltered up close; smaller copies far away so fine patterns don't sparkle as you move.
+  texture.minFilter = THREE.NearestMipmapNearestFilter;
+  texture.generateMipmaps = true;
   return { texture, slots };
 }
 
