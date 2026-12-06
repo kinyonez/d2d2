@@ -13,8 +13,14 @@ describe('museum stage', () => {
     expect(plan.theme).toBe('museum');
     expect(layout.regions).toEqual(palace.regions);
     expect(layout.markers).toEqual(palace.markers);
-    // Only cells under exhibits differ, and only from walkable to blocked.
-    for (let i = 0; i < palace.walkable.data.length; i++) if (layout.walkable.data[i] !== palace.walkable.data[i]) expect(palace.walkable.data[i]).toBe(1);
+    // Cells under exhibits go from walkable to blocked; the only cells opened up are the courtyard's
+    // new ways in (door openings bored through the wall).
+    const door = (layout.extra as unknown as MuseumExtra).doorway.data;
+    for (let i = 0; i < palace.walkable.data.length; i++)
+      if (layout.walkable.data[i] !== palace.walkable.data[i]) {
+        if (palace.walkable.data[i] === 1) continue;
+        expect(door[i]).toBe(1);
+      }
   });
 
   it('keeps every stage valid and its floor connected', () => {
