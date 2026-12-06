@@ -4,6 +4,7 @@ import type { Grid } from '../core/grid';
 import type { PalaceExtra } from '../gen/palace';
 import type { Rect, StageLayout } from '../gen/types';
 import type { BuiltLevel } from './level';
+import { makeTexture, type Ps1Texture } from './ps1';
 
 /**
  * Pipeline step 5 for the palace (design memo: 宮殿の生成 / 3D化), gray-box stage:
@@ -12,9 +13,11 @@ import type { BuiltLevel } from './level';
  */
 
 
-const WALL = 0xbdb8ae;
-const FLOOR = 0x8f8a80;
-const CEILING = 0xa8a398;
+// Design memo (テーマ別の色): near-white architecture; colour comes from the sky-tinted light.
+const WALL = 0xf2efe9;
+const FLOOR = 0xcfc8bc;
+const CEILING = 0xe8e4dc;
+const FOG = 0xeee0e6;
 
 export function buildPalace(layout: StageLayout): BuiltLevel {
   const extra = layout.extra as unknown as PalaceExtra;
@@ -22,9 +25,12 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
 
-  const wallMat = track(new THREE.MeshLambertMaterial({ color: WALL }));
-  const floorMat = track(new THREE.MeshLambertMaterial({ color: FLOOR }));
-  const ceilMat = track(new THREE.MeshLambertMaterial({ color: CEILING, side: THREE.DoubleSide }));
+  const plaster = track(makeTexture('plaster', layout.seed));
+  const stone = track(makeTexture('stone', layout.seed + 1));
+  const textured = (m: THREE.MeshLambertMaterial, tex: Ps1Texture) => ((m.userData.ps1 = tex), track(m));
+  const wallMat = textured(new THREE.MeshLambertMaterial({ color: WALL }), { map: plaster, size: 2 });
+  const floorMat = textured(new THREE.MeshLambertMaterial({ color: FLOOR }), { map: stone, size: 2 });
+  const ceilMat = textured(new THREE.MeshLambertMaterial({ color: CEILING, side: THREE.DoubleSide }), { map: plaster, size: 2 });
 
   // Walls: solid cells (wall height > 0 and not a doorway), merged by equal height.
   const wh = extra.wallHeight;
@@ -71,15 +77,16 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   }
 
   // Lighting: hemisphere fill plus one directional light so wall orientations read differently.
-  group.add(new THREE.HemisphereLight(0xf4f0ff, 0xa49c8e, 1.6));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 1.1);
+  // Sky-cyan from above, pink from below: white walls pick up both.
+  group.add(new THREE.HemisphereLight(0xd6f2ff, 0xf4e2ea, 2.8));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 1.4);
   sun.position.set(0.4, 1, 0.25);
   group.add(sun);
 
   return {
     group,
-    fog: { color: new THREE.Color(0xd8d4cc), near: 6, far: 38 },
-    background: new THREE.Color(0xd8d4cc),
+    fog: { color: new THREE.Color(FOG), near: 6, far: 38 },
+    background: new THREE.Color(FOG),
     groundAt: () => 0,
     dispose() {
       disposables.forEach((d) => d.dispose());

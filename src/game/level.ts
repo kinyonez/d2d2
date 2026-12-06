@@ -9,6 +9,8 @@ export interface BuiltLevel {
   group: THREE.Group;
   background: THREE.Color;
   fog: { color: THREE.Color; near: number; far: number } | null;
+  /** Gradient sky dome colours (hex); none = plain background. */
+  sky?: { zenith: number; horizon: number };
   /** Floor height under a point, matching the drawn ground. */
   groundAt(x: number, z: number): number;
   dispose(): void;

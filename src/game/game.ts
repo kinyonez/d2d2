@@ -9,6 +9,7 @@ import { buildKey, buildPart, centred, designKey, type KeyDesign } from './keyPa
 import { Minimap } from './minimap';
 import { buildLevel, type BuiltLevel } from './level';
 import { EYE_HEIGHT, PLAYER_RADIUS, Player } from './player';
+import { DEFAULT_PS1, Ps1Pipeline, skyDome, type Ps1Options } from './ps1';
 
 const PICKUP_RANGE = 1.0;
 const DOOR_RANGE = 1.0;
@@ -41,10 +42,14 @@ export interface GameOptions {
   debug: boolean;
   /** Force every stage to one theme (debugging). */
   theme?: ThemeId;
+  /** Low-res / vertex snap / dither look (design memo: 見た目). */
+  ps1?: Partial<Ps1Options>;
 }
 
 export class Game {
   private renderer: THREE.WebGLRenderer;
+  private ps1: Ps1Pipeline;
+  private sky: THREE.Mesh | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
   private player: Player;
@@ -76,6 +81,7 @@ export class Game {
     this.renderer.setPixelRatio(1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
+    this.ps1 = new Ps1Pipeline(this.renderer, { ...DEFAULT_PS1, ...opts.ps1 });
     this.camera.rotation.order = 'YXZ';
 
     const hud = document.getElementById('hud')!;
@@ -127,6 +133,7 @@ export class Game {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h);
+    this.ps1.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -141,6 +148,8 @@ export class Game {
     root.add(level.group);
     this.scene.background = level.background;
     this.scene.fog = level.fog ? new THREE.Fog(level.fog.color, level.fog.near, level.fog.far) : null;
+    this.sky = level.sky ? skyDome(level.sky.zenith, level.sky.horizon) : null;
+    if (this.sky) root.add(this.sky);
 
     const design = designKey(plan.keySeed);
     const pickups: KeyPickup[] = layout.markers.keys.map((marker) => {
@@ -203,7 +212,8 @@ export class Game {
     const ground = s.level.groundAt(this.player.pos.x, this.player.pos.z);
     this.camera.position.set(this.player.pos.x, ground + EYE_HEIGHT, this.player.pos.z);
     this.camera.rotation.set(this.player.pitch, -this.player.yaw, 0);
-    this.renderer.render(this.scene, this.camera);
+    this.sky?.position.copy(this.camera.position);
+    this.ps1.render(this.scene, this.camera, this.time);
     this.minimap.draw(this.player.pos, this.player.yaw);
 
     this.lockedCooldown = Math.max(0, this.lockedCooldown - dt);
