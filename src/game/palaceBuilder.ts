@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Grid } from '../core/grid';
 import type { PalaceExtra } from '../gen/palace';
 import type { Rect, StageLayout } from '../gen/types';
+import { mergeAll } from './geom';
 import type { BuiltLevel } from './level';
+import { buildPalaceDecor } from './palaceDecor';
 import { makeTexture, type Ps1Texture } from './ps1';
 
 /**
@@ -18,6 +20,7 @@ const WALL = 0xf2efe9;
 const FLOOR = 0xcfc8bc;
 const CEILING = 0xe8e4dc;
 const FOG = 0xeee0e6;
+const TRIM = 0xe3dacb;
 
 export function buildPalace(layout: StageLayout): BuiltLevel {
   const extra = layout.extra as unknown as PalaceExtra;
@@ -66,6 +69,14 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
     group.add(new THREE.Mesh(track(mergeGeometries(ceilGeos)), ceilMat));
     ceilGeos.forEach((g) => g.dispose());
   }
+
+  // Ornament: mouldings, pilasters, architraves, ceiling beams.
+  const decor = buildPalaceDecor(layout);
+  const trimMat = textured(new THREE.MeshLambertMaterial({ color: TRIM }), { map: plaster, size: 1.5 });
+  const trim = mergeAll(decor.trim);
+  if (trim) group.add(new THREE.Mesh(track(trim), trimMat));
+  const beams = mergeAll(decor.beams);
+  if (beams) group.add(new THREE.Mesh(track(beams), trimMat));
 
   // Pedestals for the key parts.
   const pedMat = track(new THREE.MeshLambertMaterial({ color: 0x9a948a }));
