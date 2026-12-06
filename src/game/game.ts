@@ -244,7 +244,7 @@ export class Game {
     const w = s.layout.walkable;
     this.player.update(dt, (cx, cz) => !w.get(cx, cz), w);
     // Footsteps by stride, on the ground under the player.
-    const stride = this.player.running ? 1.05 : 0.75;
+    const stride = this.player.running ? 1.05 : 0.85;
     if (this.player.walked - this.lastStep >= stride) {
       this.lastStep = this.player.walked;
       const g = s.layout.ground;

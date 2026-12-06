@@ -144,7 +144,9 @@ export class Sfx {
 
   step(surface: StepSurface, running: boolean): void {
     const gain = running ? 0.9 : 0.65;
-    if (this.sample(this.manifest.step?.[surface], gain, 0.92 + Math.random() * 0.16)) return;
+    // Bridges borrow the paving takes, played lower so the deck sounds hollow.
+    const base = surface === 'bridge' ? 0.82 : 1;
+    if (this.sample(this.manifest.step?.[surface], gain, base * (0.92 + Math.random() * 0.16))) return;
     this.synthStep(surface, gain);
   }
 
