@@ -4,6 +4,7 @@ import * as P from '../core/poly';
 import { Rng } from '../core/rng';
 import type { CanalExtra } from '../gen/canal';
 import { Ground, type StageLayout } from '../gen/types';
+import { buildFacades } from './facades';
 import type { BuiltLevel } from './level';
 import { makeTexture, type Ps1Texture } from './ps1';
 
@@ -19,6 +20,10 @@ const PAVING = 0xc6bfb3;
 const BANK = 0xa39b8f;
 const WATER = 0x4f93a8;
 const BRIDGE = 0xd8d2c6;
+const TRIM = 0xfbf9f4;
+const GLASS = 0x3a4352;
+const ROOF = 0x8e909c;
+const WOOD = 0xc9b294;
 const SKY_ZENITH = 0x7fd3e6;
 const SKY_HORIZON = 0xf5cad9;
 
@@ -70,6 +75,13 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
     extra.buildings.map((bd) => extrude(bd.poly, 0, bd.height)),
     buildingMat,
   );
+
+  // Facade ornament in the stage's style.
+  const facades = buildFacades(extra.buildings, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c);
+  addMerged(facades.trim, mat(TRIM, THREE.FrontSide, { map: plaster, size: 2.5 }));
+  addMerged(facades.glass, mat(GLASS, THREE.DoubleSide));
+  addMerged(facades.roof, mat(ROOF, THREE.DoubleSide, { map: stone, size: 1.5 }));
+  addMerged(facades.wood, mat(WOOD, THREE.FrontSide, { map: stone, size: 0.8 }));
 
   // Curbs along the banks, where the bank is street (not a building, not a bridge).
   const curbs: THREE.BufferGeometry[] = [];

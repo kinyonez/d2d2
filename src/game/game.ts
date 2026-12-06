@@ -44,6 +44,8 @@ export interface GameOptions {
   theme?: ThemeId;
   /** Low-res / vertex snap / dither look (design memo: 見た目). */
   ps1?: Partial<Ps1Options>;
+  /** Force the canal city style (debugging). */
+  canalStyle?: string;
 }
 
 export class Game {
@@ -143,6 +145,7 @@ export class Game {
   private loadStage(index: number) {
     if (this.stage) this.unloadStage();
     const { plan, layout } = generateStage(this.opts.runSeed, index, this.opts.theme);
+    if (this.opts.canalStyle && layout.theme === 'canal') layout.extra.style = this.opts.canalStyle;
     const level = buildLevel(layout);
     const root = new THREE.Group();
     root.add(level.group);

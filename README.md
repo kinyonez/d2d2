@@ -18,6 +18,7 @@ URL パラメータ:
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
 - `?stage=5`: 開始ステージ番号
 - `?theme=palace|desert|canal`: 全ステージのテーマを固定
+- `?style=venice|chinese|levant`: 水路都市の様式を固定
 - `?fx=0`: 初代PS風の描画(低解像度・頂点スナップ・減色)を切る
 - `?affine=0..1`: テクスチャの歪みの強さ(既定 0.6、酔う場合は下げる)
 - `?lines=240`: 低解像度描画の行数
@@ -46,6 +47,9 @@ URL パラメータ:
 | `src/game/desertBuilder.ts` / `terrain.ts` | 砂漠の 3D 化(2m 格子の高さ場メッシュ、遠景の砂丘) |
 | `src/game/canalBuilder.ts` | 水路都市の 3D 化(建物の多角形の押し出し、水面、縁石、橋、外周の建物) |
 | `src/game/ps1.ts` | 描画パイプライン(低解像度ターゲット、頂点スナップ、アフィン風テクスチャ、15bit 減色とディザ)、手続きテクスチャ、空のグラデーション |
+| `src/game/facades.ts` | 水路都市のファサード装飾(様式別の窓、帯、軒、コーニス、煙突、マシュラビーヤ、胸壁) |
+| `src/game/palaceDecor.ts` | 宮殿の室内装飾(幅木、腰長押、廻り縁、付け柱、扉の額縁、天井の梁) |
+| `src/game/geom.ts` | 壁ローカル座標での箱・アーチの配置、ジオメトリの結合 |
 | `src/game/player.ts` | 一人称移動と walkable マスクへの円の押し戻し |
 | `src/game/exploration.ts` | レイによる探索済みマスクの更新 |
 | `src/game/minimap.ts` / `keyHud.ts` | ミニマップと鍵パーツ HUD |
