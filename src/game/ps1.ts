@@ -177,7 +177,25 @@ export class Ps1Pipeline {
 }
 
 /** Small unfiltered textures, made procedurally (stand-ins until the asset step). */
-export function makeTexture(kind: 'plaster' | 'paint' | 'stone' | 'cobble' | 'sand' | 'water' | 'planks' | 'concrete', seed = 1): THREE.Texture {
+export type TextureKind =
+  | 'plaster'
+  | 'paint'
+  | 'stone'
+  | 'cobble'
+  | 'sand'
+  | 'water'
+  | 'planks'
+  | 'concrete'
+  | 'stucco'
+  | 'brick'
+  | 'limestone'
+  | 'rooftiles'
+  | 'wood'
+  | 'marble'
+  | 'damask'
+  | 'slabs';
+
+export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
   const S = 64;
   const canvas = document.createElement('canvas');
   canvas.width = S;
@@ -225,6 +243,67 @@ export function makeTexture(kind: 'plaster' | 'paint' | 'stone' | 'cobble' | 'sa
           v = y % 8 === 0 || joint ? 0.74 : 0.86 + 0.1 * at(x, board * 8) + 0.05 * Math.sin((x + board * 7) * 0.6);
           break;
         }
+        case 'stucco': {
+          // Weathered lime plaster, with patches fallen away to brick underneath.
+          const patch = smooth(x >> 2, y >> 2) > 0.78;
+          if (patch) {
+            const row = y >> 2;
+            const brick = y % 4 === 0 || (x + (row % 2) * 4) % 8 === 0;
+            v = brick ? 0.62 : 0.78;
+            tint = [1.05, 0.82, 0.7];
+          } else v = 0.86 + 0.14 * smooth(x, y);
+          break;
+        }
+        case 'brick': {
+          const row = y >> 2;
+          const mortar = y % 4 === 0 || (x + (row % 2) * 4) % 8 === 0;
+          v = mortar ? 0.92 : 0.7 + 0.2 * at(x >> 3, row);
+          tint = mortar ? [1, 1, 1] : [1.1, 0.72, 0.6];
+          break;
+        }
+        case 'limestone': {
+          // Coursed ashlar blocks.
+          const row = y >> 4;
+          const joint = y % 16 === 0 || (x + (row % 2) * 12) % 24 === 0;
+          v = joint ? 0.72 : 0.86 + 0.12 * smooth(x, y);
+          break;
+        }
+        case 'rooftiles': {
+          // Rows of curved tiles: a dark gap, then a highlight across each course.
+          const row = y % 8;
+          const col = (x + ((y >> 3) % 2) * 4) % 8;
+          v = row === 0 ? 0.55 : 0.75 + 0.2 * Math.sin((col / 8) * Math.PI) + 0.05 * at(x, y);
+          break;
+        }
+        case 'wood': {
+          // Vertical boards with grain.
+          const board = x % 16 === 0;
+          v = board ? 0.6 : 0.8 + 0.12 * Math.sin(y * 0.4 + at(x >> 2, 0) * 6) + 0.06 * at(x, y);
+          break;
+        }
+        case 'marble': {
+          // Checkerboard of white and grey-green marble with veins.
+          const dark = ((x >> 5) + (y >> 5)) % 2 === 1;
+          const vein = Math.abs(Math.sin((x + y * 0.7) * 0.18 + smooth(x, y) * 5)) < 0.08;
+          v = (dark ? 0.55 : 0.97) - (vein ? 0.12 : 0) + 0.03 * smooth(x, y);
+          tint = dark ? [0.86, 0.95, 0.9] : [1, 1, 0.98];
+          break;
+        }
+        case 'damask': {
+          // Silk wall covering: a repeating medallion in a slightly darker weave.
+          const cx = (x % 32) - 16;
+          const cy = (y % 32) - 16;
+          const d = Math.abs(cx) * 0.9 + Math.abs(cy) * 0.6;
+          v = d < 9 && d > 5 ? 0.8 : d < 3 ? 0.84 : 0.95 + 0.03 * at(x, y);
+          break;
+        }
+        case 'slabs': {
+          // Large paving slabs in staggered rows.
+          const row = y >> 5;
+          const joint = y % 32 === 0 || (x + (row % 2) * 16) % 32 === 0;
+          v = joint ? 0.7 : 0.84 + 0.14 * smooth(x, y);
+          break;
+        }
         case 'concrete':
           // Polished, with faint cloudy patches and saw-cut joints.
           v = x % 64 === 0 || y % 64 === 0 ? 0.8 : 0.9 + 0.08 * smooth(x, y) * smooth(y, x);
@@ -238,9 +317,9 @@ export function makeTexture(kind: 'plaster' | 'paint' | 'stone' | 'cobble' | 'sa
         }
       }
       const i = (y * S + x) * 4;
-      img.data[i] = Math.round(255 * v * tint[0]);
-      img.data[i + 1] = Math.round(255 * v * tint[1]);
-      img.data[i + 2] = Math.round(255 * v * tint[2]);
+      img.data[i] = Math.min(255, Math.round(255 * v * tint[0]));
+      img.data[i + 1] = Math.min(255, Math.round(255 * v * tint[1]));
+      img.data[i + 2] = Math.min(255, Math.round(255 * v * tint[2]));
       img.data[i + 3] = 255;
     }
   ctx.putImageData(img, 0, 0);
