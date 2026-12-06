@@ -7,7 +7,7 @@
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=VT323&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -49,9 +49,20 @@
       <div class="slides" aria-hidden="true"><div class="slide"></div><div class="slide"></div></div>
       <div class="veil" aria-hidden="true"></div>
       <div class="title-inner">
-        <h1 class="logo">door <em>to</em> door <em>to</em><span class="ellipsis">…</span></h1>
-        <p class="tagline">Gather the three pieces of the key. Open the next door.</p>
-        <button type="button" class="enter" id="enter"><span>Enter</span></button>
+        <h1 class="logo" data-text="door to door to…">door to door to…</h1>
+        <p class="tagline">gather the three pieces of the key // open the next door</p>
+        <div class="win95" role="dialog" aria-label="Enter">
+          <div class="win95-bar"><span>ENTER.EXE</span><span class="win95-x" aria-hidden="true">×</span></div>
+          <div class="win95-body">
+            <svg class="win95-icon" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+              <rect x="3" y="1" width="10" height="15" fill="#808080" /><rect x="4" y="2" width="8" height="14" fill="#c08040" />
+              <rect x="5" y="3" width="6" height="5" fill="#a06030" /><rect x="5" y="9" width="6" height="6" fill="#a06030" />
+              <rect x="10" y="9" width="1" height="1" fill="#ffff00" /><rect x="2" y="15" width="12" height="1" fill="#404040" />
+            </svg>
+            <p>A new door is waiting.<br />Do you want to go through?</p>
+          </div>
+          <div class="win95-actions"><button type="button" class="win95-btn" id="enter"><u>E</u>nter</button></div>
+        </div>
         <p class="controls">WASD move · Mouse look · Shift run · M map · Esc pause</p>
       </div>
     </div>
