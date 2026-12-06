@@ -23,8 +23,10 @@ describe('door catalogue', () => {
   });
 });
 
-describe('sound manifest', () => {
-  const m = JSON.parse(readFileSync('public/sfx/manifest.json', 'utf8')) as SfxManifest;
+// The audio comes from the private assets repository (npm run assets / CI); skip without it.
+const audioManifest = 'public/audio/manifest.json';
+describe.skipIf(!existsSync(audioManifest))('sound manifest', () => {
+  const m = existsSync(audioManifest) ? (JSON.parse(readFileSync(audioManifest, 'utf8')) as SfxManifest) : {};
   it('credits every sample with an allowed licence', () => {
     const files = [
       ...(m.pickup ?? []),
@@ -32,13 +34,15 @@ describe('sound manifest', () => {
       ...(m.doorClose ?? []),
       ...Object.values(m.door ?? {}).flat(),
       ...Object.values(m.step ?? {}).flat(),
+      ...(m.bgm ?? []),
     ] as string[];
     for (const f of files) {
-      expect(existsSync(`public/sfx/${f}`), f).toBe(true);
+      expect(existsSync(`public/audio/${f}`), f).toBe(true);
       const c = m.credits?.find((x) => x.file === f);
       expect(c, `credit for ${f}`).toBeDefined();
-      // 'Project' = recorded or supplied by the project itself.
-      expect([...LICENSES, 'Project']).toContain(c!.license);
+      // Sound sites with their own terms are named explicitly (効果音ラボ: free use, no credit needed,
+      // no redistribution of the files as material).
+      expect([...LICENSES, '効果音ラボ利用規約', 'Project']).toContain(c!.license);
     }
   });
 });

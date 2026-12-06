@@ -35,6 +35,8 @@ interface Stage {
   exitDoor: DoorInstance;
   exploration: Exploration;
   root: THREE.Group;
+  /** Background track index. */
+  track: number;
 }
 
 export interface GameOptions {
@@ -119,6 +121,7 @@ export class Game {
       this.sfx.unlock();
       // The entrance shuts behind the player.
       this.sfx.doorClose();
+      this.sfx.playTrack(this.stage.track);
       lock();
     });
     this.ui.pause.addEventListener('click', lock);
@@ -181,10 +184,17 @@ export class Game {
     this.scene.add(root);
 
     const exploration = new Exploration(layout.occluder);
-    this.stage = { plan, layout, level, design, pickups, entranceDoor, exitDoor, exploration, root };
+    // Music: a random track per stage, never the same one twice in a row.
+    const n = this.sfx.trackCount;
+    let track = n ? hashInts(plan.seed, hashString('bgm')) % n : 0;
+    if (n > 1 && this.stage && track === this.stage.track) track = (track + 1) % n;
+    this.stage = { plan, layout, level, design, pickups, entranceDoor, exitDoor, exploration, root, track };
     this.player.place(layout.markers.spawn.pos, layout.markers.spawn.angle);
     this.lastStep = this.player.walked;
-    if (this.state !== 'title') this.sfx.doorClose();
+    if (this.state !== 'title') {
+      this.sfx.doorClose();
+      this.sfx.playTrack(this.stage.track);
+    }
     this.minimap.reset(layout, exploration);
     exploration.update(this.player.pos, true);
     this.minimap.reveal(exploration.takeDirty());
@@ -293,6 +303,7 @@ export class Game {
     this.stage.root.add(key);
     this.unlockKey = key;
     this.unlockSounded = false;
+    this.sfx.fadeOutMusic(2.4);
   }
   private unlockSounded = false;
 
