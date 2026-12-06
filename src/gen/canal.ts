@@ -540,65 +540,104 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}): 
     cuts: P.Polygon[];
     canal: number;
     at: number;
+    /** How open the worse landing is (share of the bridge width that meets street). */
+    quality: number;
     weight: number;
   }
   const cands: Cand[] = [];
+  /** Share of a row across the bridge (width w, centred on p, at right angles to dir) that is street. */
+  const openRow = (p: Vec2, dir: Vec2, w: number) => {
+    const t = { x: -dir.z, z: dir.x };
+    let open = 0;
+    let all = 0;
+    for (let o = -w / 2; o <= w / 2 + 1e-6; o += 0.25) {
+      const k = cellAt(p.x + t.x * o, p.z + t.z * o);
+      all++;
+      if (k >= 0 && walk.data[k] && !water.data[k]) open++;
+    }
+    return open / all;
+  };
   canals.forEach((c, ci) => {
     const bw = bridgeRng.range(p.bridgeWidth[0], p.bridgeWidth[1]);
+    // Room for the parapets as well as the deck.
+    const clear = bw + 0.8;
+    // Slide along the canal in half-metre steps, so a bridge can sit exactly where both banks open.
     let arc = 0;
-    for (let i = 1; i + 1 < c.pts.length; i++) {
-      const m = c.pts[i];
-      arc += Math.hypot(m.x - c.pts[i - 1].x, m.z - c.pts[i - 1].z);
-      if (m.x < 4 || m.z < 4 || m.x > W - 4 || m.z > D - 4) continue;
-      const tl = Math.hypot(c.pts[i + 1].x - c.pts[i - 1].x, c.pts[i + 1].z - c.pts[i - 1].z);
-      const T = { x: (c.pts[i + 1].x - c.pts[i - 1].x) / tl, z: (c.pts[i + 1].z - c.pts[i - 1].z) / tl };
+    for (let i = 0; i + 1 < c.pts.length; i++) {
+      const a = c.pts[i];
+      const b = c.pts[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      const T = { x: (b.x - a.x) / segLen, z: (b.z - a.z) / segLen };
       const N = { x: -T.z, z: T.x };
-      // Keep clear of crossings and T junctions.
-      if (canals.some((o, oi) => oi !== ci && distToLine(o.pts, m.x, m.z) < (o.width + c.width) / 2 + bw + 2)) continue;
-      const bank = (s: number) => {
-        for (let d = 0; d < c.width; d += 0.25) {
-          const k = cellAt(m.x + N.x * d * s, m.z + N.z * d * s);
-          if (k < 0) return -1;
-          if (!water.data[k]) return d;
-        }
-        return -1;
-      };
-      const dA = bank(-1);
-      const dB = bank(1);
-      if (dA < 0 || dB < 0) continue;
-      const reach = (s: number, d0: number) => {
-        const from = { x: m.x + N.x * d0 * s, z: m.z + N.z * d0 * s };
-        const dir = { x: N.x * s, z: N.z * s };
-        const d = march(from, dir, bw, p.bridgeCut, () => true, undefined, bw / 2 + 0.5);
-        if (d < 0) return null;
-        const t = { x: -dir.z, z: dir.x };
-        let k = -1;
-        for (let o = -bw / 2; o <= bw / 2 + 1e-6 && k < 0; o += 0.4) {
-          const kk = cellAt(from.x + dir.x * d + t.x * o, from.z + dir.z * d + t.z * o);
-          if (kk >= 0 && walk.data[kk] && comp[kk] >= 0) k = kk;
-        }
-        if (k < 0) return null;
-        const cut = d > 0.3 ? P.orientedRect(from.x + dir.x * (d / 2), from.z + dir.z * (d / 2), dir.x, dir.z, d / 2 + 0.4, bw / 2) : null;
-        return { d, comp: comp[k], cut };
-      };
-      const ra = reach(-1, dA);
-      const rb = reach(1, dB);
-      if (!ra || !rb || ra.comp === rb.comp) continue;
-      const straight = ra.d === 0 && rb.d === 0;
-      cands.push({
-        a: ra.comp,
-        b: rb.comp,
-        bridge: {
-          centre: { x: m.x + (N.x * (dB - dA)) / 2, z: m.z + (N.z * (dB - dA)) / 2 },
-          dir: N,
-          halfLength: (dA + dB) / 2 + 0.4,
-          halfWidth: bw / 2,
-        },
-        cuts: [ra.cut, rb.cut].filter((x): x is P.Polygon => !!x),
-        canal: ci,
-        at: arc,
-        weight: bridgeRng.next() + (straight ? 0 : 0.5) + (ra.d + rb.d) * 0.08,
-      });
+      for (let u = 0; u < segLen; u += 0.5) {
+        const m = { x: a.x + T.x * u, z: a.z + T.z * u };
+        const at = arc + u;
+        if (m.x < 4 || m.z < 4 || m.x > W - 4 || m.z > D - 4) continue;
+        // Keep clear of crossings and T junctions.
+        if (canals.some((o, oi) => oi !== ci && distToLine(o.pts, m.x, m.z) < (o.width + c.width) / 2 + bw + 2)) continue;
+        const bank = (sgn: number) => {
+          for (let d = 0; d < c.width; d += 0.25) {
+            const k = cellAt(m.x + N.x * d * sgn, m.z + N.z * d * sgn);
+            if (k < 0) return -1;
+            if (!water.data[k]) return d;
+          }
+          return -1;
+        };
+        const dA = bank(-1);
+        const dB = bank(1);
+        if (dA < 0 || dB < 0) continue;
+        /**
+         * Where the bridge meets the streets on one bank: march out to the first street, then on
+         * until the whole width is open (so the landing isn't half blocked by a corner of a building).
+         */
+        const reach = (sgn: number, d0: number) => {
+          const from = { x: m.x + N.x * d0 * sgn, z: m.z + N.z * d0 * sgn };
+          const dir = { x: N.x * sgn, z: N.z * sgn };
+          const d = march(from, dir, clear, p.bridgeCut, () => true, undefined, clear / 2 + 0.5);
+          if (d < 0) return null;
+          let end = d;
+          let q = 0;
+          for (let dd = d; dd <= d + 2.5; dd += 0.25) {
+            const row = { x: from.x + dir.x * dd, z: from.z + dir.z * dd };
+            const ahead = { x: row.x + dir.x * 0.75, z: row.z + dir.z * 0.75 };
+            q = Math.min(openRow(row, dir, bw), openRow(ahead, dir, bw));
+            end = dd;
+            if (q >= 0.95) break;
+          }
+          if (q < 0.6) return null;
+          const t = { x: -dir.z, z: dir.x };
+          let k = -1;
+          for (let o = -bw / 2; o <= bw / 2 + 1e-6 && k < 0; o += 0.4) {
+            const kk = cellAt(from.x + dir.x * (end + 0.5) + t.x * o, from.z + dir.z * (end + 0.5) + t.z * o);
+            if (kk >= 0 && walk.data[kk] && comp[kk] >= 0) k = kk;
+          }
+          if (k < 0) return null;
+          const len = end + 0.5;
+          const cut = len > 0.6 ? P.orientedRect(from.x + dir.x * (len / 2 - 0.3), from.z + dir.z * (len / 2 - 0.3), dir.x, dir.z, len / 2 + 0.3, clear / 2) : null;
+          return { d: end, q, comp: comp[k], cut };
+        };
+        const ra = reach(-1, dA);
+        const rb = reach(1, dB);
+        if (!ra || !rb || ra.comp === rb.comp) continue;
+        const straight = ra.d < 0.3 && rb.d < 0.3;
+        cands.push({
+          a: ra.comp,
+          b: rb.comp,
+          bridge: {
+            centre: { x: m.x + (N.x * (dB - dA)) / 2, z: m.z + (N.z * (dB - dA)) / 2 },
+            dir: N,
+            halfLength: (dA + dB) / 2 + 0.4,
+            halfWidth: bw / 2,
+          },
+          cuts: [ra.cut, rb.cut].filter((x): x is P.Polygon => !!x),
+          canal: ci,
+          at,
+          quality: Math.min(ra.q, rb.q),
+          // Open landings first, then short cuts, with a little randomness among equals.
+          weight: bridgeRng.next() * 0.4 + (1 - Math.min(ra.q, rb.q)) * 3 + (straight ? 0 : 0.3) + (ra.d + rb.d) * 0.12,
+        });
+      }
+      arc += segLen;
     }
   });
   cands.sort((x, y) => x.weight - y.weight);
@@ -617,7 +656,7 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}): 
   if (new Set(big.map(find)).size > 1) throw new GenerationError('unbridged streets');
   const wantExtra = bridgeRng.int(p.extraBridges[0], p.extraBridges[1]);
   let added = 0;
-  for (const c of bridgeRng.shuffle(cands.filter((x) => !chosen.includes(x)))) {
+  for (const c of bridgeRng.shuffle(cands.filter((x) => !chosen.includes(x) && x.quality >= 0.95))) {
     if (added >= wantExtra) break;
     if (farFrom(c, 16)) chosen.push(c), added++;
   }
@@ -626,6 +665,13 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}): 
   for (const br of bridges)
     P.rasterize(bridgeCells, P.orientedRect(br.centre.x, br.centre.z, br.dir.x, br.dir.z, br.halfLength, br.halfWidth - 0.05), (i) => (bridgeCells.data[i] = 1));
   raster();
+  // Every landing must be open across the deck, or the stage is regenerated.
+  for (const br of bridges)
+    for (const sgn of [-1, 1]) {
+      const dir = { x: br.dir.x * sgn, z: br.dir.z * sgn };
+      const p0 = { x: br.centre.x + dir.x * (br.halfLength + 0.4), z: br.centre.z + dir.z * (br.halfLength + 0.4) };
+      if (openRow(p0, dir, br.halfWidth * 2 - 0.4) < 0.8) throw new GenerationError('blocked bridge landing');
+    }
 
   // Small pockets nobody can reach (slivers between walls and water) are closed off.
   {
