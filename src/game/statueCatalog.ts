@@ -58,6 +58,12 @@ export async function loadStatueAssets(base = `${import.meta.env.BASE_URL}statue
         if (!parts.length) return null;
         const geometry = mergeGeometries(parts)!;
         parts.forEach((p) => p.dispose());
+        // A reclining figure lies across its plinth (long side to the viewer). Scans that come in
+        // lying front to back are turned a quarter, so the plinth (wide, shallow) fits them.
+        if (entry.kind === 'reclining' && entry.size.depth > entry.size.width) {
+          geometry.rotateY(Math.PI / 2);
+          entry = { ...entry, size: { ...entry.size, width: entry.size.depth, depth: entry.size.width } };
+        }
         return { entry, geometry };
       } catch (e) {
         console.warn(`statue ${entry.id} failed to load`, e);
