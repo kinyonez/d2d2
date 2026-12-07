@@ -50,7 +50,7 @@ URL パラメータ(デバッグ用):
 - `?lines=240`: 低解像度描画の行数
 - `?debug`: シード・座標・fps を表示し、`window.__game` を公開
 
-確認用ページ(`npm run dev` 中): [`/debug/doors.html`](debug/doors.html)(ドアの正面と背面)、[`/debug/keys.html`](debug/keys.html)(鍵パーツ)、[`/debug/statues.html`](debug/statues.html)(彫刻)。
+確認用ページ(`npm run dev` 中): [`/debug/doors.html`](debug/doors.html)(ドアの正面と背面)、[`/debug/keys.html`](debug/keys.html)(鍵パーツ)、[`/debug/statues.html`](debug/statues.html)(彫刻)、[`/debug/exitdoors.html`](debug/exitdoors.html)(出口ドアの壁への収まり。左が現行、右が旧配置)。
 
 ### 公開
 
