@@ -4,6 +4,7 @@ import { addCourtyard } from './courtyard';
 import { addMihrabs } from './mihrab';
 import { addStatues } from './statues';
 import { NAMIB_DESERT, generateDesert } from './desert';
+import { generateHotel } from './hotel';
 import { generateMuseum } from './museum';
 import { GenerationError, generatePalace } from './palace';
 import type { StageLayout, ThemeId } from './types';
@@ -17,7 +18,7 @@ import { validateLayout } from './validate';
 export const MAX_ATTEMPTS = 64;
 
 /** Themes the run picks from. */
-export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic', 'namib'];
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel'];
 
 export interface StagePlan {
   runSeed: number;
@@ -67,6 +68,8 @@ export function generateLayout(theme: ThemeId, seed: number): StageLayout {
       return generateCanal(seed);
     case 'museum':
       return generateMuseum(seed);
+    case 'hotel':
+      return generateHotel(seed);
     default:
       throw new Error(`theme not implemented: ${theme}`);
   }

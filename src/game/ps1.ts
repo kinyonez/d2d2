@@ -141,7 +141,7 @@ export class Ps1Pipeline {
               ? `{
             // World-projected UVs on the dominant axis; affine copy carried as (uv * w, w).
             vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
-            vec3 an = abs(normalize(mat3(modelMatrix) * objectNormal));
+            vec3 an = abs(normalize(mat3(modelMatrix) * normal));
             vec2 tuv = an.y >= max(an.x, an.z) ? wp.xz : (an.x > an.z ? vec2(wp.z, -wp.y) : vec2(wp.x, -wp.y));
             tuv = tuv * uPs1Scale + uPs1Flow * uPs1Time;
             vPs1Uv = tuv;

@@ -14,7 +14,7 @@ import type { OpenStyle as DoorOpen } from './doors';
  * Background music: one looping track per stage, chosen from manifest.bgm, crossfaded between stages.
  */
 
-export type StepSurface = 'stone' | 'sand' | 'cobble' | 'bridge';
+export type StepSurface = 'stone' | 'sand' | 'cobble' | 'bridge' | 'carpet';
 
 export interface SfxManifest {
   pickup?: string[];
@@ -39,6 +39,8 @@ export function surfaceOf(ground: number): StepSurface | null {
       return 'cobble';
     case Ground.Bridge:
       return 'bridge';
+    case Ground.Carpet:
+      return 'carpet';
     default:
       return null;
   }
@@ -199,7 +201,10 @@ export class Sfx {
     const gain = running ? 0.9 : 0.65;
     // Bridges borrow the paving takes, played lower so the deck sounds hollow.
     const base = surface === 'bridge' ? 0.82 : 1;
-    if (this.sample(this.manifest.step?.[surface], gain, base * (0.92 + Math.random() * 0.16))) return;
+    // Carpet: the floor takes, quiet and low, so steps are muffled.
+    if (surface === 'carpet') {
+      if (this.sample(this.manifest.step?.stone, gain * 0.3, 0.7 * (0.92 + Math.random() * 0.16))) return;
+    } else if (this.sample(this.manifest.step?.[surface], gain, base * (0.92 + Math.random() * 0.16))) return;
     this.synthStep(surface, gain);
   }
 
@@ -383,6 +388,9 @@ export class Sfx {
       case 'sand':
         // A soft granular crunch.
         for (let i = 0; i < 4; i++) this.noiseBurst(i * 0.025, 0.09, 'lowpass', 1500 + Math.random() * 600, 0.8, gain * 0.22, 0.01);
+        break;
+      case 'carpet':
+        this.noiseBurst(0, 0.08, 'lowpass', 500, 1, gain * 0.3);
         break;
       case 'bridge':
         this.tone(0, 170, 0.12, gain * 0.35, 'triangle', 110);

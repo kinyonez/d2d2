@@ -18,6 +18,7 @@ Three.js + TypeScript + Vite。
 | 砂漠 `desert` | 線状丘陵とその切れ目、バルハン。最も開けた場所にオアシス |
 | ナミブ `namib` | 赤い砂の高い砂丘。最も開けた場所にデッドフレイ(白い粘土の盆地と枯れ木) |
 | 水路都市 `canal` | 蛇行する水路と橋、少し傾いた道の網目、広場。ベネチア風・中国(江南)風・中東風の3様式 |
+| ホテル `hotel` | 中廊下の両側に同じ大きさの客室が並ぶホテルの1フロア。出口は廊下の端。東京(1990年代のビジネスホテル、小窓の外は1980年代の新宿風のネオン街)とマイアミ(1980年代のリゾート、全面ガラスの外はプール・ヤシ・道路・海)の2様式 |
 
 ## 操作
 
@@ -41,8 +42,8 @@ URL パラメータ(デバッグ用):
 
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
 - `?stage=5`: 開始ステージ番号
-- `?theme=palace|museum|islamic|desert|namib|canal`: 全ステージのテーマを固定
-- `?style=venice|chinese|levant`: 水路都市の様式を固定
+- `?theme=palace|museum|islamic|desert|namib|canal|hotel`: 全ステージのテーマを固定
+- `?style=venice|chinese|levant`: 水路都市の様式を固定 / `?style=tokyo|miami`: ホテルの様式を固定
 - `?door=<id>`: ドアを固定(例 `ph-large-castle-door`)
 - `?fx=0`: 初代 PS 風の描画(低解像度・頂点スナップ・減色)を切る
 - `?affine=0..1`: テクスチャの歪みの強さ(既定 0.6、酔う場合は下げる)
@@ -111,6 +112,7 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 | [`src/gen/courtyard.ts`](src/gen/courtyard.ts) | 宮殿系の中庭(吹き抜けにする部屋、各辺の出入り口、柱、泉・水盤、植栽) |
 | [`src/gen/statues.ts`](src/gen/statues.ts) / [`museum.ts`](src/gen/museum.ts) / [`mihrab.ts`](src/gen/mihrab.ts) | 宮殿の彫刻の台座、美術館の展示物、イスラム宮殿のミフラーブ |
 | [`src/gen/desert.ts`](src/gen/desert.ts) | 砂漠(風向 → 線状丘陵と切れ目 → バルハン → 高さ場とマスク → 配置 → オアシス / デッドフレイ)。ナミブは別パラメータ |
+| [`src/gen/hotel.ts`](src/gen/hotel.ts) | ホテル(中廊下で上下に二等分 → 外周から廊下へ1〜4本の太い壁 → 各区画を同じ幅の客室に割り、壁の位置を調整 → 扉を左右交互に → 家具を部屋座標で配置して床を塞ぐ) |
 | [`src/gen/canal.ts`](src/gen/canal.ts) | 水路都市(蛇行する水路 → 街区 → 広場 → 傾いた分割線で道 → 広場の開口 → 橋の全域木 → 袋小路に入口・出口) |
 | [`src/gen/validate.ts`](src/gen/validate.ts) | 到達性・距離の検証 |
 | [`src/gen/debugImage.ts`](src/gen/debugImage.ts) | レイアウトの画像化(Node とブラウザ共通) |
@@ -121,6 +123,7 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 | [`src/game/islamicBuilder.ts`](src/game/islamicBuilder.ts) / [`rugs.ts`](src/game/rugs.ts) / [`mihrab3d.ts`](src/game/mihrab3d.ts) | イスラム宮殿の 3D 化、ペルシャ絨毯とミフラーブの手続き生成 |
 | [`src/game/courtyardBuilder.ts`](src/game/courtyardBuilder.ts) | 中庭の 3D 化(様式別の列柱とアーチ、泉や水盤、植栽) |
 | [`src/game/desertBuilder.ts`](src/game/desertBuilder.ts) / [`terrain.ts`](src/game/terrain.ts) / [`desertFeatures.ts`](src/game/desertFeatures.ts) | 砂漠の 3D 化(2m 格子の高さ場、遠景の砂丘、オアシスとデッドフレイ) |
+| [`src/game/hotelBuilder.ts`](src/game/hotelBuilder.ts) / [`hotelScenery.ts`](src/game/hotelScenery.ts) / [`hotelTextures.ts`](src/game/hotelTextures.ts) / [`batch.ts`](src/game/batch.ts) | ホテルの 3D 化(客室の家具、廊下の自販機・観葉植物・絵、窓の外の夜の街/プールと海、看板や絨毯のテクスチャ) |
 | [`src/game/canalBuilder.ts`](src/game/canalBuilder.ts) / [`canalStyles.ts`](src/game/canalStyles.ts) / [`canalShapes.ts`](src/game/canalShapes.ts) / [`facades.ts`](src/game/facades.ts) | 水路都市の 3D 化(様式別の配色・素材、屋根、アーチ橋、ファサード) |
 | [`src/game/ps1.ts`](src/game/ps1.ts) | 描画パイプライン(低解像度ターゲット、頂点スナップ、アフィン風テクスチャ、15bit 減色とディザ)、手続きテクスチャ、空 |
 | [`src/game/geom.ts`](src/game/geom.ts) | 壁ローカル座標での箱・アーチ・板の配置、ジオメトリの結合 |
