@@ -70,12 +70,14 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
   const marbleTex = track(makeTexture('marble', layout.seed + 1));
   const woodTex = track(makeTexture('wood', layout.seed + 2));
   const textured = (m: THREE.MeshLambertMaterial, tex: Ps1Texture) => ((m.userData.ps1 = tex), track(m));
-  const mapped = (tex: THREE.Texture) => track(new THREE.MeshLambertMaterial({ map: track(tex) }));
-  const glowMapped = (tex: THREE.Texture) => track(new THREE.MeshBasicMaterial({ map: track(tex) }));
+  // Every map-textured part is a thin plate laid on another surface: draw it as a decal so the two don't flicker.
+  const mapped = (tex: THREE.Texture) => decal(track(new THREE.MeshLambertMaterial({ map: track(tex) })));
+  const glowMapped = (tex: THREE.Texture) => decal(track(new THREE.MeshBasicMaterial({ map: track(tex) })));
 
   // Shared materials.
   const paint = track(new THREE.MeshLambertMaterial({ vertexColors: true })); // plain coloured parts
   const glow = track(new THREE.MeshBasicMaterial({ vertexColors: true })); // lamps, LEDs, neon
+  const glowDecal = decal(track(new THREE.MeshBasicMaterial({ vertexColors: true }))); // lit faces on fittings
   const leafMat = track(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   const paintDecal = decal(track(new THREE.MeshLambertMaterial({ vertexColors: true }))); // laid on walls and floors
   const woodMat = textured(new THREE.MeshLambertMaterial({ vertexColors: true }), { map: woodTex, size: 0.8 });
@@ -188,17 +190,17 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
       for (let y = 0.12; y < 0.42; y += 0.06) batch.add(paint, LB(1.455, 1.47, y, y + 0.025, 0.5, 1.0), 0x9a948a);
       batch.add(paint, LB(1.4, 1.47, 0.95, 0.98, 0.95, 1.08), 0xc8c8c4);
       // Closet doors on the hallway wall.
-      batch.addUv(closetMat, plane(at(0.02, 1.5), 1.1, dir('u+'), 0.9, 2.2));
+      batch.addUv(closetMat, plane(at(0.03, 1.5), 1.14, dir('u+'), 0.9, 2.12));
       // Headboard with its control panel, a reading lamp.
       batch.add(woodMat, LB(1.9, W, 0, 0.72, 2, 2.3), 0x8a6a4c);
-      batch.addUv(panelMat, plane(at(2.45, 2.305), 0.62, dir('v+'), 0.9, 0.18));
+      batch.addUv(panelMat, plane(at(2.45, 2.31), 0.62, dir('v+'), 0.9, 0.18));
       batch.add(paint, LB(2.35, 2.65, 1.15, 1.25, 2, 2.12), 0xd8d0c0);
       batch.add(glow, LB(2.37, 2.63, 1.14, 1.15, 2.01, 2.11), 0xfff0d0);
       // Bed.
       batch.add(woodMat, LB(1.9, W, 0.05, 0.3, 2.3, 4.3), 0x6a4a32);
       batch.add(paint, LB(1.92, W - 0.02, 0.3, 0.48, 2.32, 4.28), 0xf2f0ea);
       batch.add(paint, LB(1.9, W, 0.46, 0.55, 2.7, 4.32), 0xf6f4ee);
-      batch.add(paint, LB(1.88, W, 0.38, 0.56, 3.55, 3.9), rr.pick([0x7a2630, 0x5a4636, 0x3a4a6a]));
+      batch.add(paint, LB(1.88, W, 0.38, 0.59, 3.55, 3.9), rr.pick([0x7a2630, 0x5a4636, 0x3a4a6a]));
       batch.add(paint, LB(2.05, 2.85, 0.48, 0.64, 2.36, 2.72), 0xffffff);
       // Desk with mini fridge, CRT TV, lamp, telephone and a mirror.
       batch.add(woodMat, LB(0, 0.55, 0.7, 0.74, 2.2, 3.9), 0x7a5a3e);
@@ -207,7 +209,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
       batch.add(paint, LB(0.03, 0.48, 0, 0.5, 3.35, 3.82), 0xdcd8ce);
       batch.add(paint, LB(0.05, 0.47, 0.74, 1.12, 3.3, 3.76), 0x2a2a2e);
       batch.add(paint, LB(0.02, 0.3, 0.8, 1.06, 3.36, 3.7), 0x2a2a2e);
-      batch.addUv(rr.pick(screens), plane(at(0.475, 3.53), 0.93, dir('u+'), 0.34, 0.26));
+      batch.addUv(rr.pick(screens), plane(at(0.48, 3.53), 0.93, dir('u+'), 0.34, 0.26));
       batch.add(paint, cyl(0.25, 2.45, 0.06, 0.07, 0.74, 1.0), 0x8a7a60);
       batch.add(glow, cyl(0.25, 2.45, 0.1, 0.15, 1.0, 1.2, 10), 0xfff0d4);
       batch.add(paint, LB(0.1, 0.3, 0.74, 0.8, 2.7, 2.92), 0xe8e0c8);
@@ -225,8 +227,8 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
         batch.add(paint, LB(lu, lu + 0.03, 0, 0.42, lv, lv + 0.03), 0x3a3a3a);
       // Wall air conditioner above the window.
       batch.add(paint, LB(0.9, 2.1, 2.12, 2.42, D - 0.22, D), 0xf0f0ea);
-      batch.add(paint, LB(0.95, 2.05, 2.14, 2.17, D - 0.225, D - 0.2), 0x6a6a6a);
-      batch.add(glow, LB(1.95, 2.0, 2.3, 2.33, D - 0.225, D - 0.21), 0x40ff70);
+      batch.add(paint, LB(0.95, 2.05, 2.14, 2.17, D - 0.24, D - 0.2), 0x6a6a6a);
+      batch.add(glowDecal, LB(1.95, 2.0, 2.3, 2.33, D - 0.235, D - 0.21), 0x40ff70);
     } else {
       const pastel = rr.pick(MIAMI_PASTELS);
       const pastel2 = rr.pick(MIAMI_PASTELS.filter((c) => c !== pastel));
@@ -277,7 +279,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
       batch.add(paint, LB(0, 0.5, 0, 0.55, 3.3, 4.7), 0xf6f4ee);
       batch.add(paint, LB(0.05, 0.5, 0.55, 1.15, 3.62, 4.38), 0x2a2a2e);
       batch.add(paint, LB(0.02, 0.3, 0.6, 1.1, 3.7, 4.3), 0x2a2a2e);
-      batch.addUv(rr.pick(screens), plane(at(0.505, 4.0), 0.86, dir('u+'), 0.6, 0.44));
+      batch.addUv(rr.pick(screens), plane(at(0.51, 4.0), 0.86, dir('u+'), 0.6, 0.44));
       // White sofa, glass coffee table on a rug, armchair, arc lamp, a Memphis print.
       batch.add(paint, LB(0, 0.95, 0.04, 0.25, 6, 8), 0xf3f1ea);
       batch.add(paint, LB(0.25, 0.95, 0.25, 0.45, 6.18, 6.99), 0xfbfaf6);
@@ -300,7 +302,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
       batch.add(glow, cyl(0.25, 5.7, 0.22, 0.06, 1.62, 1.78, 10), 0xfff6e8);
       const print = mapped(memphisPrint(r.seed));
       batch.add(paint, LB(0, 0.03, 1.15, 2.15, 6.6, 7.4), 0x1d1d2a);
-      group.add(new THREE.Mesh(track(plane(at(0.035, 7.0), 1.65, dir('u+'), 0.72, 0.92)), print));
+      group.add(new THREE.Mesh(track(plane(at(0.04, 7.0), 1.65, dir('u+'), 0.72, 0.92)), print));
       // Potted palms in marble planters by the glazing.
       for (const it of r.items.filter((i) => i.kind === 'plant')) {
         const u = (it.u0 + it.u1) / 2;
@@ -343,7 +345,8 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
     const face = r.top ? cor.z0 : cor.z1;
     const n = { x: 0, z: r.top ? 1 : -1 };
     const out = (d0: number, d1: number): [number, number] => (r.top ? [face + d0, face + d1] : [face - d1, face - d0]);
-    const [fz0, fz1] = out(-0.02, 0.04);
+    // Wholly in front of the wall face, so no face of the frame lies on the reveal or the lintel.
+    const [fz0, fz1] = out(0, 0.04);
     // Frame: jambs and head.
     batch.add(paint, box({ x0: x0 - 0.08, x1: x0, z0: fz0, z1: fz1 }, 0, extra.doorHeight + 0.08), look.frame);
     batch.add(paint, box({ x0: x1, x1: x1 + 0.08, z0: fz0, z1: fz1 }, 0, extra.doorHeight + 0.08), look.frame);
@@ -366,33 +369,38 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
   for (let i = 0; i < nl; i++) {
     const x = cor.x0 + ((i + 0.5) / nl) * span;
     if (style === 'tokyo') {
-      batch.add(paint, box({ x0: x - 0.62, x1: x + 0.62, z0: zc - 0.16, z1: zc + 0.16 }, H - 0.06, H), 0xd8d8d4);
-      batch.add(glow, box({ x0: x - 0.58, x1: x + 0.58, z0: zc - 0.12, z1: zc + 0.12 }, H - 0.065, H - 0.055), 0xf2f8ff);
+      batch.add(paint, box({ x0: x - 0.62, x1: x + 0.62, z0: zc - 0.16, z1: zc + 0.16 }, H - 0.05, H - 0.002), 0xd8d8d4);
+      batch.add(glowDecal, box({ x0: x - 0.58, x1: x + 0.58, z0: zc - 0.12, z1: zc + 0.12 }, H - 0.08, H - 0.05), 0xf2f8ff);
     } else {
       batch.add(glow, new THREE.CylinderGeometry(0.2, 0.2, 0.03, 12).translate(x, H - 0.015, zc), 0xfff6ea);
     }
   }
+  // Wall runs along the corridor between door frames and niches.
+  const gaps: [number, number, boolean][] = [];
+  for (const r of extra.rooms) {
+    const a = roomToWorld(r, r.door[0], 0).x;
+    const c = roomToWorld(r, r.door[1], 0).x;
+    gaps.push([Math.min(a, c) - 0.1, Math.max(a, c) + 0.1, r.top]);
+  }
+  for (const n of extra.niches) gaps.push([n.rect.x0, n.rect.x1, n.normal.z > 0]);
+  const runs = (top: boolean): [number, number][] => {
+    const cuts = gaps.filter((g) => g[2] === top).sort((a, c) => a[0] - c[0]);
+    let x = cor.x0;
+    const segs: [number, number][] = [];
+    for (const [g0, g1] of cuts) {
+      if (g0 > x + 0.05) segs.push([x, g0]);
+      x = Math.max(x, g1);
+    }
+    if (cor.x1 > x + 0.05) segs.push([x, cor.x1]);
+    return segs;
+  };
   if (style === 'miami') {
     // Neon cove along both walls, pastel bands broken at the doors and niches, prints between doors.
-    const gaps: [number, number, boolean][] = [];
-    for (const r of extra.rooms) {
-      const a = roomToWorld(r, r.door[0], 0).x;
-      const c = roomToWorld(r, r.door[1], 0).x;
-      gaps.push([Math.min(a, c) - 0.1, Math.max(a, c) + 0.1, r.top]);
-    }
-    for (const n of extra.niches) gaps.push([n.rect.x0, n.rect.x1, n.normal.z > 0]);
     for (const top of [true, false]) {
       const face = top ? cor.z0 : cor.z1;
       const s = top ? 1 : -1;
       batch.add(glow, box({ x0: cor.x0, x1: cor.x1, z0: Math.min(face, face + s * 0.04), z1: Math.max(face, face + s * 0.04) }, H - 0.1, H - 0.06), 0xff6fb4);
-      const cuts = gaps.filter((g) => g[2] === top).sort((a, c) => a[0] - c[0]);
-      let x = cor.x0;
-      const segs: [number, number][] = [];
-      for (const [g0, g1] of cuts) {
-        if (g0 > x + 0.05) segs.push([x, g0]);
-        x = Math.max(x, g1);
-      }
-      if (cor.x1 > x + 0.05) segs.push([x, cor.x1]);
+      const segs = runs(top);
       for (const [s0, s1] of segs) {
         const zz = (d: number) => ({ z0: Math.min(face, face + s * d), z1: Math.max(face, face + s * d) });
         batch.add(paint, box({ x0: s0, x1: s1, ...zz(0.02) }, 0.92, 1.0), 0xf4a6c0);
@@ -401,7 +409,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
         if (s1 - s0 > 1.6 && rng.chance(0.6)) {
           const cx = (s0 + s1) / 2;
           batch.add(paint, box({ x0: cx - 0.42, x1: cx + 0.42, ...zz(0.03) }, 1.25, 2.25), 0xd4b060);
-          group.add(new THREE.Mesh(track(plane({ x: cx, z: face + s * 0.035 }, 1.75, { x: 0, z: s }, 0.74, 0.9)), mapped(memphisPrint(layout.seed + Math.round(cx * 13)))));
+          group.add(new THREE.Mesh(track(plane({ x: cx, z: face + s * 0.04 }, 1.75, { x: 0, z: s }, 0.74, 0.9)), mapped(memphisPrint(layout.seed + Math.round(cx * 13)))));
         }
       }
     }
@@ -410,7 +418,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
     for (const top of [true, false]) {
       const face = top ? cor.z0 : cor.z1;
       const s = top ? 1 : -1;
-      batch.add(paint, box({ x0: cor.x0, x1: cor.x1, z0: Math.min(face, face + s * 0.015), z1: Math.max(face, face + s * 0.015) }, 0, 0.08), look.skirting);
+      for (const [s0, s1] of runs(top)) batch.add(paint, box({ x0: s0, x1: s1, z0: Math.min(face, face + s * 0.015), z1: Math.max(face, face + s * 0.015) }, 0, 0.08), look.skirting);
     }
     for (const x of [cor.x0 + 0.5, cor.x1 - 0.5]) {
       batch.add(paint, new THREE.CylinderGeometry(0.08, 0.08, 0.5, 8).translate(x, 0.27, cor.z0 + 0.12), 0xc81e1e);
@@ -438,7 +446,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
         const front = mapped(vendingFront(layout.seed + i * 17 + Math.round(r.x0 * 7)));
         (front as THREE.MeshLambertMaterial).emissive = new THREE.Color(0x404040);
         (front as THREE.MeshLambertMaterial).emissiveMap = (front as THREE.MeshLambertMaterial).map;
-        group.add(new THREE.Mesh(track(plane({ x: (x0 + x1) / 2, z: zB + s * 0.005 }, 0.915, n.normal, x1 - x0 - 0.02, 1.8)), front));
+        group.add(new THREE.Mesh(track(plane({ x: (x0 + x1) / 2, z: zB + s * 0.01 }, 0.915, n.normal, x1 - x0 - 0.02, 1.8)), front));
       }
     } else {
       const c = { x: (r.x0 + r.x1) / 2, z: back + s * 0.55 };
