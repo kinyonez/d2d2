@@ -26,23 +26,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 .settings label { text-align: right; }
 .settings input[type=range] { width: 100%; accent-color: #9fe3ea; cursor: pointer; }
 .settings output { font-variant-numeric: tabular-nums; text-align: right; opacity: .85; }
-/* Title: door after door, cross-fading as if shot on colour negative film. */
+/* Title: door after door, cross-fading as if shot on vivid colour slide film. */
 #title { --ink: #f5f1e4; background: #17140f; color: var(--ink); font-family: 'VT323', 'Courier New', monospace; overflow: hidden; cursor: default; }
 #title .slides, #title .slide, #title .tone, #title .veil { position: absolute; inset: 0; }
 #title .slide { background: center / cover no-repeat; opacity: 0; transition: opacity 1.6s ease; image-rendering: pixelated;
-  /* American new colour: soft contrast, a little faded, warm. */
-  filter: contrast(0.95) saturate(0.95) sepia(0.16) brightness(1.02); }
+  /* Vivid: punchy contrast, saturated colour, deep blacks. */
+  filter: contrast(1.18) saturate(1.6) brightness(1.04); }
 #title .slide.on { opacity: 1; animation: drift 7s linear forwards; }
 @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1); } }
-/* Lifted, slightly cyan shadows; creamy highlights. */
-#title .tone { background: #16231f; mix-blend-mode: lighten; }
-#title .tone::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #f4e6c8 0%, #f6e2bd 60%, #efd6b0 100%); mix-blend-mode: multiply; }
+/* Warm highlights, a touch of blue in the shadows, more snap in the midtones. */
+#title .tone { background: linear-gradient(180deg, rgba(255,180,110,0.3) 0%, rgba(255,140,140,0.15) 50%, rgba(40,90,255,0.35) 100%); mix-blend-mode: soft-light; }
 /* Vignette and grain. */
-#title .veil {
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
-    radial-gradient(ellipse 72% 68% at 50% 50%, rgba(18,12,6,0) 40%, rgba(18,12,6,0.42) 72%, rgba(10,6,3,0.82) 100%);
-  mix-blend-mode: normal; opacity: .95; }
+#title .veil { background: radial-gradient(ellipse 72% 68% at 50% 50%, rgba(10,6,3,0) 42%, rgba(10,6,3,0.4) 74%, rgba(4,2,1,0.82) 100%); }
+/* Grain blended as overlay: mid-grey noise adds texture without greying the picture. */
+#title .veil::before { content: ''; position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); mix-blend-mode: overlay; opacity: .7; }
 .title-inner { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 16px; }
 /* Logo and captions: plain terminal type in a slightly faded, warm white. */
 .logo { font-family: 'VT323', 'Courier New', monospace; font-weight: 400; font-size: clamp(52px, 9.5vw, 128px); letter-spacing: .16em; text-transform: uppercase; margin: 0; line-height: 1.1;

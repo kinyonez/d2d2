@@ -83,15 +83,15 @@ function tokyo(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
   };
 
   // The hotel's own facade below and above this floor.
-  batch.add(winMats[0], new THREE.BoxGeometry(W, -y0 - 0.02, layout.bounds.z1).translate(W / 2, y0 / 2 - 0.01, layout.bounds.z1 / 2), 0x8a8478);
-  batch.add(flat, new THREE.BoxGeometry(W, 9, layout.bounds.z1).translate(W / 2, extra.params.height + 4.5 + 0.01, layout.bounds.z1 / 2), 0x3a3834);
+  batch.add(winMats[0], new THREE.BoxGeometry(W, -y0 - 0.4, layout.bounds.z1).translate(W / 2, y0 / 2 - 0.2, layout.bounds.z1 / 2), 0x8a8478);
+  batch.add(flat, new THREE.BoxGeometry(W, 9, layout.bounds.z1).translate(W / 2, extra.params.height + 4.5 + 0.4, layout.bounds.z1 / 2), 0x3a3834);
 
   for (const side of sides) {
     // Street, kerbs, lane marks, a few cars with their lights on.
     batch.add(flat, sidePlane(side, -160, W + 160, y0, 0, 190), 0x16161c);
     batch.add(flat, sideBox(side, -160, W + 160, y0, y0 + 0.15, 0, 3.5), 0x2e2e34);
     batch.add(flat, sideBox(side, -160, W + 160, y0, y0 + 0.15, 13.5, 16), 0x2e2e34);
-    for (let x = -150; x < W + 150; x += 6) batch.add(flat, sideBox(side, x, x + 3, y0 + 0.01, y0 + 0.02, 8.4, 8.6), 0xc8c8c0);
+    for (let x = -150; x < W + 150; x += 6) batch.add(flat, sideBox(side, x, x + 3, y0 + 0.05, y0 + 0.06, 8.4, 8.6), 0xc8c8c0);
     for (let i = 0; i < 16; i++) {
       const x = rng.range(-90, W + 90);
       const lane = rng.chance(0.5);
@@ -157,19 +157,19 @@ function tokyo(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
                 // The box UVs map each face to the whole texture; the broad faces carry the sign.
                 group.add(new THREE.Mesh(track(sideBox(side, sx - 0.12, sx + 0.12, top - sh, top, d0 - 1.7, d0 - 0.1)), mat));
               } else {
-                const g = new THREE.PlaneGeometry(1.5, sh).rotateY(side.s < 0 ? 0 : Math.PI).translate(sx, top - sh / 2, side.face + side.s * (d0 - 0.1));
+                const g = new THREE.PlaneGeometry(1.5, sh).rotateY(side.s < 0 ? 0 : Math.PI).translate(sx, top - sh / 2, side.face + side.s * (d0 - 0.3));
                 group.add(new THREE.Mesh(track(g), mat));
               }
             }
             // Lit shop fronts along the street.
-            batch.add(flat, sideBox(side, x + 0.3, x + bw - 0.3, y0 + 0.2, y0 + 3.2, d0 - 0.06, d0 - 0.01), rng.pick([0xfff0c8, 0xffe08a, 0xffb8d8, 0xc8f0ff, 0xf8f8f0]));
+            batch.add(flat, sideBox(side, x + 0.3, x + bw - 0.3, y0 + 0.2, y0 + 3.2, d0 - 0.2, d0 - 0.05), rng.pick([0xfff0c8, 0xffe08a, 0xffb8d8, 0xc8f0ff, 0xf8f8f0]));
             // A horizontal sign over the ground floor, facing the hotel.
             if (rng.chance(0.7)) {
               const word = rng.pick(NEON_WORDS);
               const len = [...word].length;
               const sw = Math.min(bw - 1, len * 1.1 + 0.6);
               const cx = x + bw / 2;
-              const za = side.face + side.s * (d0 - 0.06);
+              const za = side.face + side.s * (d0 - 0.25);
               const g = new THREE.PlaneGeometry(sw, 1.1).rotateY(side.s < 0 ? 0 : Math.PI).translate(cx, y0 + rng.range(3.5, 7), za);
               group.add(new THREE.Mesh(track(g), signMat(word, rng.pick(NEON_COLOURS), false)));
             }
@@ -204,7 +204,7 @@ function miami(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
 
   // The hotel below and above: white, with a balcony slab at every floor.
   batch.add(paint, new THREE.BoxGeometry(W, -y0 - 0.3, D).translate(W / 2, y0 / 2 - 0.15, D / 2), 0xf6f2ea);
-  batch.add(paint, new THREE.BoxGeometry(W, 12, D).translate(W / 2, extra.params.height + 6 + 0.01, D / 2), 0xf6f2ea);
+  batch.add(paint, new THREE.BoxGeometry(W, 12, D).translate(W / 2, extra.params.height + 6 + 0.4, D / 2), 0xf6f2ea);
   const partitions = extra.rooms.map((r) => r.rect.x1 + 0.25);
 
   for (const side of sides) {
@@ -250,7 +250,7 @@ function miami(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
         const back = new THREE.BoxGeometry(0.66, 0.06, 0.75).rotateX(tilt);
         back.translate(x, y0 + 0.35 + 0.375 * Math.sin(0.9), hz + footDir * 0.375 * Math.cos(0.9));
         batch.add(paint, back, 0xffffff);
-        if (rng.chance(0.4)) batch.add(paint, sideBox(side, x - 0.3, x + 0.3, y0 + 0.351, y0 + 0.37, Math.min(d, footD), Math.max(d, footD)), rng.pick([0xff8fb8, 0x6fd6e8, 0xffd35c]));
+        if (rng.chance(0.4)) batch.add(paint, sideBox(side, x - 0.3, x + 0.3, y0 + 0.36, y0 + 0.4, Math.min(d, footD), Math.max(d, footD)), rng.pick([0xff8fb8, 0x6fd6e8, 0xffd35c]));
         if (k % 3 === 1) {
           const ux = x + 0.85;
           batch.add(paint, sideBox(side, ux - 0.03, ux + 0.03, y0, y0 + 2.3, d - 0.03, d + 0.03), 0xffffff);
@@ -269,7 +269,7 @@ function miami(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
     // Hedge, road with cars, sidewalk, sea wall, beach, a lifeguard hut, the sea.
     batch.add(paint, sideBox(side, -140, W + 140, y0, y0 + 1.2, 30, 31.4), 0x3a7a3e);
     batch.add(paint, sideBox(side, -160, W + 160, y0 - 0.25, y0 - 0.2, 31.4, 42), 0x4a4a52);
-    for (const dd of [36.55, 36.85]) batch.add(paint, sideBox(side, -160, W + 160, y0 - 0.195, y0 - 0.19, dd - 0.06, dd + 0.06), 0xf0c830);
+    for (const dd of [36.55, 36.85]) batch.add(paint, sideBox(side, -160, W + 160, y0 - 0.17, y0 - 0.16, dd - 0.06, dd + 0.06), 0xf0c830);
     for (let i = 0; i < 9; i++) {
       const x = rng.range(-80, W + 80);
       const d = rng.chance(0.5) ? 34 : 39.4;
@@ -279,7 +279,7 @@ function miami(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
     }
     batch.add(paint, sideBox(side, -160, W + 160, y0 - 0.2, y0 - 0.05, 42, 45), 0xe8e0d0);
     batch.add(paint, sideBox(side, -160, W + 160, y0 - 0.2, y0 + 0.5, 45, 45.4), 0xf2ece0);
-    batch.add(sand, sidePlane(side, -170, W + 170, y0 - 0.35, 45.4, 96));
+    batch.add(sand, sidePlane(side, -170, W + 170, y0 - 0.35, 45.4, 95));
     for (let i = 0; i < 3; i++) {
       const x = rng.range(-30, W + 30);
       const d = rng.range(70, 82);
@@ -294,7 +294,7 @@ function miami(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
       batch.add(paint, sideBox(side, x - 1.6, x + 1.6, y0 + 3.6, y0 + 3.8, d - 1.6, d + 1.6), 0xffffff);
     }
     batch.add(paint, sideBox(side, -170, W + 170, y0 - 0.38, y0 - 0.33, 95, 97.5), 0xf6fafa);
-    batch.add(sea, sidePlane(side, -190, W + 190, y0 - 0.4, 96, 195));
+    batch.add(sea, sidePlane(side, -190, W + 190, y0 - 0.6, 96, 195));
   }
   batch.flush();
 }
