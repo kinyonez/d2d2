@@ -420,7 +420,12 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
       const s = top ? 1 : -1;
       for (const [s0, s1] of runs(top)) batch.add(paint, box({ x0: s0, x1: s1, z0: Math.min(face, face + s * 0.015), z1: Math.max(face, face + s * 0.015) }, 0, 0.08), look.skirting);
     }
-    for (const x of [cor.x0 + 0.5, cor.x1 - 0.5]) {
+    // Fire extinguishers near each end, on a stretch of wall clear of door frames and niches.
+    const wall = runs(true).filter(([s0, s1]) => s1 - s0 >= 0.8);
+    // Well clear of the frames: the middle of a short stretch, or 0.6 m in from its end.
+    const spot = ([s0, s1]: [number, number], fromStart: boolean) => (s1 - s0 < 1.6 ? (s0 + s1) / 2 : fromStart ? s0 + 0.6 : s1 - 0.6);
+    const spots = wall.length ? [spot(wall[0], true), spot(wall[wall.length - 1], false)] : [];
+    for (const x of spots) {
       batch.add(paint, new THREE.CylinderGeometry(0.08, 0.08, 0.5, 8).translate(x, 0.27, cor.z0 + 0.12), 0xc81e1e);
       batch.add(paint, new THREE.CylinderGeometry(0.03, 0.03, 0.06, 6).translate(x, 0.55, cor.z0 + 0.12), 0x222222);
     }
