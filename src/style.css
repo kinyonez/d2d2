@@ -26,27 +26,31 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 .settings label { text-align: right; }
 .settings input[type=range] { width: 100%; accent-color: #9fe3ea; cursor: pointer; }
 .settings output { font-variant-numeric: tabular-nums; text-align: right; opacity: .85; }
-/* Title: door after door, cross-fading under a vaporwave haze. */
-#title { background: #1a0f2e; color: #fdf6ff; font-family: 'VT323', 'Courier New', monospace; overflow: hidden; cursor: default; }
-#title .slides, #title .slide, #title .veil { position: absolute; inset: 0; }
-#title .slide { background: center / cover no-repeat; opacity: 0; transition: opacity 1.6s ease; image-rendering: pixelated; }
+/* Title: door after door, cross-fading as if shot on colour negative film. */
+#title { --ink: #f5f1e4; background: #17140f; color: var(--ink); font-family: 'VT323', 'Courier New', monospace; overflow: hidden; cursor: default; }
+#title .slides, #title .slide, #title .tone, #title .veil { position: absolute; inset: 0; }
+#title .slide { background: center / cover no-repeat; opacity: 0; transition: opacity 1.6s ease; image-rendering: pixelated;
+  /* American new colour: soft contrast, a little faded, warm. */
+  filter: contrast(0.95) saturate(0.95) sepia(0.16) brightness(1.02); }
 #title .slide.on { opacity: 1; animation: drift 7s linear forwards; }
 @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1); } }
+/* Lifted, slightly cyan shadows; creamy highlights. */
+#title .tone { background: #16231f; mix-blend-mode: lighten; }
+#title .tone::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #f4e6c8 0%, #f6e2bd 60%, #efd6b0 100%); mix-blend-mode: multiply; }
+/* Vignette and grain. */
 #title .veil {
   background:
-    repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px),
-    linear-gradient(180deg, rgba(255,113,206,0.30) 0%, rgba(120,60,200,0.28) 45%, rgba(1,205,254,0.22) 100%),
-    radial-gradient(ellipse at 50% 45%, rgba(20,8,40,0.1) 0%, rgba(20,8,40,0.55) 70%, rgba(20,8,40,0.85) 100%);
-}
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 72% 68% at 50% 50%, rgba(18,12,6,0) 40%, rgba(18,12,6,0.42) 72%, rgba(10,6,3,0.82) 100%);
+  mix-blend-mode: normal; opacity: .95; }
 .title-inner { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 16px; }
-/* Logo: the same terminal type as the tagline, large, pastel gradient, cyan and magenta ghosts. */
-.logo { position: relative; font-family: 'VT323', 'Courier New', monospace; font-weight: 400; font-size: clamp(52px, 9.5vw, 128px); letter-spacing: .16em; text-transform: uppercase; margin: 0; line-height: 1.1;
-  background: linear-gradient(180deg, #fff6fb 0%, #ffb3e6 45%, #8ef3ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(3px 3px 0 #ff2fb4) drop-shadow(-3px -2px 0 #01cdfe); }
-.tagline { font-size: clamp(18px, 2.2vw, 26px); letter-spacing: .12em; margin: 22px 0 34px; color: #fff; text-shadow: 2px 2px 0 #b967ff; }
+/* Logo and captions: plain terminal type in a slightly faded, warm white. */
+.logo { font-family: 'VT323', 'Courier New', monospace; font-weight: 400; font-size: clamp(52px, 9.5vw, 128px); letter-spacing: .16em; text-transform: uppercase; margin: 0; line-height: 1.1;
+  color: var(--ink); text-shadow: 0 0 10px rgba(14,9,4,0.5), 0 0 2px rgba(14,9,4,0.4); }
+.tagline { font-size: clamp(18px, 2.2vw, 26px); letter-spacing: .12em; margin: 22px 0 34px; color: var(--ink); text-shadow: 0 0 4px rgba(20,12,4,0.5); }
 /* A Windows 95 dialog for the start button. */
 .win95 { width: 340px; background: #c0c0c0; color: #000; font-family: 'Tahoma', 'MS Sans Serif', 'Pixelify Sans', sans-serif; font-size: 13px; text-align: left; padding: 2px;
-  border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: inset -1px -1px 0 #808080, inset 1px 1px 0 #dfdfdf, 6px 6px 0 rgba(30,0,60,0.45); }
+  border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: inset -1px -1px 0 #808080, inset 1px 1px 0 #dfdfdf, 6px 6px 0 rgba(20,14,8,0.45); }
 .win95-bar { display: flex; justify-content: space-between; align-items: center; height: 20px; padding: 0 3px 0 5px; background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: bold; letter-spacing: .04em; }
 .win95-x { width: 16px; height: 14px; line-height: 12px; text-align: center; background: #c0c0c0; color: #000; font-size: 13px; border: 1px solid; border-color: #fff #000 #000 #fff; }
 .win95-body { display: flex; gap: 12px; align-items: center; padding: 14px 12px 6px; }
@@ -66,7 +70,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
   border: 2px solid; border-color: #ffffff #000000 #000000 #ffffff; box-shadow: inset -1px -1px 0 #808080, inset 1px 1px 0 #dfdfdf; border-radius: 0; }
 .win95-btn { outline: 1px dotted #000; outline-offset: -5px; }
 .win95-btn:active, .quit:active { border-color: #000000 #ffffff #ffffff #000000; box-shadow: inset 1px 1px 0 #808080; padding: 6px 15px 4px 17px; }
-.controls { font-size: 20px; letter-spacing: .08em; margin: 28px 0 0; color: #fff; opacity: .85; text-shadow: 1px 1px 0 #ff2fb4; }
+.controls { font-size: 20px; letter-spacing: .08em; margin: 28px 0 0; color: var(--ink); opacity: .85; text-shadow: 0 0 4px rgba(20,12,4,0.5); }
 .note { font-size: 13px; opacity: .8; }
 .note a { color: inherit; }
 
