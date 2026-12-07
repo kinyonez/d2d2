@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { StageLayout } from '../gen/types';
 import { buildCanal } from './canalBuilder';
 import { buildDesert } from './desertBuilder';
+import { buildHotel } from './hotelBuilder';
 import { buildIslamic } from './islamicBuilder';
 import { buildMuseum } from './museumBuilder';
 import { buildPalace } from './palaceBuilder';
@@ -13,6 +14,8 @@ export interface BuiltLevel {
   fog: { color: THREE.Color; near: number; far: number } | null;
   /** Gradient sky dome colours (hex); none = plain background. */
   sky?: { zenith: number; horizon: number };
+  /** Doors taller than this (frame included) are scaled down to fit under the ceiling. */
+  maxDoorHeight?: number;
   /** Floor height under a point, matching the drawn ground. */
   groundAt(x: number, z: number): number;
   dispose(): void;
@@ -31,6 +34,8 @@ export function buildLevel(layout: StageLayout): BuiltLevel {
       return buildMuseum(layout);
     case 'islamic':
       return buildIslamic(layout);
+    case 'hotel':
+      return buildHotel(layout);
     default:
       throw new Error(`no 3D builder for theme ${layout.theme}`);
   }

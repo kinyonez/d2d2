@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
+import { generateHotel } from '../gen/hotel';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { Sfx, surfaceOf } from './audio';
 import { allDoors, buildDoor, doorFromIndex, type DoorInstance } from './doors';
@@ -18,7 +19,7 @@ const KEY_HEIGHT = 1.35;
 
 type State = 'title' | 'playing' | 'paused' | 'unlocking' | 'ended';
 
-const THEME_NAMES: Record<string, string> = { palace: 'Palace', desert: 'Desert', canal: 'Canal city', museum: 'Museum', islamic: 'Islamic palace', namib: 'Namib' };
+const THEME_NAMES: Record<string, string> = { palace: 'Palace', desert: 'Desert', canal: 'Canal city', museum: 'Museum', islamic: 'Islamic palace', namib: 'Namib', hotel: 'Hotel' };
 
 interface KeyPickup {
   marker: KeyMarker;
@@ -51,6 +52,8 @@ export interface GameOptions {
   ps1?: Partial<Ps1Options>;
   /** Force the canal city style (debugging). */
   canalStyle?: string;
+  /** Force the hotel style (debugging). */
+  hotelStyle?: 'tokyo' | 'miami';
   /** Force every door to this catalogue id (debugging). */
   door?: string;
 }
@@ -225,8 +228,10 @@ export class Game {
 
   private loadStage(index: number) {
     if (this.stage) this.unloadStage();
-    const { plan, layout } = generateStage(this.opts.runSeed, index, this.opts.theme);
+    const { plan, layout: generated } = generateStage(this.opts.runSeed, index, this.opts.theme);
+    let layout = generated;
     if (this.opts.canalStyle && layout.theme === 'canal') layout.extra.style = this.opts.canalStyle;
+    if (this.opts.hotelStyle && layout.theme === 'hotel' && layout.extra.style !== this.opts.hotelStyle) layout = generateHotel(layout.seed, this.opts.hotelStyle);
     const level = buildLevel(layout);
     const root = new THREE.Group();
     root.add(level.group);
@@ -448,6 +453,14 @@ function placeDoor(door: DoorInstance, layout: StageLayout, level: BuiltLevel, p
   const outer = door.meta.outerWidth ?? door.meta.width + 0.36;
   const room = clearWidth(layout, { x: pos.x + f.x * 0.3, z: pos.z + f.z * 0.3 }, { x: f.z, z: -f.x });
   door.root.scale.x = Math.min(1, (room - 0.1) / outer);
+  // …and taller ones under a low ceiling (the hotel), keeping their proportions where possible.
+  if (level.maxDoorHeight) {
+    const tall = door.meta.asset?.entry.outer.height ?? door.meta.height + 0.15;
+    const k = Math.min(1, level.maxDoorHeight / tall);
+    door.root.scale.y = k;
+    door.root.scale.z = k;
+    door.root.scale.x = Math.min(door.root.scale.x, k);
+  }
 }
 
 /** Free walkable width through `p` along direction `d` (unit, axis-aligned or not). */
