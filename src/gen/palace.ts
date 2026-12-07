@@ -1,12 +1,11 @@
 import { Grid, bfsDistance } from '../core/grid';
 import { Rng } from '../core/rng';
+import { placeKeysInRooms } from './keys';
 import {
   Ground,
-  KEY_PARTS,
   buildGraph,
   dirToAngle,
   rectPoly,
-  type KeyMarker,
   type Portal,
   type Rect,
   type Region,
@@ -576,25 +575,12 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
   if (!bestLeaf) throw new GenerationError('no exit leaf');
   addPortal('exit', bestLeaf.region, -1, bestLeaf.pos, bestLeaf.dir);
 
-  // ---------- key parts: one room from each of the near / middle / far thirds
-  const keyRng = rng.fork('keys');
-  const roomCentres = roomRects.map((r, i) => {
-    let c = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
-    // Nudge to the nearest walkable cell of the room (the corridor may have eaten the middle).
-    if (!walkable.get(walkable.cx(c.x), walkable.cz(c.z)) || label.get(walkable.cx(c.x), walkable.cz(c.z)) !== i) {
-      c = nearestCellOf(label, walkable, i, c) ?? c;
-    }
-    return { i, c, d: spawnDist[walkable.idx(walkable.cx(c.x), walkable.cz(c.z))] };
-  });
-  const reachable = roomCentres.filter((r) => r.d >= 0).sort((a, b) => a.d - b.d);
-  if (reachable.length < 3) throw new GenerationError('too few rooms');
-  const third = reachable.length / 3;
-  const parts = keyRng.shuffle([...KEY_PARTS]);
-  const keys: KeyMarker[] = [0, 1, 2].map((g) => {
-    const group = reachable.slice(Math.floor(g * third), Math.floor((g + 1) * third));
-    const r = keyRng.pick(group);
-    return { pos: r.c, angle: 0, part: parts[g], regionId: r.i };
-  });
+  // ---------- key parts: three random rooms, a random spot in each
+  const keys = placeKeysInRooms(walkable, label, rooms.map((_, i) => i), spawnPos, rng.fork('keys'), [
+    ...portals.filter((q) => q.kind === 'door').map((q) => ({ p: q.pos, r: 1.4 })),
+    { p: spawnPos, r: 3 },
+    { p: bestLeaf.approach, r: 3 },
+  ]);
 
   return {
     theme: 'palace',
@@ -653,18 +639,4 @@ function inwardDir(v: Vertex, W: number, D: number): Vec2 {
   if (v.z === 0) return { x: 0, z: 1 };
   if (v.z === D) return { x: 0, z: -1 };
   throw new GenerationError('root not on boundary');
-}
-
-function nearestCellOf(label: Grid<Int16Array>, walkable: Grid<Uint8Array>, id: number, c: Vec2): Vec2 | null {
-  let best: Vec2 | null = null;
-  let bd = Infinity;
-  for (let z = 0; z < label.h; z++)
-    for (let x = 0; x < label.w; x++) {
-      if (label.get(x, z) !== id || !walkable.get(x, z)) continue;
-      const wx = label.wx(x);
-      const wz = label.wz(z);
-      const d = (wx - c.x) ** 2 + (wz - c.z) ** 2;
-      if (d < bd) (bd = d), (best = { x: wx, z: wz });
-    }
-  return best;
 }

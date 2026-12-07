@@ -1,7 +1,8 @@
-import { Grid, bfsDistance, labelComponents } from '../core/grid';
+import { Grid, labelComponents } from '../core/grid';
 import { Rng } from '../core/rng';
 import { GenerationError } from './palace';
-import { Ground, KEY_PARTS, buildGraph, dirToAngle, rectPoly, type KeyMarker, type Portal, type Rect, type Region, type StageLayout, type Vec2 } from './types';
+import { placeKeysInRooms } from './keys';
+import { Ground, buildGraph, dirToAngle, rectPoly, type Portal, type Rect, type Region, type StageLayout, type Vec2 } from './types';
 
 /**
  * Hotel generator: one floor of a hotel.
@@ -220,9 +221,6 @@ function furnish(style: HotelStyle, p: HotelParams): { items: HotelItem[]; block
   };
 }
 
-/** Where the key part floats in a room (room-local, a cell centre on open floor). */
-const KEY_SPOT: Record<HotelStyle, [number, number]> = { tokyo: [1.25, 4.75], miami: [2.25, 5.25] };
-
 // ---------------------------------------------------------------- main
 
 export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
@@ -367,24 +365,12 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
   const exitApproach = { x: endX - inward.x * 0.75, z: zc };
   portals.push({ id: portals.length, kind: 'exit', a: corridorId, b: -1, pos: exitPos, normal: inward, width: 1.5, height: p.doorH });
 
-  // ---------- key parts: one room from each of the near / middle / far thirds
-  const spawnDist = bfsDistance(walkable, walkable.cx(spawnPos.x), walkable.cz(spawnPos.z));
-  const [ku, kv] = KEY_SPOT[st];
-  const spots = rooms
-    .map((r) => {
-      const c = roomToWorld(r, ku, kv);
-      return { r, c, d: spawnDist[walkable.idx(walkable.cx(c.x), walkable.cz(c.z))] };
-    })
-    .filter((s) => s.d >= 0)
-    .sort((a, b) => a.d - b.d);
-  if (spots.length < 3) throw new GenerationError('too few rooms');
-  const keyRng = rng.fork('keys');
-  const parts = keyRng.shuffle([...KEY_PARTS]);
-  const third = spots.length / 3;
-  const keys: KeyMarker[] = [0, 1, 2].map((g) => {
-    const s = keyRng.pick(spots.slice(Math.floor(g * third), Math.floor((g + 1) * third)));
-    return { pos: s.c, angle: 0, part: parts[g], regionId: s.r.region };
-  });
+  // ---------- key parts: three random rooms, a random spot on each one's open floor
+  const keys = placeKeysInRooms(walkable, label, rooms.map((r) => r.region), spawnPos, rng.fork('keys'), [
+    ...portals.filter((q) => q.kind === 'door').map((q) => ({ p: q.pos, r: 1.1 })),
+    { p: spawnPos, r: 3 },
+    { p: exitApproach, r: 3 },
+  ]);
 
   return {
     theme: 'hotel',
