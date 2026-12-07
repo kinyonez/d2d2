@@ -5,6 +5,7 @@ import { generateHotel } from '../gen/hotel';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { Sfx, surfaceOf } from './audio';
 import { allDoors, buildDoor, doorFromIndex, type DoorInstance } from './doors';
+import { placeDoor } from './doorPlacement';
 import { Exploration } from './exploration';
 import { KeyHud } from './keyHud';
 import { buildKey, buildPart, centred, designKey, type KeyDesign } from './keyParts';
@@ -439,38 +440,4 @@ export class Game {
 
 function dist(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
-}
-
-/** Door origin = threshold centre; local +z is its front. `angle` is the facing yaw (0 = north). */
-function placeDoor(door: DoorInstance, layout: StageLayout, level: BuiltLevel, pos: Vec2, angle: number) {
-  const f = { x: Math.sin(angle), z: -Math.cos(angle) };
-  // Stand just proud of the wall face so the light plane behind the leaf isn't buried in it.
-  // (Free-standing desert doors sink slightly so no gap shows under the frame on uneven sand.)
-  const y = level.groundAt(pos.x, pos.z);
-  door.root.position.set(pos.x + f.x * 0.14, layout.heightfield ? y - 0.15 : y, pos.z + f.z * 0.14);
-  door.root.rotation.y = Math.PI - angle;
-  // Squeeze doors that are wider (frame included) than the space in front of them.
-  const outer = door.meta.outerWidth ?? door.meta.width + 0.36;
-  const room = clearWidth(layout, { x: pos.x + f.x * 0.3, z: pos.z + f.z * 0.3 }, { x: f.z, z: -f.x });
-  door.root.scale.x = Math.min(1, (room - 0.1) / outer);
-  // …and taller ones under a low ceiling (the hotel), keeping their proportions where possible.
-  if (level.maxDoorHeight) {
-    const tall = door.meta.asset?.entry.outer.height ?? door.meta.height + 0.15;
-    const k = Math.min(1, level.maxDoorHeight / tall);
-    door.root.scale.y = k;
-    door.root.scale.z = k;
-    door.root.scale.x = Math.min(door.root.scale.x, k);
-  }
-}
-
-/** Free walkable width through `p` along direction `d` (unit, axis-aligned or not). */
-function clearWidth(layout: StageLayout, p: Vec2, d: Vec2): number {
-  const w = layout.walkable;
-  const step = w.cell / 4;
-  const reach = (sign: number) => {
-    let t = 0;
-    while (t < 10 && w.get(w.cx(p.x + d.x * sign * (t + step)), w.cz(p.z + d.z * sign * (t + step)))) t += step;
-    return t;
-  };
-  return reach(1) + reach(-1);
 }
