@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
 import { generateHotel } from '../gen/hotel';
+import { generateSpaceport } from '../gen/spaceport';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { Sfx, surfaceOf } from './audio';
 import { allDoors, buildDoor, doorFromIndex, type DoorInstance } from './doors';
@@ -20,7 +21,7 @@ const KEY_HEIGHT = 1.35;
 
 type State = 'title' | 'playing' | 'paused' | 'unlocking' | 'ended';
 
-const THEME_NAMES: Record<string, string> = { palace: 'Palace', desert: 'Desert', canal: 'Canal city', museum: 'Museum', islamic: 'Islamic palace', namib: 'Namib', hotel: 'Hotel' };
+const THEME_NAMES: Record<string, string> = { palace: 'Palace', desert: 'Desert', canal: 'Canal city', museum: 'Museum', islamic: 'Islamic palace', namib: 'Namib', hotel: 'Hotel', spaceport: 'Space port' };
 
 interface KeyPickup {
   marker: KeyMarker;
@@ -55,6 +56,8 @@ export interface GameOptions {
   canalStyle?: string;
   /** Force the hotel style (debugging). */
   hotelStyle?: 'tokyo' | 'miami';
+  /** Force the space port style (debugging). */
+  spaceportStyle?: 'clean' | 'dirty';
   /** Force every door to this catalogue id (debugging). */
   door?: string;
 }
@@ -233,6 +236,7 @@ export class Game {
     let layout = generated;
     if (this.opts.canalStyle && layout.theme === 'canal') layout.extra.style = this.opts.canalStyle;
     if (this.opts.hotelStyle && layout.theme === 'hotel' && layout.extra.style !== this.opts.hotelStyle) layout = generateHotel(layout.seed, this.opts.hotelStyle);
+    if (this.opts.spaceportStyle && layout.theme === 'spaceport' && layout.extra.style !== this.opts.spaceportStyle) layout = generateSpaceport(layout.seed, this.opts.spaceportStyle);
     const level = buildLevel(layout);
     const root = new THREE.Group();
     root.add(level.group);
@@ -240,6 +244,7 @@ export class Game {
     this.scene.fog = level.fog ? new THREE.Fog(level.fog.color, level.fog.near, level.fog.far) : null;
     this.sky = level.sky ? skyDome(level.sky.zenith, level.sky.horizon) : null;
     if (this.sky) root.add(this.sky);
+    if (level.backdrop) root.add(level.backdrop);
 
     const design = designKey(plan.keySeed);
     const pickups: KeyPickup[] = layout.markers.keys.map((marker) => {
@@ -317,6 +322,8 @@ export class Game {
     this.camera.position.set(this.player.pos.x, ground + EYE_HEIGHT, this.player.pos.z);
     this.camera.rotation.set(this.player.pitch, -this.player.yaw, 0);
     this.sky?.position.copy(this.camera.position);
+    s.level.backdrop?.position.copy(this.camera.position);
+    s.level.update?.(this.time);
     this.ps1.render(this.scene, this.camera, this.time);
     this.minimap.draw(this.player.pos, this.player.yaw);
 

@@ -6,6 +6,7 @@ import { buildHotel } from './hotelBuilder';
 import { buildIslamic } from './islamicBuilder';
 import { buildMuseum } from './museumBuilder';
 import { buildPalace } from './palaceBuilder';
+import { buildSpaceport } from './spaceportBuilder';
 
 /** What a theme builder hands the game (pipeline step 5: 3D化). */
 export interface BuiltLevel {
@@ -14,6 +15,10 @@ export interface BuiltLevel {
   fog: { color: THREE.Color; near: number; far: number } | null;
   /** Gradient sky dome colours (hex); none = plain background. */
   sky?: { zenith: number; horizon: number };
+  /** Scenery at infinity (stars, a planet): kept centred on the camera, drawn behind everything. */
+  backdrop?: THREE.Object3D;
+  /** Per-frame animation (scrolling signs), given the game clock in seconds. */
+  update?(time: number): void;
   /** Doors taller than this (frame included) are scaled down to fit under the ceiling. */
   maxDoorHeight?: number;
   /** Floor height under a point, matching the drawn ground. */
@@ -36,6 +41,8 @@ export function buildLevel(layout: StageLayout): BuiltLevel {
       return buildIslamic(layout);
     case 'hotel':
       return buildHotel(layout);
+    case 'spaceport':
+      return buildSpaceport(layout);
     default:
       throw new Error(`no 3D builder for theme ${layout.theme}`);
   }
