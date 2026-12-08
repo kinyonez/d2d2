@@ -19,7 +19,7 @@ Three.js + TypeScript + Vite。
 | ナミブ `namib` | 赤い砂の高い砂丘。最も開けた場所にデッドフレイ(白い粘土の盆地と枯れ木) |
 | 水路都市 `canal` | 蛇行する水路と橋、少し傾いた道の網目、広場。ベネチア風・中国(江南)風・中東風の3様式 |
 | ホテル `hotel` | 中廊下の両側に同じ大きさの客室が並ぶホテルの1フロア。出口は廊下の端。東京(1990年代のビジネスホテル、小窓の外は1980年代の新宿風のネオン街)とマイアミ(1980年代のリゾート、全面ガラスの外はプール・ヤシ・道路・海)の2様式 |
-| スペースポート `spaceport` | 惑星の軌道上の宇宙港。ランダムに散らした点を交差しない直線(1点に1〜4本)で結び、点ごとに小さい円(通路の交点)か大きい円(待合・出発・到着ホール)を置いて通路でつなぐ。入口・出口はホールの搭乗ゲート、鍵はホールに。クリーン(白い古典 SF 風のドームホール、6つの窓と壁、ソファ、案内カウンター、窓の外に惑星・星・停泊中の宇宙船)とダーティ(暗く狭い宇宙船内のような部屋、機器・配線・ディスプレイ、小さな丸窓)の2様式 |
+| スペースポート `spaceport` | 惑星の軌道上の宇宙港。ランダムに散らした点を交差しない直線(1点に1〜4本)で結び、点ごとに小さい円(通路の交点)か大きい円(待合・出発・到着ホール)を置いて通路でつなぐ。入口・出口はホールの搭乗ゲート、鍵はホールに。クリーン(白い古典 SF 風のドームホール、6つの窓と壁、窓に向いた2列の湾曲ベンチと向かい合う花弁形・S字のベンチ、案内カウンター、窓のある通路、窓の外に星と停泊中の宇宙船)とダーティ(暗く狭い宇宙船内のような部屋、機器・ダクト・配管・配線・ディスプレイ、小さな丸窓)の2様式 |
 
 ## 操作
 
@@ -126,7 +126,7 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 | [`src/game/courtyardBuilder.ts`](src/game/courtyardBuilder.ts) | 中庭の 3D 化(様式別の列柱とアーチ、泉や水盤、植栽) |
 | [`src/game/desertBuilder.ts`](src/game/desertBuilder.ts) / [`terrain.ts`](src/game/terrain.ts) / [`desertFeatures.ts`](src/game/desertFeatures.ts) | 砂漠の 3D 化(2m 格子の高さ場、遠景の砂丘、オアシスとデッドフレイ) |
 | [`src/game/hotelBuilder.ts`](src/game/hotelBuilder.ts) / [`hotelScenery.ts`](src/game/hotelScenery.ts) / [`hotelTextures.ts`](src/game/hotelTextures.ts) / [`batch.ts`](src/game/batch.ts) | ホテルの 3D 化(客室の家具、廊下の自販機・観葉植物・絵、窓の外の夜の街/プールと海、看板や絨毯のテクスチャ) |
-| [`src/game/spaceportBuilder.ts`](src/game/spaceportBuilder.ts) / [`spaceportTextures.ts`](src/game/spaceportTextures.ts) | スペースポートの 3D 化(回転体のドームと窓、丸い通路、搭乗橋と宇宙船、LED の流れる案内サイン、カメラに追従する星空と惑星、読めない文字のテクスチャ) |
+| [`src/game/spaceportBuilder.ts`](src/game/spaceportBuilder.ts) / [`spaceportTextures.ts`](src/game/spaceportTextures.ts) | スペースポートの 3D 化(回転体のドームと窓、丸い通路、搭乗橋と宇宙船、LED の流れる案内サイン、カメラに追従する星空、読めない文字のテクスチャ) |
 | [`src/game/canalBuilder.ts`](src/game/canalBuilder.ts) / [`canalStyles.ts`](src/game/canalStyles.ts) / [`canalShapes.ts`](src/game/canalShapes.ts) / [`facades.ts`](src/game/facades.ts) | 水路都市の 3D 化(様式別の配色・素材、屋根、アーチ橋、ファサード) |
 | [`src/game/ps1.ts`](src/game/ps1.ts) | 描画パイプライン(低解像度ターゲット、頂点スナップ、アフィン風テクスチャ、15bit 減色とディザ)、手続きテクスチャ、空 |
 | [`src/game/geom.ts`](src/game/geom.ts) | 壁ローカル座標での箱・アーチ・板の配置、ジオメトリの結合 |

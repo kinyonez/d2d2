@@ -15,12 +15,11 @@ import {
   kioskScreen,
   ledBand,
   metalPanel,
-  planetTexture,
   terminalScreen,
 } from './spaceportTextures';
 
 /**
- * Space port (gen/spaceport.ts) in 3D, high above a planet.
+ * Space port (gen/spaceport.ts) in 3D, out among the stars.
  *
  * Clean: white and quiet, a 1960s film's idea of space travel. Domed halls whose rim rises from the
  * floor in one smooth curve, six window bays between six wall sectors, a thin white mullion now and
@@ -148,6 +147,34 @@ function collar(e: PortCorridor, prof: [number, number][], outerS: number, outer
   return alongCorridor(g, e, t, sgn);
 }
 
+/**
+ * An upright corridor wall at lateral offset s, y0..y1, tA..tB along, with rectangular holes
+ * [t0, t1, ya, yb]: the wall round them, and panes to glaze them.
+ */
+function wallStrip(e: PortCorridor, s: number, y0: number, y1: number, tA: number, tB: number, holes: [number, number, number, number][]): { solid: THREE.BufferGeometry; glazing: THREE.BufferGeometry } {
+  const sv: number[] = [];
+  const gv: number[] = [];
+  const quad = (out: number[], t0: number, t1: number, ya: number, yb: number) => {
+    if (t1 - t0 < 1e-4 || yb - ya < 1e-4) return;
+    out.push(s, ya, t0, s, ya, t1, s, yb, t1, s, ya, t0, s, yb, t1, s, yb, t0);
+  };
+  let t = tA;
+  for (const [h0, h1, ya, yb] of [...holes].sort((a, b) => a[0] - b[0])) {
+    quad(sv, t, h0, y0, y1);
+    quad(sv, h0, h1, y0, ya);
+    quad(sv, h0, h1, yb, y1);
+    quad(gv, h0, h1, ya, yb);
+    t = h1;
+  }
+  quad(sv, t, tB, y0, y1);
+  const make = (v: number[]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v.length ? v : [0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
+    return alongCorridor(g, e, 0);
+  };
+  return { solid: make(sv), glazing: make(gv) };
+}
+
 /** Plane w × h centred at (c, y), facing `dir` (horizontal unit vector). */
 function plane(c: Vec2, y: number, dir: Vec2, w: number, h: number): THREE.BufferGeometry {
   return new THREE.PlaneGeometry(w, h).rotateY(Math.atan2(dir.x, dir.z)).translate(c.x, y, c.z);
@@ -232,7 +259,7 @@ interface Ctx {
 
 // ---------------------------------------------------------------- outside
 
-/** Stars all round and the planet below, drawn first and following the camera. */
+/** Stars all round and a small sun, drawn first and following the camera. */
 function buildBackdrop(seed: number, track: Track): THREE.Group {
   const g = new THREE.Group();
   const rng = new Rng(seed).fork('backdrop');
@@ -256,26 +283,6 @@ function buildBackdrop(seed: number, track: Track): THREE.Group {
   stars.frustumCulled = false;
   g.add(stars);
 
-  // The planet fills much of the sky below, its limb just under the horizon on one side.
-  const yaw = rng.range(0, TAU);
-  const drop = 0.82; // radians below the horizon, to the centre
-  const d = 150;
-  const r = d * Math.sin(0.78);
-  const centre = new THREE.Vector3(Math.cos(yaw) * Math.cos(drop) * d, -Math.sin(drop) * d, Math.sin(yaw) * Math.cos(drop) * d);
-  const pm = track(new THREE.MeshLambertMaterial({ map: track(planetTexture(seed)), fog: false, depthWrite: false, emissive: 0x101820 }));
-  const planet = new THREE.Mesh(track(new THREE.SphereGeometry(r, 32, 20)), pm);
-  planet.position.copy(centre);
-  planet.rotation.set(0.3, rng.range(0, TAU), 0.2);
-  planet.renderOrder = -2;
-  planet.frustumCulled = false;
-  const halo = new THREE.Mesh(
-    track(new THREE.SphereGeometry(r * 1.035, 32, 20)),
-    track(new THREE.MeshBasicMaterial({ color: 0x7ab8ff, transparent: true, opacity: 0.22, side: THREE.BackSide, fog: false, depthWrite: false })),
-  );
-  halo.position.copy(centre);
-  halo.renderOrder = -2.5;
-  halo.frustumCulled = false;
-  g.add(halo, planet);
   // A small hard sun.
   const sun = new THREE.Mesh(track(new THREE.SphereGeometry(2.2, 8, 6)), track(new THREE.MeshBasicMaterial({ color: 0xfff8e8, fog: false, depthWrite: false })));
   sun.position.set(-0.4 * 170, 0.6 * 170, 0.5 * 170).normalize().multiplyScalar(170);
@@ -416,8 +423,22 @@ function buildClean(ctx: Ctx) {
     const cb = extra.circles[e.b];
     const tA = e.t0 - (ca.hall ? 0.35 : 0.05);
     const tB = e.t1 + (cb.hall ? 0.35 : 0.05);
-    batch.add(shellMat, tube(e, prof, tA, tB), WHITE);
-    const fl = new THREE.PlaneGeometry(2 * h - 0.7, tB - tA).rotateX(-Math.PI / 2);
+    // The tube without its upright walls; those are glazed, with a white mullion now and then.
+    batch.add(shellMat, tube(e, prof.slice(0, 5), tA, tB), WHITE);
+    batch.add(shellMat, tube(e, prof.slice(5, 14), tA, tB), WHITE);
+    batch.add(shellMat, tube(e, prof.slice(14), tA, tB), WHITE);
+    const panes: [number, number, number, number][] = [];
+    const run0 = tA + 0.9;
+    const run1 = tB - 0.9;
+    const np = Math.max(1, Math.round((run1 - run0) / 3.2));
+    const pl = (run1 - run0) / np;
+    for (let k = 0; k < np; k++) panes.push([run0 + k * pl + 0.12, run0 + (k + 1) * pl - 0.12, 0.55, H - 1.12]);
+    for (const s of [-1, 1]) {
+      const { solid, glazing } = wallStrip(e, s * h, 0.35, H - 1, tA, tB, panes);
+      batch.add(shellMat, solid, WHITE);
+      batch.add(glass, glazing);
+    }
+    const fl = new THREE.PlaneGeometry(2 * h - 0.6, tB - tA).rotateX(-Math.PI / 2);
     // (PlaneGeometry after rotateX lies in x/z: x across, z along — map through the corridor frame.)
     fl.translate(0, 0.002, 0);
     const flat = fl.clone();
@@ -434,7 +455,7 @@ function buildClean(ctx: Ctx) {
     ], tA, tB), 0xc8ccd2);
     // A light strip down the ceiling, a blue line along each wall.
     batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.34, 0.03, tB - tA - 0.8).translate(0, H - 0.03, (tA + tB) / 2), e, 0), 0xf6faff);
-    for (const s of [-1, 1]) batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.02, 0.05, tB - tA - 0.8).translate(s * (h - 0.03), 1.05, (tA + tB) / 2), e, 0), 0x4a8ae8);
+    for (const s of [-1, 1]) batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.02, 0.05, tB - tA - 0.8).translate(s * (h - 0.03), 0.45, (tA + tB) / 2), e, 0), 0x4a8ae8);
     // Frames round the mouths.
     if (ca.hall) batch.add(shellMat, collar(e, prof, h + 0.7, H + 0.7, tA, 0.3, -1), WHITE);
     else batch.add(shellMat, collar(e, prof, h + 0.12, H + 0.2, tA, 0.08, -1), WHITE);
@@ -649,20 +670,14 @@ function furnitureClean(ctx: Ctx, it: PortItem, paint: THREE.Material, glow: THR
       group.add(new THREE.Mesh(track(plane(sc, 1.3, it.face, 0.48, 0.42)), screen));
       break;
     }
-    case 'sofa': {
-      // Low and rounded: a white plinth, a long cushion, a curved back and rolled ends.
+    case 'seat': {
+      // One block of a curved bench: a recessed white plinth, the seat, a low back behind it.
+      // Blocks are laid edge to edge round the curve, so the bench reads as one bent piece.
       const w = it.w / 2;
       const d = it.d / 2;
-      batch.add(paint, B(-w + 0.1, w - 0.1, -d + 0.1, d - 0.15, 0, 0.12), WHITE);
-      batch.add(paint, B(-w, w, -d + 0.22, d, 0.12, 0.4), colour);
-      batch.add(paint, B(-w, w, -d, -d + 0.26, 0.12, 0.62), colour);
-      batch.add(paint, B(-w, w, -d - 0.02, -d + 0.18, 0.62, 0.78), colour);
-      const r = { x: -it.face.z, z: it.face.x };
-      for (const s of [-1, 1]) {
-        const ec = { x: it.c.x + r.x * s * (w - 0.02), z: it.c.z + r.z * s * (w - 0.02) };
-        const arm = new THREE.CylinderGeometry(0.2, 0.2, it.d - 0.04, 10).rotateX(Math.PI / 2).rotateY(Math.atan2(it.face.x, it.face.z)).translate(ec.x, 0.42, ec.z);
-        batch.add(paint, arm, colour);
-      }
+      batch.add(paint, B(-w, w, -d + 0.08, d - 0.1, 0, 0.1), WHITE);
+      batch.add(paint, B(-w, w, -d, d, 0.1, 0.42), colour);
+      batch.add(paint, B(-w, w, -d, -d + 0.2, 0.42, 0.8), colour);
       break;
     }
     case 'table': {
@@ -767,13 +782,27 @@ function buildDirty(ctx: Ctx) {
         batch.add(paint, plane(polar(c.c, c.R * Math.cos(da / 2) - 0.01, m), 1.6, { x: -Math.cos(m), z: -Math.sin(m) }, 0.7, 0.52), 0x1a1a1c);
         group.add(new THREE.Mesh(track(plane(sc, 1.6, { x: -Math.cos(m), z: -Math.sin(m) }, 0.6, 0.44)), rng.pick(screens)));
       }
-      // Pipes round the wall, broken at the corridors.
-      if (kind !== 'open')
-        [wallTop - 0.25, wallTop - 0.45].forEach((y, i) => {
-          const a = polar(c.c, c.R - 0.12 - i * 0.12, a0);
-          const b = polar(c.c, c.R - 0.12 - i * 0.12, a1);
-          batch.add(paint, rod(new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(b.x, y, b.z), 0.06 - i * 0.015, 6), PIPE[(c.id + i) % PIPE.length]);
+      // Pipes round the wall at several heights, broken at the corridors; risers here and there.
+      if (kind !== 'open') {
+        const levels: [number, number, number][] = [
+          [wallTop - 0.25, 0.12, 0.065],
+          [wallTop - 0.45, 0.24, 0.045],
+          [wallTop - 0.62, 0.14, 0.035],
+          [0.3, 0.12, 0.06],
+          [0.55, 0.22, 0.04],
+        ];
+        levels.forEach(([y, inset, r], i) => {
+          if (!c.hall && i > 2) return;
+          const a = polar(c.c, c.R - inset, a0);
+          const b = polar(c.c, c.R - inset, a1);
+          batch.add(paint, rod(new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(b.x, y, b.z), r, 6), PIPE[(c.id + i) % PIPE.length]);
         });
+        if (!gateNear(m) && rng.chance(c.hall ? 0.35 : 0.5)) {
+          const q = polar(c.c, c.R - 0.16, a0 + da * rng.range(0.2, 0.8));
+          batch.add(paint, new THREE.CylinderGeometry(0.06, 0.06, top, 6, 1, true).translate(q.x, top / 2, q.z), rng.pick(PIPE));
+          for (const y of [0.4, top - 0.4]) batch.add(paint, new THREE.CylinderGeometry(0.085, 0.085, 0.1, 6).translate(q.x, y, q.z), 0x2a2a2e);
+        }
+      }
     }
     group.add(new THREE.Mesh(track(new THREE.CircleGeometry(c.R, 32).rotateX(-Math.PI / 2).translate(c.c.x, 0, c.c.z)), floorMat));
     batch.add(paint, new THREE.CircleGeometry(c.R - chamfer, 32).rotateX(Math.PI / 2).translate(c.c.x, top, c.c.z), 0x202226);
@@ -788,6 +817,30 @@ function buildDirty(ctx: Ctx) {
       const q = polar(c.c, c.R - 0.1, rng.range(0, TAU));
       if (rimAt(c, Math.atan2(q.z - c.c.z, q.x - c.c.x)) === 'open') continue;
       batch.add(glow, new THREE.BoxGeometry(0.05, 0.05, 0.05).translate(q.x, rng.range(0.6, 2.2), q.z), rng.pick([0xff3020, 0xffa020, 0x30ff60]));
+    }
+    // Ducts and pipe bundles across the ceiling, along chords of the room.
+    const ducts = c.hall ? rng.int(2, 4) : 1;
+    for (let k = 0; k < ducts; k++) {
+      const ang = rng.range(0, Math.PI);
+      const off = rng.range(-0.5, 0.5) * (c.R - chamfer);
+      const half = Math.sqrt(Math.max(0.1, (c.R - chamfer - 0.1) ** 2 - off * off));
+      const dir = { x: Math.cos(ang), z: Math.sin(ang) };
+      const nrm = { x: -dir.z, z: dir.x };
+      const mid = { x: c.c.x + nrm.x * off, z: c.c.z + nrm.z * off };
+      if (k === 0 || rng.chance(0.5)) {
+        batch.add(paint, orientedBox(mid.x, mid.z, dir.x, dir.z, half, 0.28, top - 0.32, top - 0.02), 0x4a4c52);
+        for (let t = -half + 0.4; t < half; t += 0.8) {
+          const q = { x: mid.x + dir.x * t, z: mid.z + dir.z * t };
+          batch.add(paint, orientedBox(q.x, q.z, dir.x, dir.z, 0.03, 0.31, top - 0.35, top - 0.02), 0x34363c);
+        }
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const o = (i - 1) * 0.16;
+          const a = new THREE.Vector3(mid.x - dir.x * half + nrm.x * o, top - 0.12, mid.z - dir.z * half + nrm.z * o);
+          const b = new THREE.Vector3(mid.x + dir.x * half + nrm.x * o, top - 0.12, mid.z + dir.z * half + nrm.z * o);
+          batch.add(paint, rod(a, b, 0.05, 6), PIPE[(k + i) % PIPE.length]);
+        }
+      }
     }
     // Cables hanging from the ceiling in loose loops.
     for (let k = 0; k < (c.hall ? 5 : 1); k++) {
@@ -811,8 +864,28 @@ function buildDirty(ctx: Ctx) {
   for (const e of extra.corridors) {
     const tA = e.t0 - 0.05;
     const tB = e.t1 + 0.05;
-    batch.add(wallMat, tube(e, prof, tA, tB), DARK);
-    const fl = new THREE.PlaneGeometry(2 * h - 0.3, tB - tA).rotateX(-Math.PI / 2);
+    // Upright walls apart: they carry a small square port here and there.
+    batch.add(wallMat, tube(e, prof.slice(0, 2), tA, tB), DARK);
+    batch.add(wallMat, tube(e, prof.slice(2, 6), tA, tB), DARK);
+    batch.add(wallMat, tube(e, prof.slice(6), tA, tB), DARK);
+    for (const s of [-1, 1]) {
+      const ports: [number, number, number, number][] = [];
+      for (let t = tA + 1.35; t < tB - 1; t += 1.5) if (rng.chance(0.3)) ports.push([t - 0.2, t + 0.2, 1.3, 1.62]);
+      const { solid, glazing } = wallStrip(e, s * h, 0.15, H - 0.45, tA, tB, ports);
+      batch.add(wallMat, solid, DARK);
+      batch.add(glass, glazing);
+      for (const [p0, p1, y0, y1] of ports) {
+        // A thick frame round each port.
+        for (const [u0, u1, v0, v1] of [
+          [p0 - 0.06, p1 + 0.06, y0 - 0.06, y0],
+          [p0 - 0.06, p1 + 0.06, y1, y1 + 0.06],
+          [p0 - 0.06, p0, y0, y1],
+          [p1, p1 + 0.06, y0, y1],
+        ])
+          batch.add(paint, alongCorridor(new THREE.BoxGeometry(0.05, v1 - v0, u1 - u0).translate(s * (h - 0.025), (v0 + v1) / 2, (u0 + u1) / 2), e, 0), 0x6a6c70);
+      }
+    }
+    const fl = new THREE.PlaneGeometry(2 * h - 0.2, tB - tA).rotateX(-Math.PI / 2);
     const pos = fl.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) pos.setZ(i, (tA + tB) / 2 + pos.getZ(i));
     group.add(new THREE.Mesh(track(alongCorridor(fl, e, 0)), floorMat));
@@ -820,9 +893,26 @@ function buildDirty(ctx: Ctx) {
     const ribOut = prof.map(([s, y]) => [s * 1.0, y] as [number, number]);
     for (let t = tA + 0.6; t < tB - 0.4; t += 1.5)
       batch.add(paint, collar(e, ribOut.map(([s, y]) => [s * 0.93, y * 0.96] as [number, number]), h, H, t, 0.14, 1), 0x2a2c30);
-    for (const s of [-1, 1]) {
-      const pipe = new THREE.CylinderGeometry(0.07, 0.07, tB - tA, 6, 1, true).rotateX(Math.PI / 2).translate(s * (h - 0.25), H - 0.35, (tA + tB) / 2);
-      batch.add(paint, alongCorridor(pipe, e, 0), PIPE[(e.id + (s > 0 ? 1 : 0)) % PIPE.length]);
+    // Pipes all along both walls, high and low, clear of the ports; a duct down the ceiling;
+    // pipes crossing overhead.
+    const runs: [number, number, number][] = [
+      [h - 0.25, H - 0.35, 0.07],
+      [h - 0.12, H - 0.62, 0.05],
+      [h - 0.1, 1.05, 0.045],
+      [h - 0.1, 0.32, 0.06],
+      [h - 0.18, 0.55, 0.035],
+    ];
+    for (const s of [-1, 1])
+      runs.forEach(([lat, y, r], i) => {
+        if ((i + e.id + (s > 0 ? 1 : 0)) % 5 === 4) return;
+        const pipe = new THREE.CylinderGeometry(r, r, tB - tA, 6, 1, true).rotateX(Math.PI / 2).translate(s * lat, y, (tA + tB) / 2);
+        batch.add(paint, alongCorridor(pipe, e, 0), PIPE[(e.id + i + (s > 0 ? 2 : 0)) % PIPE.length]);
+      });
+    batch.add(paint, alongCorridor(new THREE.BoxGeometry(0.55, 0.22, tB - tA).translate(0.15, H - 0.13, (tA + tB) / 2), e, 0), 0x4a4c52);
+    for (let t = tA + 0.8; t < tB - 0.5; t += 0.75) batch.add(paint, alongCorridor(new THREE.BoxGeometry(0.6, 0.25, 0.05).translate(0.15, H - 0.13, t), e, 0), 0x3a3c42);
+    for (let t = tA + 1.1; t < tB - 1; t += rng.range(2.5, 4.5)) {
+      const cross = new THREE.CylinderGeometry(0.045, 0.045, 2 * h - 0.2, 6, 1, true).rotateZ(Math.PI / 2).translate(0, H - 0.42, t);
+      batch.add(paint, alongCorridor(cross, e, 0), rng.pick(PIPE));
     }
     const cable = new THREE.BoxGeometry(0.18, 0.08, tB - tA).translate(-h + 0.25, 0.04, (tA + tB) / 2);
     batch.add(paint, alongCorridor(cable, e, 0), 0x141416);
