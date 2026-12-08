@@ -75,11 +75,16 @@ export function addCourtyard(layout: StageLayout, style: CourtyardStyle, seed: n
   for (const sd of sides) {
     const edge = sd.horizontal ? (sd.out < 0 ? bounds.z0 : bounds.z1) : sd.out < 0 ? bounds.x0 : bounds.x1;
     if (Math.abs(sd.line - edge) < 1.5) continue;
+    // A side that already has a door is a way in already.
+    const across = (d: Vec2) => (sd.horizontal ? d.z : d.x);
+    const at = (d: Vec2) => (sd.horizontal ? d.x : d.z);
+    if (doors.some((d) => Math.abs(across(d) - sd.line) < 1 && at(d) > sd.lo && at(d) < sd.hi)) continue;
     const mid = (sd.lo + sd.hi) / 2;
     const offsets = [0];
     for (let k = 1; k * 0.5 < (sd.hi - sd.lo) / 2 - hw - 0.8; k++) offsets.push(k * 0.5, -k * 0.5);
     for (const o of offsets) {
-      const along = mid + o;
+      // Jambs on cell lines, so the portal is the middle of the hole actually bored.
+      const along = w.ox + Math.round((mid + o - hw - w.ox) / w.cell) * w.cell + hw;
       const pos = sd.horizontal ? { x: along, z: sd.line } : { x: sd.line, z: along };
       if (doors.some((d) => Math.hypot(d.x - pos.x, d.z - pos.z) < 2.5)) continue;
       const cut = bore(sd, along);

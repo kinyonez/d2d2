@@ -456,7 +456,15 @@ export function generatePalace(seed: number, params: Partial<PalaceParams> = {})
     hi = Math.floor(hi * 2) / 2;
     return lo <= hi ? [lo, hi] : null;
   };
-  const doorAlong = ([lo, hi]: [number, number]) => lo + doorRng.int(0, Math.round((hi - lo) * 2)) / 2;
+  /**
+   * A door centre in the range, nudged so the opening's jambs fall on cell lines: the carved hole is
+   * whole cells, and the portal (which the door surrounds are drawn round) must sit at its middle.
+   */
+  const doorAlong = ([lo, hi]: [number, number]) => {
+    const along = lo + doorRng.int(0, Math.round((hi - lo) * 2)) / 2;
+    const hw = p.doorWidth / 2;
+    return Math.round((along - hw) / p.cell) * p.cell + hw;
+  };
   const addPortal = (kind: Portal['kind'], a: number, b: number, pos: Vec2, normal: Vec2) =>
     portals.push({ id: portals.length, kind, a, b, pos, normal, width: p.doorWidth, height: p.doorHeight });
 

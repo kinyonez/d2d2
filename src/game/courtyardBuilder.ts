@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Courtyard, CourtyardStyle } from '../gen/courtyard';
-import type { Rect } from '../gen/types';
+import type { Rect, Vec2 } from '../gen/types';
 import { mergeAll } from './geom';
 import { decal, makeTexture, type Ps1Texture, type TextureKind } from './ps1';
 
@@ -69,17 +69,23 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
   // ---------- arches between neighbouring columns (none on the museum's pilotis)
   const spandrels: THREE.BufferGeometry[] = [];
   const n = c.columns.length;
-  let spring = roof;
+  const bays: [Vec2, Vec2, number][] = [];
   for (let i = 0; i < n && style !== 'museum'; i++) {
     const a = c.columns[i];
     const b = c.columns[(i + 1) % n];
     const collinear = Math.abs(a.x - b.x) < 1e-3 || Math.abs(a.z - b.z) < 1e-3;
     const s = Math.hypot(b.x - a.x, b.z - a.z);
-    if (!collinear || s < 0.8 || s > 6) continue;
+    if (collinear && s >= 0.8 && s <= 6) bays.push([a, b, s]);
+  }
+  const riseOf = (s: number) => (s / 2 - colHalf) * (style === 'islamic' ? 1.25 : 1);
+  // One springing line for the whole arcade, set by the ordinary (narrowest) bay so its crown
+  // clears the roof beam; a wider bay (a column left out before a door) gets a flatter arch under
+  // the same beam, never one that rises through it.
+  const minSpan = bays.length ? Math.min(...bays.map((x) => x[2])) : 0;
+  const spring = Math.max(1.8, roof - 0.25 - riseOf(minSpan));
+  for (const [a, b, s] of bays) {
     const r = s / 2 - colHalf;
-    const rise = style === 'islamic' ? r * 1.25 : r;
-    // Spring the arch so its crown clears the roof beam.
-    spring = Math.max(1.8, roof - 0.25 - rise);
+    const rise = Math.min(riseOf(s), roof - 0.2 - spring);
     const top = roof;
     const shape = new THREE.Shape();
     shape.moveTo(-s / 2, top);
@@ -245,18 +251,20 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
 }
 
 /**
- * Arch intrados from the left springing (-r, 0) to the right (r, 0): a semicircle, or a pointed
- * arch of two arcs of radius (r² + h²) / 2r meeting at the crown (0, h).
+ * Arch intrados from the left springing (-r, 0) to the right (r, 0): a semicircle (an ellipse when
+ * the rise is not r), or a pointed arch of two arcs of radius (r² + h²) / 2r meeting at the crown (0, h).
  */
 export function archCurve(r: number, rise: number, pointed: boolean, steps: number): [number, number][] {
   const out: [number, number][] = [];
   if (!pointed) {
     for (let k = 0; k <= steps; k++) {
       const a = Math.PI - (k / steps) * Math.PI;
-      out.push([r * Math.cos(a), r * Math.sin(a)]);
+      out.push([r * Math.cos(a), rise * Math.sin(a)]);
     }
     return out;
   }
+  // Two arcs through a crown lower than r would bulge above it: draw a taller arch and squash it.
+  if (rise < r * 1.1) return archCurve(r, r * 1.25, true, steps).map(([x, y]) => [x, (y * rise) / (r * 1.25)]);
   const R = (r * r + rise * rise) / (2 * r);
   const cx = -r + R; // centre of the left arc
   const end = Math.atan2(rise, -cx);
