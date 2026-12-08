@@ -3,7 +3,7 @@ import { Rng } from '../core/rng';
 
 /**
  * Canvas textures for the space port: lettering in an alphabet nobody can read (signs, boards,
- * screens, floor markings), and the planet the station circles.
+ * screens, floor markings) and the dirty style's metal.
  */
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -233,88 +233,5 @@ export function grating(): THREE.CanvasTexture {
   for (let y = 2; y < S; y += 8) for (let x = 2; x < S; x += 8) ctx.fillRect(x, y, 5, 5);
   const tex = finish(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
-
-/** The planet: banded seas and land, cloud swirls, equirectangular. */
-export function planetTexture(seed: number): THREE.CanvasTexture {
-  const W = 256;
-  const H = 128;
-  const [c, ctx] = canvas(W, H);
-  const rng = new Rng(seed);
-  const img = ctx.createImageData(W, H);
-  // Value noise on a coarse wrapping lattice.
-  const G = 16;
-  const lat = Array.from({ length: G * G }, () => rng.next());
-  const val = (u: number, v: number) => {
-    const x = u * G;
-    const y = v * G;
-    const x0 = Math.floor(x);
-    const y0 = Math.floor(y);
-    const fx = x - x0;
-    const fy = y - y0;
-    const at = (i: number, j: number) => lat[(((j % G) + G) % G) * G + (((i % G) + G) % G)];
-    const sx = fx * fx * (3 - 2 * fx);
-    const sy = fy * fy * (3 - 2 * fy);
-    return (at(x0, y0) * (1 - sx) + at(x0 + 1, y0) * sx) * (1 - sy) + (at(x0, y0 + 1) * (1 - sx) + at(x0 + 1, y0 + 1) * sx) * sy;
-  };
-  const kind = rng.int(0, 2);
-  const palettes: [number, number, number][][] = [
-    // Earth-like: deep sea, shallows, land, desert.
-    [
-      [18, 46, 110],
-      [40, 92, 150],
-      [70, 110, 60],
-      [170, 150, 100],
-    ],
-    // Ochre desert world.
-    [
-      [120, 70, 40],
-      [170, 110, 60],
-      [210, 160, 100],
-      [235, 210, 170],
-    ],
-    // Pale blue ice-and-ocean world.
-    [
-      [40, 80, 130],
-      [90, 140, 180],
-      [180, 210, 225],
-      [240, 245, 250],
-    ],
-  ];
-  const pal = palettes[kind];
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const u = x / W;
-      const v = y / H;
-      let n = 0;
-      let amp = 0.5;
-      let f = 1;
-      for (let o = 0; o < 4; o++) {
-        n += val(u * f, v * f * 0.5 + o * 0.37) * amp;
-        amp *= 0.5;
-        f *= 2;
-      }
-      const band = 0.08 * Math.sin(v * Math.PI * 7 + n * 3);
-      const t = Math.max(0, Math.min(0.999, n + band));
-      const k = Math.floor(t * pal.length);
-      let [r, g, b] = pal[k];
-      // Clouds and polar caps.
-      const cloud = Math.max(0, val(u * 4 + 3.1, v * 3) - 0.62) * 3;
-      const polar = Math.max(0, Math.abs(v - 0.5) * 2 - 0.82) * 6;
-      const w = Math.min(1, cloud + polar);
-      r = r * (1 - w) + 245 * w;
-      g = g * (1 - w) + 245 * w;
-      b = b * (1 - w) + 250 * w;
-      const i = (y * W + x) * 4;
-      img.data[i] = r;
-      img.data[i + 1] = g;
-      img.data[i + 2] = b;
-      img.data[i + 3] = 255;
-    }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
   return tex;
 }

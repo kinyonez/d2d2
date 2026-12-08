@@ -66,7 +66,7 @@ export const SPACEPORT_PARAMS: Record<SpaceportStyle, SpaceportParams> = {
     spacing: 36,
     corridorW: 3.2,
     nodeR: 2.4,
-    hallR: [13, 17],
+    hallR: [14, 19],
     gap: 6,
     clear: 1.5,
     frame: 0.6,
@@ -152,7 +152,7 @@ export interface PortCorridor {
   t1: number;
 }
 
-export type PortItemKind = 'counter' | 'kiosk' | 'sofa' | 'table' | 'rack' | 'console' | 'core';
+export type PortItemKind = 'counter' | 'kiosk' | 'seat' | 'table' | 'rack' | 'console' | 'core';
 
 /** Furniture: a footprint w (across) × d (along `face`) centred on c; round ones use w as diameter. */
 export interface PortItem {
@@ -514,13 +514,22 @@ export function generateSpaceport(seed: number, style?: SpaceportStyle): StageLa
       if (inside) walkable.set(x, z, 0);
     });
   }
+  // Bits of floor shut in by furniture (inside a ring of benches, behind a row) are not floor; any
+  // larger split fails.
+  const comps = labelComponents(walkable);
+  const main = comps.sizes.indexOf(Math.max(...comps.sizes));
+  for (let i = 0; i < walkable.data.length; i++) {
+    const k = comps.labels[i];
+    if (k < 0 || k === main) continue;
+    if (comps.sizes[k] > 60) throw new GenerationError('spaceport floor split');
+    walkable.data[i] = 0;
+  }
   const occluder = label.like(Uint8Array);
   const ground = label.like(Uint8Array);
   for (let i = 0; i < label.data.length; i++) {
     occluder.data[i] = label.data[i] < 0 ? 1 : 0;
     ground.data[i] = walkable.data[i] ? (st === 'dirty' ? Ground.Bridge : Ground.StoneFloor) : Ground.None;
   }
-  if (labelComponents(walkable).sizes.length !== 1) throw new GenerationError('spaceport floor split');
 
   // ---------- portals
   const portals: Portal[] = [];
@@ -605,7 +614,7 @@ function aisles(c: PortCircle, p: SpaceportParams): { angle: number; halfW: numb
 function furnishClean(c: PortCircle, ci: number, p: SpaceportParams, items: PortItem[], rng: Rng) {
   const ais = aisles(c, p);
   const blockedAt = (a: number, r: number, extra: number) => ais.some((x) => angleGap(a, x.angle) * r < x.halfW + extra);
-  const fits = (q: Vec2, r: number) => items.every((it) => it.circle !== ci || dist(it.c, q) > r + Math.max(it.w, it.d) / 2 + 1.1);
+  const fits = (q: Vec2, r: number) => items.every((it) => it.circle !== ci || dist(it.c, q) > r + Math.max(it.w, it.d) / 2 + 0.8);
   // The information counter in the middle, kiosks round it.
   items.push({ kind: 'counter', c: c.c, face: { x: 0, z: 1 }, w: 4.4, d: 4.4, round: true, circle: ci });
   const nk = rng.int(4, 6);
@@ -615,31 +624,77 @@ function furnishClean(c: PortCircle, ci: number, p: SpaceportParams, items: Port
     const q = polar(c.c, 4.4, a);
     items.push({ kind: 'kiosk', c: q, face: { x: Math.cos(a), z: Math.sin(a) }, w: 0.7, d: 0.5, circle: ci });
   }
-  // Rows of sofas facing each window bay.
-  const rs = c.R - p.inset - 1.7;
+  // Two rows of curved benches facing each window bay, following the rim, broken for ways through.
+  const r1 = c.R - p.inset - 1.6;
+  const r2 = r1 - 1.9;
   for (const run of c.rim) {
     if (run.kind !== 'window') continue;
-    const arc = (run.a1 - run.a0) * rs;
-    const n = Math.floor((arc - 1.2) / 2.9);
-    for (let k = 0; k < n; k++) {
-      const a = run.a0 + ((k + 0.5) / n) * (run.a1 - run.a0);
-      if (blockedAt(a, rs, 1.2)) continue;
-      items.push({ kind: 'sofa', c: polar(c.c, rs, a), face: { x: Math.cos(a), z: Math.sin(a) }, w: 2.1, d: 0.9, circle: ci });
-    }
+    [r1, r2].forEach((r, row) => {
+      const m = 0.9 / r;
+      const a0 = run.a0 + m;
+      const a1 = run.a1 - m;
+      const piece = 4.6 / r;
+      const gap = 1.4 / r;
+      // The back row's breaks fall between the front row's.
+      let a = a0 + (row ? (piece + gap) / 2 - gap : 0);
+      if (a < a0) a = a0;
+      while (a < a1 - 1 / r) {
+        const b = Math.min(a1, a + piece);
+        if (!ais.some((x) => angleGap((a + b) / 2, x.angle) * r < x.halfW + 1.5)) bench(items, ci, c.c, r, a, b, false);
+        a = b + gap;
+      }
+    });
   }
-  // Lounges between the counter and the window rows: two sofas facing over a low table.
+  // Lounges between the counter and the window rows: benches curved round a low table, facing in
+  // (a ring of two or three petals), or an S whose two lobes face in turn.
   const groups = rng.int(2, 4);
-  for (let g = 0, tries = 0; g < groups && tries < 40; tries++) {
+  for (let g = 0, tries = 0; g < groups && tries < 60; tries++) {
     const a = rng.range(0, TAU);
-    const r = rng.range(7, Math.max(7.2, rs - 3.2));
-    if (blockedAt(a, r, 2.2)) continue;
+    const rr = rng.range(1.4, 1.8);
+    const s = rng.chance(0.4);
+    // (An S lies along the rim, so it is no deeper than a ring, only longer.)
+    const deep = rr + 0.8;
+    const reach = s ? 2 * rr + 0.8 : deep;
+    const r = rng.range(5.2 + deep, Math.max(5.4 + deep, r2 - 1.1 - deep));
+    if (blockedAt(a, r, reach)) continue;
     const q = polar(c.c, r, a);
-    if (!fits(q, 2.2)) continue;
-    const axis = rng.chance(0.5) ? { x: Math.cos(a), z: Math.sin(a) } : { x: -Math.sin(a), z: Math.cos(a) };
-    items.push({ kind: 'table', c: q, face: axis, w: 1.0, d: 1.0, round: true, circle: ci });
-    for (const s of [-1, 1])
-      items.push({ kind: 'sofa', c: { x: q.x + axis.x * s * 1.45, z: q.z + axis.z * s * 1.45 }, face: { x: -axis.x * s, z: -axis.z * s }, w: 2.1, d: 0.9, circle: ci });
+    if (!fits(q, reach)) continue;
+    const phi = s ? a + Math.PI / 2 : rng.range(0, TAU);
+    if (s) {
+      const e = { x: Math.cos(phi), z: Math.sin(phi) };
+      const A = { x: q.x - e.x * rr, z: q.z - e.z * rr };
+      const B = { x: q.x + e.x * rr, z: q.z + e.z * rr };
+      bench(items, ci, A, rr, phi - Math.PI, phi, true);
+      // The second lobe bends the other way: it runs round B on the opposite side.
+      bench(items, ci, B, rr, phi, phi + Math.PI, true);
+      for (const t of [A, B]) items.push({ kind: 'table', c: t, face: e, w: 0.8, d: 0.8, round: true, circle: ci });
+    } else {
+      const k = rng.int(2, 3);
+      const gapA = 1.3 / rr;
+      for (let i = 0; i < k; i++) {
+        const b0 = phi + (i / k) * TAU + gapA / 2;
+        bench(items, ci, q, rr, b0, b0 + TAU / k - gapA, true);
+      }
+      items.push({ kind: 'table', c: q, face: { x: 1, z: 0 }, w: 0.9, d: 0.9, round: true, circle: ci });
+    }
     g++;
+  }
+}
+
+/**
+ * A curved bench round centre `o` at radius r from angle a0 to a1 (radians), as short straight
+ * seat blocks laid edge to edge; sitters face the centre (`inward`) or away from it.
+ */
+function bench(items: PortItem[], ci: number, o: Vec2, r: number, a0: number, a1: number, inward: boolean) {
+  const d = 0.75;
+  const n = Math.max(1, Math.ceil(((a1 - a0) * r) / 0.55));
+  const step = (a1 - a0) / n;
+  for (let k = 0; k < n; k++) {
+    const a = a0 + (k + 0.5) * step;
+    const out = { x: Math.cos(a), z: Math.sin(a) };
+    // Wide enough at the outer edge that neighbours meet.
+    const w = Math.abs(step) * (r + d / 2) + 0.02;
+    items.push({ kind: 'seat', c: polar(o, r, a), face: inward ? { x: -out.x, z: -out.z } : out, w, d, circle: ci });
   }
 }
 
