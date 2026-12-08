@@ -312,7 +312,8 @@ function hallProfile(R: number, p: SpaceportExtra['params']): { profile: [number
     const u = i / 8;
     out.push([rE * (1 - u), yE + (crown - yE) * (1 - (1 - u) * (1 - u))]);
   }
-  return { profile: out, glassTop: p.wallH + s * Math.sin(Math.PI / 4), crown };
+  // The glazing stops below the top of the upright wall, short of the curve into the dome.
+  return { profile: out, glassTop: p.wallH - 0.7, crown };
 }
 
 function corridorProfileClean(h: number, H: number): [number, number][] {
@@ -427,18 +428,17 @@ function buildClean(ctx: Ctx) {
     batch.add(shellMat, tube(e, prof.slice(0, 5), tA, tB), WHITE);
     batch.add(shellMat, tube(e, prof.slice(5, 14), tA, tB), WHITE);
     batch.add(shellMat, tube(e, prof.slice(14), tA, tB), WHITE);
-    const panes: [number, number, number, number][] = [];
-    const run0 = tA + 0.9;
-    const run1 = tB - 0.9;
-    const np = Math.max(1, Math.round((run1 - run0) / 3.2));
-    const pl = (run1 - run0) / np;
-    for (let k = 0; k < np; k++) panes.push([run0 + k * pl + 0.12, run0 + (k + 1) * pl - 0.12, 0.55, H - 1.12]);
+    // Small windows, few and far between, placed independently on each side.
+    const wr = new Rng(layout.seed + e.id * 131);
     for (const s of [-1, 1]) {
-      const { solid, glazing } = wallStrip(e, s * h, 0.35, H - 1, tA, tB, panes);
+      const panes: [number, number, number, number][] = [];
+      for (let t = tA + wr.range(1.2, 4); t + 1.0 < tB - 1.2; t += wr.range(4.5, 8.5)) if (wr.chance(0.8)) panes.push([t, t + 1.0, 1.0, 1.75]);
+      // (A little past the cove and the vault, behind them, so no crack shows at the joins.)
+      const { solid, glazing } = wallStrip(e, s * h, 0.28, H - 0.93, tA, tB, panes);
       batch.add(shellMat, solid, WHITE);
       batch.add(glass, glazing);
     }
-    const fl = new THREE.PlaneGeometry(2 * h - 0.6, tB - tA).rotateX(-Math.PI / 2);
+    const fl = new THREE.PlaneGeometry(2 * h - 0.4, tB - tA).rotateX(-Math.PI / 2);
     // (PlaneGeometry after rotateX lies in x/z: x across, z along — map through the corridor frame.)
     fl.translate(0, 0.002, 0);
     const flat = fl.clone();
