@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PalaceExtra } from '../gen/palace';
 import type { StageLayout } from '../gen/types';
 import { buildCourtyard } from './courtyardBuilder';
-import { mergeAll, wallBox, wallFrame } from './geom';
+import { mergeAll, wallBox, wallFrame, type WallFrame } from './geom';
 import type { BuiltLevel } from './level';
 import { buildShell, courtyardOf, regionRect } from './palaceBuilder';
 import { doorFaces, wallRuns } from './palaceDecor';
@@ -61,33 +61,54 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
   const stucco: THREE.BufferGeometry[] = [];
   const muqarnas: THREE.BufferGeometry[] = [];
 
+  const H = extra.doorHeight;
+  /**
+   * Heights of a wall's upper bands: the inscription band b0..b1, then muqarnas up to the ceiling
+   * (none in the courtyard, whose band runs just under the walk's roof). The band never starts below
+   * a door's top, so in a low corridor it runs level with the openings instead of crossing them.
+   */
+  const bandsOf = (region: number) => {
+    const ceil = ceilingOf(region);
+    if (region === court?.region) {
+      const top = Math.min(ceil, 3.6);
+      return { ceil, b0: top - 0.35, b1: top - 0.1, muqarnas: false };
+    }
+    const b0 = Math.max(ceil - 1.1, H);
+    return { ceil, b0, b1: b0 + 0.25, muqarnas: true };
+  };
+  /** Carved stucco from y0 up to the band, the band, and tiers of muqarnas, over u0..u1 of a wall face. */
+  const upper = (f: WallFrame, u0: number, u1: number, y0: number, region: number) => {
+    const { ceil, b0, b1, muqarnas: mq } = bandsOf(region);
+    if (b0 - y0 > 0.14) stucco.push(wallBox(f, u0, u1, y0, b0, 0, 0.025));
+    cobalt.push(wallBox(f, u0, u1, b0, b1, 0, 0.04));
+    if (!mq) return;
+    // Three tiers of corbels, each a little deeper and offset half a step.
+    const th = (ceil - b1) / 3;
+    for (let k = 0; k < 3; k++) {
+      const y = b1 + k * th;
+      const d = 0.08 + k * 0.1;
+      const off = (k % 2) * 0.15;
+      for (let u = u0 + 0.05 + off; u + 0.18 < u1; u += 0.3) muqarnas.push(wallBox(f, u, u + 0.18, y, y + th, 0, d));
+      muqarnas.push(wallBox(f, u0, u1, y + th - 0.06, y + th, 0, d - 0.04));
+    }
+  };
+
   // ---------- walls: tile dado, carved stucco, inscription band, muqarnas
   for (const run of wallRuns(layout)) {
     const { f, len } = wallFrame(run.p, run.q, run.n);
-    const ceil = ceilingOf(run.region);
-    const isCourt = run.region === court?.region;
     tile.push(wallBox(f, 0, len, 0, 1.3, 0, 0.03));
     cobalt.push(wallBox(f, 0, len, 1.3, 1.42, 0, 0.045));
     gold.push(wallBox(f, 0, len, 1.42, 1.46, 0, 0.05));
-    const top = isCourt ? Math.min(ceil, 3.6) : ceil;
-    if (top - 1.1 > 1.6) stucco.push(wallBox(f, 0, len, 1.46, top - 1.1, 0, 0.025));
-    cobalt.push(wallBox(f, 0, len, top - 1.1, top - 0.85, 0, 0.04));
-    if (isCourt) continue;
-    // Three tiers of corbels, each a little deeper and offset half a step.
-    for (let k = 0; k < 3; k++) {
-      const y0 = ceil - 0.85 + k * 0.28;
-      const d = 0.08 + k * 0.1;
-      const off = (k % 2) * 0.15;
-      for (let u = 0.05 + off; u + 0.18 < len; u += 0.3) muqarnas.push(wallBox(f, u, u + 0.18, y0, y0 + 0.28, 0, d));
-      muqarnas.push(wallBox(f, 0, len, y0 + 0.22, y0 + 0.28, 0, d - 0.04));
-    }
+    upper(f, 0, len, 1.46, run.region);
   }
 
-  // ---------- doors: a tiled alfiz frame round the opening and carved spandrels over it
-  const H = extra.doorHeight;
-  for (const { f, len, ceil } of doorFaces(layout)) {
-    const top = Math.min(H + 0.9, ceil - 0.9);
-    if (top - H < 0.3) continue;
+  // ---------- doors: a tiled alfiz frame round the opening and carved spandrels over it; the wall
+  // runs stop at the opening, so the bands above it are carried across here.
+  for (const { f, len, region } of doorFaces(layout)) {
+    const top = Math.min(H + 0.9, bandsOf(region).b0);
+    const framed = top - H >= 0.3;
+    upper(f, 0, len, framed ? top : H, region);
+    if (!framed) continue;
     const b = 0.16;
     tile.push(wallBox(f, -0.45, -0.45 + b, 0, top, 0, 0.06));
     tile.push(wallBox(f, len + 0.45 - b, len + 0.45, 0, top, 0, 0.06));

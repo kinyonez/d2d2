@@ -189,12 +189,12 @@ export function wallRuns(layout: StageLayout): WallRun[] {
   return runs;
 }
 
-/** Both wall faces of every door: a frame on the face (u along the opening from 0 to len), and the ceiling height there. */
-export function doorFaces(layout: StageLayout): { f: WallFrame; len: number; ceil: number }[] {
+/** Both wall faces of every door: a frame on the face (u along the opening from 0 to len), the region it faces and the ceiling height there. */
+export function doorFaces(layout: StageLayout): { f: WallFrame; len: number; ceil: number; region: number }[] {
   const extra = layout.extra as unknown as PalaceExtra;
   const door = extra.doorway;
   const c = door.cell;
-  const out: { f: WallFrame; len: number; ceil: number }[] = [];
+  const out: { f: WallFrame; len: number; ceil: number; region: number }[] = [];
   for (const portal of layout.portals) {
     if (portal.kind !== 'door') continue;
     const n = portal.normal;
@@ -210,7 +210,7 @@ export function doorFaces(layout: StageLayout): { f: WallFrame; len: number; cei
       const q = { x: face.x + t.x * hw, z: face.z + t.z * hw };
       const { f, len } = wallFrame(p, q, out2);
       const region = layout.regionMap.get(layout.regionMap.cx(face.x + out2.x * 0.3), layout.regionMap.cz(face.z + out2.z * 0.3));
-      out.push({ f, len, ceil: layout.regions[region]?.ceiling ?? 3.2 });
+      out.push({ f, len, ceil: layout.regions[region]?.ceiling ?? 3.2, region });
     }
   }
   return out;
