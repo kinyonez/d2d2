@@ -50,6 +50,8 @@ export function surfaceOf(ground: number): StepSurface | null {
 }
 
 const MUSIC_VOLUME = 0.35;
+/** Length of the cat's short meow (looking back), seconds. */
+const SHORT_MEOW = 0.45;
 const SETTINGS_KEY = 'd2d2.volume';
 
 /** Player volume settings, 0..1 each (kept in localStorage when it is available). */
@@ -204,9 +206,10 @@ export class Sfx {
   /**
    * The cat: one of the `meow` samples (効果音ラボ), quieter with distance and panned (-1 left … 1
    * right) to where the cat is. Synthesised (a buzzy tone through two moving formants) only when the
-   * samples aren't there (a build without the private audio).
+   * samples aren't there (a build without the private audio). `short`: a quick "mew" (the cat
+   * looking back): the shortest take, cut off with a fade after SHORT_MEOW seconds.
    */
-  meow(gain = 0.6, pan = 0): void {
+  meow(gain = 0.6, pan = 0, short = false): void {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     const out = ctx.createStereoPanner();
@@ -214,17 +217,24 @@ export class Sfx {
     out.connect(this.sfxBus ?? this.master);
     const list = this.manifest.meow?.filter((f) => this.buffers.has(f));
     if (list?.length) {
+      const bufs = list.map((f) => this.buffers.get(f)!);
       const src = ctx.createBufferSource();
-      src.buffer = this.buffers.get(list[Math.floor(Math.random() * list.length)])!;
-      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      src.buffer = short ? bufs.reduce((a, b) => (b.duration < a.duration ? b : a)) : bufs[Math.floor(Math.random() * bufs.length)];
+      src.playbackRate.value = (short ? 1.06 : 0.94) + Math.random() * 0.12;
       const g = ctx.createGain();
-      g.gain.value = gain;
+      const t = ctx.currentTime;
+      g.gain.setValueAtTime(gain, t);
+      if (short) {
+        g.gain.setValueAtTime(gain, t + SHORT_MEOW - 0.12);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + SHORT_MEOW);
+      }
       src.connect(g).connect(out);
-      src.start();
+      src.start(t);
+      if (short) src.stop(t + SHORT_MEOW + 0.02);
       return;
     }
     const t = this.now() + 0.01;
-    const dur = 0.55 + Math.random() * 0.3;
+    const dur = short ? 0.3 + Math.random() * 0.1 : 0.55 + Math.random() * 0.3;
     const f0 = 560 * (0.9 + Math.random() * 0.2);
     const o = ctx.createOscillator();
     o.type = 'sawtooth';

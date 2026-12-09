@@ -410,16 +410,16 @@ export class Game {
     const doorPath = [local(w / 2 - 0.08, 0.75), local(w / 2 - 0.07, 0.1), local(w / 2 - 0.15, -0.3)];
     const model = new CatModel();
     root.add(model.root);
-    return new CatChase(model, path, doorPath, level.groundAt, { meow: (at, loud) => this.meowFrom(at, loud) }, spawn.pos);
+    return new CatChase(model, path, doorPath, level.groundAt, { meow: (at, loud, short) => this.meowFrom(at, loud, short) }, spawn.pos);
   }
 
   /** A meow from `at`: quieter with distance, panned to where the cat is. */
-  private meowFrom(at: Vec2, loud: boolean) {
+  private meowFrom(at: Vec2, loud: boolean, short = false) {
     const p = this.player.pos;
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     const right = { x: Math.cos(this.player.yaw), z: Math.sin(this.player.yaw) };
     const pan = d > 0.01 ? ((at.x - p.x) * right.x + (at.z - p.z) * right.z) / d : 0;
-    this.sfx.meow((loud ? 0.7 : 0.45) / (1 + d / 8), pan * 0.8);
+    this.sfx.meow((loud ? 0.7 : 0.45) / (1 + d / 8), pan * 0.8, short);
   }
 
   private unloadStage() {

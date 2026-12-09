@@ -259,7 +259,8 @@ const DOOR_SPEED = 2.2;
 export type CatState = 'intro' | 'walk' | 'wait' | 'door' | 'gone';
 
 export interface CatEvents {
-  meow(at: Vec2, loud: boolean): void;
+  /** `short`: the quick mew when it stops and looks back. */
+  meow(at: Vec2, loud: boolean, short?: boolean): void;
 }
 
 export class CatChase {
@@ -345,7 +346,7 @@ export class CatChase {
         look = this.lookAt(player);
         this.meowIn -= dt;
         if (this.meowIn <= 0) {
-          this.events.meow(this.pos, d < 12);
+          this.events.meow(this.pos, d < 12, true);
           this.meowIn = 4 + Math.random() * 3;
         }
         if (atEnd ? d < CAT_RESUME + 0.8 : d < CAT_RESUME || ahead) this.state = atEnd ? 'door' : 'walk';

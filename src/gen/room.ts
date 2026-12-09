@@ -71,6 +71,8 @@ export interface WallOpening {
   /** Window sill and head (glass from the sill to the head; default: floor to ceiling). */
   sill?: number;
   head?: number;
+  /** Grey curtains drawn shut, or white lace over the glass (the outside shows through). */
+  curtain?: 'drape' | 'lace';
 }
 
 /** A straight wall face. `out` points from the room into the wall. */
@@ -78,7 +80,7 @@ export interface RoomWall {
   a: Vec2;
   b: Vec2;
   out: Vec2;
-  openings: { kind: OpeningKind; a: number; b: number; sill?: number; head?: number }[];
+  openings: { kind: OpeningKind; a: number; b: number; sill?: number; head?: number; curtain?: 'drape' | 'lace' }[];
 }
 
 export type RoomItemKind =
@@ -213,7 +215,7 @@ function furniture(): RoomItem[] {
 /** Wall faces with their openings (drawing units, t along the wall from a). */
 function walls(): RoomWall[] {
   const w = (ax: number, ay: number, bx: number, by: number, out: Vec2, openings: WallOpening[] = []): RoomWall => {
-    return { a: P(ax, ay), b: P(bx, by), out, openings: openings.map((o) => ({ kind: o.kind, a: o.t0 * SCALE, b: o.t1 * SCALE, sill: o.sill, head: o.head })) };
+    return { a: P(ax, ay), b: P(bx, by), out, openings: openings.map((o) => ({ kind: o.kind, a: o.t0 * SCALE, b: o.t1 * SCALE, sill: o.sill, head: o.head, curtain: o.curtain })) };
   };
   // Openings are given as offsets from the wall's start point `a` (drawing units).
   return [
@@ -223,19 +225,19 @@ function walls(): RoomWall[] {
     w(500, 210, 600, 210, N),
     // East: three floor-to-ceiling windows.
     w(600, 210, 600, 630, E, [
-      { kind: 'glass', t0: 210.58 - 210, t1: 310 - 210 },
-      { kind: 'glass', t0: 374.95 - 210, t1: 454.95 - 210 },
-      { kind: 'glass', t0: 494.5 - 210, t1: 605.5 - 210 },
+      { kind: 'glass', t0: 210.58 - 210, t1: 310 - 210, curtain: 'lace' },
+      { kind: 'glass', t0: 374.95 - 210, t1: 454.95 - 210, curtain: 'lace' },
+      { kind: 'glass', t0: 494.5 - 210, t1: 605.5 - 210, curtain: 'lace' },
     ]),
     w(600, 630, 550, 630, S),
     w(550, 630, 550, 690, E),
     // South: the glass door to the veranda.
-    w(550, 690, 390, 690, S, [{ kind: 'glass', t0: 550 - 524.5, t1: 550 - 418.58, head: 2.05 }]),
+    w(550, 690, 390, 690, S, [{ kind: 'glass', t0: 550 - 524.5, t1: 550 - 418.58, head: 2.05, curtain: 'drape' }]),
     w(390, 690, 390, 650, W),
     w(390, 650, 380, 650, S),
     w(380, 650, 380, 690, E),
     // The desk alcove: a window from the desk top to the ceiling.
-    w(380, 690, 280, 690, S, [{ kind: 'window', t0: 380 - 375, t1: 380 - 295, sill: 0.75 }]),
+    w(380, 690, 280, 690, S, [{ kind: 'window', t0: 380 - 375, t1: 380 - 295, sill: 0.75, curtain: 'drape' }]),
     w(280, 690, 280, 650, W),
     w(280, 650, 230, 650, S),
     w(230, 650, 230, 600, W),

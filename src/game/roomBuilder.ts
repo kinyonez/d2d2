@@ -63,6 +63,7 @@ export function buildRoom(layout: StageLayout): BuiltLevel & { screens: RoomScre
 
   const paint = track(new THREE.MeshLambertMaterial({ vertexColors: true }));
   const glow = track(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const lace = track(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
   const leafMat = track(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   const woodTex = track(makeTexture('wood', 41));
   const wood = track(new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -122,15 +123,22 @@ export function buildRoom(layout: StageLayout): BuiltLevel & { screens: RoomScre
         const mid = (c.u0 + c.u1) / 2;
         batch.add(paint, wallBox(f, mid - 0.025, mid + 0.025, sill, top, 0.03, 0.1), fc);
         batch.add(glass, wallPlane(f, (c.u0 + c.u1) / 2, (sill + top) / 2, 0.06, c.u1 - c.u0, top - sill));
-        // Curtains gathered at both sides (not over the desk).
-        if (c.o.kind === 'glass') {
-          const cc = 0xd8d0c0;
-          for (const [a0, a1] of [
-            [c.u0 - 0.22, c.u0 + 0.06],
-            [c.u1 - 0.06, c.u1 + 0.22],
-          ])
-            for (let k = 0, uu = a0; uu < a1 - 0.01; uu += 0.07, k++) batch.add(paint, wallBox(f, uu, Math.min(a1, uu + 0.07), 0.03, H - 0.06, -0.14 + (k % 2) * 0.03, -0.08 + (k % 2) * 0.03), cc);
-          batch.add(paint, wallBox(f, c.u0 - 0.25, c.u1 + 0.25, H - 0.07, H - 0.03, -0.14, -0.06), 0xb0aca4);
+        // Curtains across the whole opening, pleated: grey and shut (the veranda door, the desk
+        // window), or white lace the city shows through (the east windows).
+        const cu = c.o.curtain;
+        if (cu) {
+          const a0 = c.o.kind === 'window' ? c.u0 + 0.005 : c.u0 - 0.08;
+          const a1 = c.o.kind === 'window' ? c.u1 - 0.005 : c.u1 + 0.08;
+          const bottom = cu === 'drape' ? sill + 0.02 : 0.02;
+          const ctop = H - 0.07;
+          for (let k = 0, uu = a0; uu < a1 - 0.01; uu += 0.07, k++) {
+            const w7 = Math.min(a1, uu + 0.07) - uu;
+            // (Over the desk the curtain hangs inside the window reveal, clear of the displays.)
+            const dd = c.o.kind === 'window' ? 0.045 - (k % 2) * 0.02 : -0.08 - (k % 2) * 0.035;
+            if (cu === 'drape') batch.add(paint, wallBox(f, uu, uu + w7, bottom, ctop, dd - 0.02, dd), k % 2 ? 0x7a7c80 : 0x8a8c90);
+            else batch.add(lace, wallPlane(f, uu + w7 / 2, (bottom + ctop) / 2, dd, w7, ctop - bottom), k % 2 ? 0xf4f4f0 : 0xffffff);
+          }
+          if (c.o.kind !== 'window') batch.add(paint, wallBox(f, a0 - 0.03, a1 + 0.03, ctop, ctop + 0.04, -0.15, -0.06), 0xb0aca4);
         }
       }
       u = c.u1;
@@ -342,7 +350,7 @@ export function buildRoom(layout: StageLayout): BuiltLevel & { screens: RoomScre
         for (const su of [-1, 1]) for (const sv of [0.04, d - 0.04]) batch.add(paint, L.lbox(su * (w2 - 0.04) - 0.015, su * (w2 - 0.04) + 0.015, 0, 0.57, sv - 0.015, sv + 0.015), 0x2a2420);
         // A mug and a book.
         batch.add(paint, L.lcyl(0.1, 0.3, 0.035, 0.032, 0.6, 0.69, 8), 0xe8e2d4);
-        batch.add(paint, L.lbox(-0.12, 0.04, 0.6, 0.625, 0.55, 0.78), 0x8a3a30);
+        batch.add(paint, L.lbox(-0.32, -0.12, 0.6, 0.625, 0.12, 0.38), 0x8a3a30);
         break;
       }
       case 'bedFrame':
@@ -465,14 +473,7 @@ export function buildRoom(layout: StageLayout): BuiltLevel & { screens: RoomScre
     }
   }
 
-  // An air conditioner above the bed, a clock, ceiling lights.
-  {
-    const zf = wz(410);
-    const x0 = wx(230);
-    batch.add(paint, box({ x0, z0: zf, x1: x0 + 0.8, z1: zf + 0.24 }, 2.02, 2.3), 0xf4f4f0);
-    batch.add(paint, box({ x0: x0 + 0.02, z0: zf + 0.2, x1: x0 + 0.78, z1: zf + 0.25 }, 2.03, 2.07), 0xd8d8d4);
-    batch.add(glow, box({ x0: x0 + 0.7, z0: zf + 0.24, x1: x0 + 0.72, z1: zf + 0.245 }, 2.2, 2.21), 0x60c0ff);
-  }
+  // Ceiling lights.
   const lamp = (cx: number, cz: number, r: number) => batch.add(glow, new THREE.CylinderGeometry(r, r, 0.04, 14).translate(cx, H - 0.02, cz), 0xfff4e0);
   lamp(wx(470), wz(480), 0.25);
   lamp(wx(265), wz(290), 0.1);
