@@ -2,6 +2,7 @@ import { Sfx } from './game/audio';
 import { loadDoorAssets } from './game/doorCatalog';
 import { Game } from './game/game';
 import { loadStatueAssets } from './game/statueCatalog';
+import { isTouchDevice } from './game/touch';
 import { startTitleSlides } from './title';
 
 function randomSeed(): number {
@@ -28,6 +29,7 @@ new Game(document.getElementById('app')!, {
   door: params.get('door') ?? undefined,
   style: params.get('style') ?? undefined,
   room: params.has('room'),
+  touch: isTouchDevice(params),
   ps1: {
     enabled: params.get('fx') !== '0',
     ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),

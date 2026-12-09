@@ -17,6 +17,7 @@ import { buildLevel, type BuiltLevel } from './level';
 import { EYE_HEIGHT, PLAYER_RADIUS, Player, RUN_SPEED, WALK_SPEED } from './player';
 import { DEFAULT_PS1, Ps1Pipeline, skyDome, type Ps1Options } from './ps1';
 import { SCREEN_H, SCREEN_W } from './roomBuilder';
+import { TouchControls } from './touch';
 
 const PICKUP_RANGE = 1.0;
 const DOOR_RANGE = 1.0;
@@ -70,6 +71,8 @@ export interface GameOptions {
   door?: string;
   /** Start in the room at the end (debugging). */
   room?: boolean;
+  /** Phone: on-screen stick and look drag instead of the keyboard and pointer lock. */
+  touch?: boolean;
 }
 
 interface Pose {
@@ -117,6 +120,12 @@ export class Game {
   private endFrom: Pose | null = null;
   private slide = { index: 0, t: 0, frozen: false };
   private homeMeowed = false;
+  /** Phones only. */
+  private touch: TouchControls | null = null;
+  /** Phones: the game is held (pause button, phone turned upright, app in the background). */
+  private touchHeld = false;
+  /** Held only because the phone was turned upright: turning it back resumes. */
+  private heldByRotate = false;
 
   private ui: {
     title: HTMLElement;
@@ -160,7 +169,11 @@ export class Game {
     window.addEventListener('resize', () => this.resize());
     this.resize();
 
-    const lock = () => this.renderer.domElement.requestPointerLock();
+    if (opts.touch) this.setupTouch();
+    const lock = () => {
+      if (this.touch) this.touchResume();
+      else this.renderer.domElement.requestPointerLock();
+    };
     // Only the Enter button starts; the boxes set the run's mode and map for the whole run.
     document.getElementById('enter')!.addEventListener('click', () => {
       this.hard = (document.getElementById('hard') as HTMLInputElement).checked;
@@ -177,6 +190,7 @@ export class Game {
       // The entrance shuts behind the player.
       this.sfx.doorClose();
       this.playMusic();
+      if (this.touch) this.goFullscreen();
       lock();
     });
     this.ui.pause.addEventListener('click', lock);
@@ -238,6 +252,74 @@ export class Game {
     document.getElementById('end')!.style.display = 'flex';
     document.getElementById('hud')!.style.display = 'none';
     if (document.pointerLockElement) document.exitPointerLock();
+    this.touch?.setVisible(false);
+  }
+
+  // ------------------------------------------------------------ phones
+
+  private setupTouch() {
+    const t = (this.touch = new TouchControls());
+    this.player.touch = t.input;
+    t.pauseButton.addEventListener('click', () => this.touchHold());
+    // The corner map opens the whole map; tapping that closes it.
+    this.minimap.canvas.addEventListener('click', () => (this.minimap.showOverview = !this.minimap.showOverview));
+    this.minimap.overview.addEventListener('click', () => (this.minimap.showOverview = false));
+    const controls = document.querySelector('#title .controls');
+    if (controls) controls.textContent = 'Left thumb move · Right thumb look · Tap the map';
+    const resume = document.querySelector('#pause .resume');
+    if (resume) resume.textContent = 'Tap to resume';
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.touchHold();
+    });
+  }
+
+  /** Full screen, held landscape where the browser allows it (Android; iOS shows the turn notice). */
+  private goFullscreen() {
+    const el = document.documentElement;
+    if (!el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => {});
+  }
+
+  private get portrait() {
+    return window.innerHeight > window.innerWidth;
+  }
+
+  private touchHold(byRotate = false) {
+    if (this.state !== 'playing' && this.state !== 'paused') {
+      // Mid-fade: resumeAfterFade() picks the hold up.
+      this.touchHeld = true;
+      this.heldByRotate = byRotate;
+      return;
+    }
+    if (this.touchHeld && !byRotate) this.heldByRotate = false;
+    if (!this.touchHeld) this.heldByRotate = byRotate;
+    this.touchHeld = true;
+    this.touch?.release();
+    if (this.state === 'playing') this.state = 'paused';
+    this.ui.pause.style.display = this.state === 'paused' ? 'flex' : 'none';
+  }
+
+  private touchResume() {
+    if (this.portrait) {
+      this.touchHold(true);
+      return;
+    }
+    this.touchHeld = false;
+    this.heldByRotate = false;
+    if (this.state === 'paused' || this.state === 'title') this.state = 'playing';
+    this.ui.pause.style.display = 'none';
+  }
+
+  /** Stick and look pad show only while the player can move. */
+  private updateTouch() {
+    const t = this.touch;
+    if (!t) return;
+    const want = this.state === 'playing' || this.state === 'unlocking' || this.state === 'entering';
+    if (want !== t.enabled) t.setVisible(want);
+    const look = t.takeLook();
+    if (this.state === 'playing') this.player.turn(look.yaw, look.pitch);
   }
 
   private placeOf(s: Stage): string {
@@ -272,6 +354,10 @@ export class Game {
     this.ps1.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.touch) {
+      if (this.portrait && (this.state === 'playing' || this.state === 'paused')) this.touchHold(true);
+      else if (!this.portrait && this.touchHeld && this.heldByRotate) this.touchResume();
+    }
   }
 
   private playMusic() {
@@ -448,6 +534,7 @@ export class Game {
     this.time += dt;
     const s = this.stage;
 
+    this.updateTouch();
     if (this.state === 'playing') {
       this.stageTime += dt;
       this.updatePlaying(dt);
@@ -678,7 +765,7 @@ export class Game {
   private resumeAfterFade() {
     this.ui.fade.style.opacity = '0';
     this.ui.fade.style.background = '';
-    this.state = document.pointerLockElement ? 'playing' : 'paused';
+    this.state = (this.touch ? !this.touchHeld : document.pointerLockElement) ? 'playing' : 'paused';
     this.ui.pause.style.display = this.state === 'paused' ? 'flex' : 'none';
   }
 

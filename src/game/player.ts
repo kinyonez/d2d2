@@ -1,5 +1,6 @@
 import type { Grid } from '../core/grid';
 import type { Vec2 } from '../gen/types';
+import type { TouchInput } from './touch';
 
 /**
  * First-person movement (design memo: 操作 / 当たり判定と移動). No jumping, no physics engine:
@@ -26,6 +27,8 @@ export class Player {
   radius = PLAYER_RADIUS;
 
   private keys = new Set<string>();
+  /** The on-screen stick, on phones. */
+  touch: TouchInput | null = null;
 
   constructor(private readonly target: HTMLElement) {
     window.addEventListener('keydown', (e) => this.keys.add(e.code));
@@ -33,9 +36,14 @@ export class Player {
     window.addEventListener('blur', () => this.keys.clear());
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== this.target) return;
-      this.yaw += e.movementX * MOUSE_SENS;
-      this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - e.movementY * MOUSE_SENS));
+      this.turn(e.movementX * MOUSE_SENS, -e.movementY * MOUSE_SENS);
     });
+  }
+
+  /** Look around by these angles (radians); pitch stays within ±80°. */
+  turn(dyaw: number, dpitch: number): void {
+    this.yaw += dyaw;
+    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + dpitch));
   }
 
   place(pos: Vec2, yaw: number): void {
@@ -56,10 +64,20 @@ export class Player {
     if (k.has('KeyS') || k.has('ArrowDown')) f -= 1;
     if (k.has('KeyD') || k.has('ArrowRight')) s += 1;
     if (k.has('KeyA') || k.has('ArrowLeft')) s -= 1;
+    let run = k.has('ShiftLeft') || k.has('ShiftRight');
+    // The stick: its tilt sets the speed (up to walking), pushed out to the outer ring it runs.
+    const t = this.touch;
+    let tilt = 1;
+    if (t && (t.f !== 0 || t.s !== 0) && f === 0 && s === 0) {
+      f = t.f;
+      s = t.s;
+      run = t.run;
+      tilt = t.run ? 1 : Math.min(1, Math.hypot(f, s));
+    }
     this.moving = f !== 0 || s !== 0;
     if (!this.moving) return;
-    const len = Math.hypot(f, s);
-    this.running = k.has('ShiftLeft') || k.has('ShiftRight');
+    const len = Math.hypot(f, s) / tilt;
+    this.running = run;
     const speed = this.running ? RUN_SPEED : WALK_SPEED;
     const fw = this.forward;
     const right = { x: Math.cos(this.yaw), z: Math.sin(this.yaw) };
