@@ -107,6 +107,10 @@ export class Game {
   /** One frame of play from each stage, for the display at home. */
   private snapshots: HTMLCanvasElement[] = [];
   private snapNow = false;
+  /** Point the snapshot camera at the cat (it was never caught in view by the player). */
+  private snapAim = false;
+  /** Index of the final map's snapshot (the one with the cat), -1 before. */
+  private catSnapshot = -1;
   /** Ending: the camera leaves the player and goes to the display. */
   private camPose: Pose | null = null;
   private endT = 0;
@@ -360,7 +364,7 @@ export class Game {
     this.stage = { kind: 'room', plan, layout, level, design, pickups: [], entranceDoor, exitDoor: null, exploration: new Exploration(layout.occluder), root, track: -1, snapped: true };
     this.homeMeowed = false;
     // The display opens on the last shot taken: the cat on the final map.
-    this.slide = { index: Math.max(0, this.snapshots.length - 1), t: 0, frozen: false };
+    this.slide = { index: Math.max(0, this.catSnapshot >= 0 ? this.catSnapshot : this.snapshots.length - 1), t: 0, frozen: false };
     this.drawScreens(true);
     this.enterStage(index, design);
   }
@@ -459,21 +463,27 @@ export class Game {
     }
     if (s.kind === 'room') this.updateHome(dt);
 
-    if (this.camPose) {
-      this.camera.position.copy(this.camPose.pos);
-      this.camera.quaternion.copy(this.camPose.quat);
-    } else {
-      const ground = s.level.groundAt(this.player.pos.x, this.player.pos.z);
-      this.camera.position.set(this.player.pos.x, ground + EYE_HEIGHT, this.player.pos.z);
-      this.camera.rotation.set(this.player.pitch, -this.player.yaw, 0);
-    }
+    this.placeCamera();
     this.sky?.position.copy(this.camera.position);
     s.level.backdrop?.position.copy(this.camera.position);
     s.level.update?.(this.time);
     this.ps1.render(this.scene, this.camera, this.time);
     if (this.snapNow) {
       this.snapNow = false;
-      this.takeSnapshot();
+      const cat = s.cat;
+      if (this.snapAim && cat) {
+        // One extra frame from the player's eye, looking at the cat; then the real view again.
+        this.snapAim = false;
+        const keep = this.camera.quaternion.clone();
+        const c = cat.model.root.getWorldPosition(new THREE.Vector3());
+        c.y += 0.3;
+        this.camera.lookAt(c);
+        this.ps1.render(this.scene, this.camera, this.time);
+        this.takeSnapshot();
+        this.camera.quaternion.copy(keep);
+        this.ps1.render(this.scene, this.camera, this.time);
+      } else this.takeSnapshot();
+      if (cat) this.catSnapshot = this.snapshots.length - 1;
     }
     this.minimap.draw(this.player.pos, this.player.yaw);
 
@@ -483,6 +493,18 @@ export class Game {
       const p = this.player.pos;
       this.ui.debug.textContent = `run ${this.opts.runSeed}  stage ${this.stageIndex}  seed ${s.plan.seed}  ${s.plan.theme}${s.style ? ` ${s.style}` : ''}  ${this.mode}  ${s.kind}${s.cat ? ` cat ${s.cat.state}` : ''}\n` +
         `pos ${p.x.toFixed(1)}, ${p.z.toFixed(1)}  yaw ${((this.player.yaw * 180) / Math.PI).toFixed(0)}°  ${(1 / Math.max(dt, 1e-3)).toFixed(0)} fps`;
+    }
+  }
+
+  /** The camera at the player's eye (or on the ending's path). */
+  private placeCamera() {
+    if (this.camPose) {
+      this.camera.position.copy(this.camPose.pos);
+      this.camera.quaternion.copy(this.camPose.quat);
+    } else {
+      const ground = this.stage.level.groundAt(this.player.pos.x, this.player.pos.z);
+      this.camera.position.set(this.player.pos.x, ground + EYE_HEIGHT, this.player.pos.z);
+      this.camera.rotation.set(this.player.pitch, -this.player.yaw, 0);
     }
   }
 
@@ -518,9 +540,15 @@ export class Game {
     }
     // A frame of play from every stage, for the display at home.
     // (On the final map, once the cat is in the middle of the view, so the display shows it.)
-    if (!s.snapped && this.stageTime > 1.2 && (!s.cat || this.catInView(s.cat) || this.stageTime > 20)) {
+    if (!s.snapped && this.stageTime > 1.2 && (!s.cat || this.catInView(s.cat))) {
       s.snapped = true;
       this.snapNow = true;
+    }
+    // Never caught in view by the time it goes through the door: aim at it for the snapshot.
+    if (!s.snapped && s.cat && (s.cat.state === 'door' || s.cat.state === 'gone')) {
+      s.snapped = true;
+      this.snapNow = true;
+      this.snapAim = true;
     }
 
     if (s.exploration.update(this.player.pos)) {
@@ -567,10 +595,21 @@ export class Game {
 
   private catInView(cat: CatChase): boolean {
     if (!cat.model.root.visible) return false;
-    const d = Math.hypot(cat.pos.x - this.player.pos.x, cat.pos.z - this.player.pos.z);
+    const pp = this.player.pos;
+    const d = Math.hypot(cat.pos.x - pp.x, cat.pos.z - pp.z);
     if (d > 6) return false;
-    const p = cat.model.root.getWorldPosition(new THREE.Vector3());
-    p.y += 0.25;
+    // Not behind a wall (or a dune crest): line of sight on the occluder grid.
+    const occ = this.stage.layout.occluder;
+    for (let t = 0.3; t < d - 0.2; t += occ.cell * 0.5) {
+      const x = pp.x + ((cat.pos.x - pp.x) * t) / d;
+      const z = pp.z + ((cat.pos.z - pp.z) * t) / d;
+      if (occ.get(occ.cx(x), occ.cz(z), 1)) return false;
+    }
+    // Where the player looks now (the camera still holds last frame's view until it is placed).
+    this.placeCamera();
+    this.camera.updateMatrixWorld();
+    // (cat.pos, not the model: the model is moved to it only later in the frame.)
+    const p = new THREE.Vector3(cat.pos.x, this.stage.level.groundAt(cat.pos.x, cat.pos.z) + 0.25, cat.pos.z);
     p.project(this.camera);
     return p.z < 1 && Math.abs(p.x) < 0.5 && Math.abs(p.y) < 0.6;
   }
@@ -744,14 +783,14 @@ export class Game {
     this.camera.updateMatrixWorld();
     this.endFrom = { pos: this.camera.position.clone(), quat: this.camera.quaternion.clone() };
     this.camPose = { pos: this.endFrom.pos.clone(), quat: this.endFrom.quat.clone() };
-    // The display goes back to the very first stage.
-    this.slide = { index: 0, t: 0, frozen: true };
+    // The display holds the final map's frame, with the cat in it.
+    this.slide = { index: Math.max(0, this.catSnapshot), t: 0, frozen: true };
     this.drawScreens(false);
   }
 
   /**
    * 0–2.4 s: the view sits down in the chair facing the left display; 2.6–5.2 s: it closes in until
-   * the display (the game, from the first stage) fills the screen; then white, and the end.
+   * the display (the final map, the cat in it) fills the screen; then white, and the end.
    */
   private updateEnding(dt: number) {
     this.endT += dt;
