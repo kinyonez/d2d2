@@ -2,8 +2,8 @@ import { Grid } from '../core/grid';
 import { Ground, buildGraph, dirToAngle, type Portal, type Rect, type Region, type StageLayout, type Vec2 } from './types';
 
 /**
- * The room at the end of normal mode: a one-room flat, laid out from room.drawio.svg (its floor
- * plan and furniture, in draw.io units; the grey lines are the walls). Not generated: the same
+ * The room at the end of normal mode: a one-room flat, laid out from a draw.io floor plan (no
+ * longer in the repo; its coordinates are copied here, in draw.io units). Not generated: the same
  * room every run. The player comes in at the front door (玄関), walks down the hall into the
  * living room, and the ending starts in front of the desk, whose display shows this game.
  *
