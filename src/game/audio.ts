@@ -21,6 +21,8 @@ export interface SfxManifest {
   combine?: string[];
   door?: Partial<Record<DoorOpen, string[]>>;
   doorClose?: string[];
+  /** The black cat. */
+  meow?: string[];
   step?: Partial<Record<StepSurface, string[]>>;
   /** Looping background tracks. */
   bgm?: string[];
@@ -40,6 +42,7 @@ export function surfaceOf(ground: number): StepSurface | null {
     case Ground.Bridge:
       return 'bridge';
     case Ground.Carpet:
+    case Ground.Wood:
       return 'carpet';
     default:
       return null;
@@ -47,6 +50,8 @@ export function surfaceOf(ground: number): StepSurface | null {
 }
 
 const MUSIC_VOLUME = 0.35;
+/** Length of the cat's short meow (looking back), seconds. */
+const SHORT_MEOW = 0.45;
 const SETTINGS_KEY = 'd2d2.volume';
 
 /** Player volume settings, 0..1 each (kept in localStorage when it is available). */
@@ -121,6 +126,7 @@ export class Sfx {
       ...(m.pickup ?? []),
       ...(m.combine ?? []),
       ...(m.doorClose ?? []),
+      ...(m.meow ?? []),
       ...Object.values(m.door ?? {}).flat(),
       ...Object.values(m.step ?? {}).flat(),
     ] as string[];
@@ -195,6 +201,75 @@ export class Sfx {
     if (this.sample(this.manifest.doorClose)) return;
     this.synthThud(0, 0.9);
     this.synthLatch(0.12);
+  }
+
+  /**
+   * The cat: one of the `meow` samples (効果音ラボ), quieter with distance and panned (-1 left … 1
+   * right) to where the cat is. Synthesised (a buzzy tone through two moving formants) only when the
+   * samples aren't there (a build without the private audio). `short`: a quick "mew" (the cat
+   * looking back): the shortest take, cut off with a fade after SHORT_MEOW seconds.
+   */
+  meow(gain = 0.6, pan = 0, short = false): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const out = ctx.createStereoPanner();
+    out.pan.value = Math.max(-1, Math.min(1, pan));
+    out.connect(this.sfxBus ?? this.master);
+    const list = this.manifest.meow?.filter((f) => this.buffers.has(f));
+    if (list?.length) {
+      const bufs = list.map((f) => this.buffers.get(f)!);
+      const src = ctx.createBufferSource();
+      src.buffer = short ? bufs.reduce((a, b) => (b.duration < a.duration ? b : a)) : bufs[Math.floor(Math.random() * bufs.length)];
+      src.playbackRate.value = (short ? 1.06 : 0.94) + Math.random() * 0.12;
+      const g = ctx.createGain();
+      const t = ctx.currentTime;
+      g.gain.setValueAtTime(gain, t);
+      if (short) {
+        g.gain.setValueAtTime(gain, t + SHORT_MEOW - 0.12);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + SHORT_MEOW);
+      }
+      src.connect(g).connect(out);
+      src.start(t);
+      if (short) src.stop(t + SHORT_MEOW + 0.02);
+      return;
+    }
+    const t = this.now() + 0.01;
+    const dur = short ? 0.3 + Math.random() * 0.1 : 0.55 + Math.random() * 0.3;
+    const f0 = 560 * (0.9 + Math.random() * 0.2);
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * 0.8, t);
+    o.frequency.linearRampToValueAtTime(f0 * 1.2, t + dur * 0.35);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.62, t + dur);
+    const vib = ctx.createOscillator();
+    vib.frequency.value = 6.5;
+    const vibGain = ctx.createGain();
+    vibGain.gain.value = f0 * 0.015;
+    vib.connect(vibGain).connect(o.frequency);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(gain, t + 0.07);
+    env.gain.setValueAtTime(gain, t + dur * 0.6);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    // Formants: i → a → u.
+    const formant = (a: number, b: number, c: number, q: number, level: number) => {
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = q;
+      f.frequency.setValueAtTime(a, t);
+      f.frequency.linearRampToValueAtTime(b, t + dur * 0.4);
+      f.frequency.linearRampToValueAtTime(c, t + dur);
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(f).connect(g).connect(env);
+    };
+    formant(600, 1100, 650, 5, 1.6);
+    formant(2300, 1700, 1000, 7, 0.9);
+    env.connect(out);
+    o.start(t);
+    vib.start(t);
+    o.stop(t + dur + 0.05);
+    vib.stop(t + dur + 0.05);
   }
 
   step(surface: StepSurface, running: boolean): void {

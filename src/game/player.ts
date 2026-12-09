@@ -22,6 +22,8 @@ export class Player {
   walked = 0;
   moving = false;
   running = false;
+  /** Collision radius (smaller in the flat at the end). */
+  radius = PLAYER_RADIUS;
 
   private keys = new Set<string>();
 
@@ -66,7 +68,7 @@ export class Player {
     const before = { ...this.pos };
     this.pos.x += dx;
     this.pos.z += dz;
-    resolveCollision(this.pos, PLAYER_RADIUS, blocked, grid);
+    resolveCollision(this.pos, this.radius, blocked, grid);
     this.walked += Math.hypot(this.pos.x - before.x, this.pos.z - before.z);
   }
 }

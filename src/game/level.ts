@@ -6,6 +6,7 @@ import { buildHotel } from './hotelBuilder';
 import { buildIslamic } from './islamicBuilder';
 import { buildMuseum } from './museumBuilder';
 import { buildPalace } from './palaceBuilder';
+import { buildRoom, type RoomScreens } from './roomBuilder';
 import { buildSpaceport } from './spaceportBuilder';
 
 /** What a theme builder hands the game (pipeline step 5: 3D化). */
@@ -21,6 +22,8 @@ export interface BuiltLevel {
   update?(time: number): void;
   /** Doors taller than this (frame included) are scaled down to fit under the ceiling. */
   maxDoorHeight?: number;
+  /** The room at the end: the displays' canvases, drawn by the game. */
+  screens?: RoomScreens;
   /** Floor height under a point, matching the drawn ground. */
   groundAt(x: number, z: number): number;
   dispose(): void;
@@ -43,6 +46,8 @@ export function buildLevel(layout: StageLayout): BuiltLevel {
       return buildHotel(layout);
     case 'spaceport':
       return buildSpaceport(layout);
+    case 'room':
+      return buildRoom(layout);
     default:
       throw new Error(`no 3D builder for theme ${layout.theme}`);
   }

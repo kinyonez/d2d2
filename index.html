@@ -35,7 +35,7 @@
       <button type="button" id="quit" class="quit">Quit</button>
     </div>
     <div id="end" class="overlay">
-      <h2>Results</h2>
+      <h2 id="end-title">Results</h2>
       <p class="mode" id="end-mode"></p>
       <p class="cleared"><span id="end-count">0</span> <span id="end-label">doors opened</span></p>
       <table class="results">
@@ -61,7 +61,10 @@
               <rect x="5" y="3" width="6" height="5" fill="#a06030" /><rect x="5" y="9" width="6" height="6" fill="#a06030" />
               <rect x="10" y="9" width="1" height="1" fill="#ffff00" /><rect x="2" y="15" width="12" height="1" fill="#404040" />
             </svg>
-            <label class="win95-check"><input type="checkbox" id="hard" /><span class="box" aria-hidden="true"></span>Hard mode (no map)</label>
+            <div class="win95-checks">
+              <label class="win95-check"><input type="checkbox" id="hard" /><span class="box" aria-hidden="true"></span>Hard mode (no map)</label>
+              <label class="win95-check"><input type="checkbox" id="infinity" /><span class="box" aria-hidden="true"></span>Infinity mode (endless)</label>
+            </div>
           </div>
           <div class="win95-actions"><button type="button" class="win95-btn" id="enter"><u>E</u>nter</button></div>
         </div>

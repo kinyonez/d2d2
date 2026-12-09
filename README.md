@@ -6,9 +6,16 @@
 初代 PlayStation 風の描画(低解像度・頂点スナップ・15bit 減色)で、実在の建築や名作彫刻を粗く映す。
 Three.js + TypeScript + Vite。
 
+## モード
+
+- **通常モード**(既定): 下表の全パターン(テーマと、水路都市・ホテル・スペースポートの各様式、計 12)を、ランのシードで決めた順に1回ずつ巡る。最後のパターンは**最終マップ**になり、鍵はない。入ると猫の鳴き声が聞こえ、正面に黒猫がいる。猫は出口へ向かってプレイヤーより少し速く(歩いていれば歩く速さの、走っていれば走る速さの 1.12 倍)走っていき、離れすぎると(7m)立ち止まって座り、振り返って鳴く。近づくとまた走り出す。出口は半開きのアパートの玄関ドアで、猫はその隙間から入って消える。後を追って入ると**部屋**(`room.drawio.svg` の間取りと家具配置をもとにした 1LDK。廊下だけ図より広げて 0.92m。ベランダの戸と机の前の窓はグレーのカーテンが閉まり、東の窓は白いレースのカーテン越しに夜景が見える)に着く。猫は部屋にはおらず、机のディスプレイの中にだけいる。ディスプレイには最終マップで猫を映した画面から始めて、このランの各ステージのプレイ画面が順に映っていて(猫の声もそちらから聞こえる)、その前まで行くとエンディング(椅子に座り、最初のステージの画面へ寄って白くフェード → The End と結果表示)。最終マップと部屋では BGM は鳴らない。
+- **インフィニティモード**: タイトル画面で **Infinity mode (endless)** にチェック。従来どおり、ステージごとにテーマをランダムに選び、終わりなく続く。
+
+**Hard mode (no map)** はどちらのモードとも組み合わせられる。
+
 ## ステージ
 
-各ステージのテーマはランのシードから選ばれる。
+通常モードでは上の順に、インフィニティモードではステージごとにランのシードから選ばれる。
 
 | テーマ | 内容 |
 | --- | --- |
@@ -25,7 +32,7 @@ Three.js + TypeScript + Vite。
 
 WASD / 矢印で移動、マウスで視点、Shift で走る、M / Tab で全体マップ、Esc で一時停止(BGM・効果音の音量、ゲームの終了と結果表示)。
 
-タイトル画面の ENTER.EXE で **Hard mode (no map)** にチェックを入れて Enter を押すと、ミニマップも全体マップも出ないハードモードで始まる(その回のプレイ中ずっと。結果画面にも表示)。
+タイトル画面の ENTER.EXE で **Hard mode (no map)** にチェックを入れて Enter を押すと、ミニマップも全体マップも出ないハードモードで始まる(その回のプレイ中ずっと。結果画面にも表示)。**Infinity mode (endless)** にチェックするとインフィニティモードになる(上記「モード」)。
 
 ## 開発
 
@@ -42,7 +49,8 @@ npm run credits    # 素材のメタデータから CREDITS.md と public/credit
 URL パラメータ(デバッグ用):
 
 - `?seed=123`: ランのシードを固定(省略時は起動ごとにランダム)
-- `?stage=5`: 開始ステージ番号
+- `?stage=5`: 開始ステージ番号(通常モードでは `?stage=11` で最終マップから)
+- `?room`: 最後の部屋から始める(ディスプレイにはまだプレイ画面がないのでタイトルを表示)
 - `?theme=palace|museum|islamic|desert|namib|canal|hotel|spaceport`: 全ステージのテーマを固定
 - `?style=venice|chinese|levant`: 水路都市の様式を固定 / `?style=tokyo|miami`: ホテルの様式を固定 / `?style=clean|dirty`: スペースポートの様式を固定
 - `?door=<id>`: ドアを固定(例 `ph-large-castle-door`)
@@ -95,6 +103,7 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 
 - ローカル: `d2d2-assets` をこのリポジトリの隣に clone し、`npm run assets` で `public/audio/`(git 管理外)へコピーする。別の場所なら `ASSETS_DIR=<path> npm run assets`。
 - GitHub Actions: 読み取り専用の deploy key(シークレット `ASSETS_DEPLOY_KEY`)で取得し、ビルドにだけ組み込む。
+- 猫の鳴き声は `meow` の 2 テイク(効果音ラボ)。振り返るときは短い方のテイクを 0.45 秒でフェードアウトさせた短い声。距離で小さくなり、左右に定位する。音源がない環境では合成音で代用する。
 - 一覧: [`audio/manifest.json`](https://github.com/kinyonez/d2d2-assets/blob/main/audio/manifest.json)。効果音は複数テイクからランダムに鳴らし、登録がない音はゲーム内で合成する([`src/game/audio.ts`](src/game/audio.ts))。BGM は `bgm` の曲からステージごとに1曲を選んでループし、ステージの切り替わりでフェードする。継ぎ目のないループは [`tools/make-loops.py`](https://github.com/kinyonez/d2d2-assets/blob/main/tools/make-loops.py) で作る。
 - 各ファイルは `credits` に出典とライセンスを書く(テストで確認。音源がない環境ではこのテストは飛ばされる)。
 
@@ -116,9 +125,11 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 | [`src/gen/hotel.ts`](src/gen/hotel.ts) | ホテル(中廊下で上下に二等分 → 外周から廊下へ1〜4本の太い壁 → 各区画を同じ幅の客室に割り、壁の位置を調整 → 扉を左右交互に → 家具を部屋座標で配置して床を塞ぐ) |
 | [`src/gen/spaceport.ts`](src/gen/spaceport.ts) | スペースポート(点を間隔をあけて散らす → 全域木と追加の直線、交差・接近・開口の重なりを禁止 → 点ごとに小円/大円 → 行き止まりはホールにするか切る → 円の縁を6等分して壁と窓、通路の開口に合わせて回す → 遠いホールのゲートに入口・出口 → 家具で床を塞ぐ) |
 | [`src/gen/canal.ts`](src/gen/canal.ts) | 水路都市(蛇行する水路 → 街区 → 広場 → 傾いた分割線で道 → 広場の開口 → 橋の全域木 → 袋小路に入口・出口) |
+| [`src/gen/run.ts`](src/gen/run.ts) | 通常モードのパターン一覧と巡る順序、場所の表示名 |
+| [`src/gen/room.ts`](src/gen/room.ts) | 最後の部屋(`room.drawio.svg` の座標を 1 単位 = 1.15cm で写した床・壁・開口・家具。廊下は北へ広げて 0.92m。0.05m セル、プレイヤー半径 0.17m) |
 | [`src/gen/validate.ts`](src/gen/validate.ts) | 到達性・距離の検証 |
 | [`src/gen/debugImage.ts`](src/gen/debugImage.ts) | レイアウトの画像化(Node とブラウザ共通) |
-| [`src/game/game.ts`](src/game/game.ts) | ステージの読み込み、取得・解錠・遷移、一時停止と結果画面 |
+| [`src/game/game.ts`](src/game/game.ts) | ステージの読み込み、取得・解錠・遷移、通常/インフィニティモード、最終マップと部屋、エンディング、一時停止と結果画面 |
 | [`src/game/level.ts`](src/game/level.ts) | テーマ別ビルダーの振り分け |
 | [`src/game/palaceBuilder.ts`](src/game/palaceBuilder.ts) / [`palaceDecor.ts`](src/game/palaceDecor.ts) | 宮殿の 3D 化(共通の壁・床・天井、室内装飾、彫刻、シャンデリア) |
 | [`src/game/museumBuilder.ts`](src/game/museumBuilder.ts) / [`artworks.ts`](src/game/artworks.ts) | 美術館の 3D 化と手続き生成の抽象画 |
@@ -128,6 +139,8 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 | [`src/game/hotelBuilder.ts`](src/game/hotelBuilder.ts) / [`hotelScenery.ts`](src/game/hotelScenery.ts) / [`hotelTextures.ts`](src/game/hotelTextures.ts) / [`batch.ts`](src/game/batch.ts) | ホテルの 3D 化(客室の家具、廊下の自販機・観葉植物・絵、窓の外の夜の街/プールと海、看板や絨毯のテクスチャ) |
 | [`src/game/spaceportBuilder.ts`](src/game/spaceportBuilder.ts) / [`spaceportTextures.ts`](src/game/spaceportTextures.ts) | スペースポートの 3D 化(回転体のドームと窓、丸い通路、搭乗橋と宇宙船、LED の流れる案内サイン、カメラに追従する星空、読めない文字のテクスチャ) |
 | [`src/game/canalBuilder.ts`](src/game/canalBuilder.ts) / [`canalStyles.ts`](src/game/canalStyles.ts) / [`canalShapes.ts`](src/game/canalShapes.ts) / [`facades.ts`](src/game/facades.ts) | 水路都市の 3D 化(様式別の配色・素材、屋根、アーチ橋、ファサード) |
+| [`src/game/roomBuilder.ts`](src/game/roomBuilder.ts) / [`homeDoor.ts`](src/game/homeDoor.ts) | 部屋の 3D 化(夜の 1LDK、窓の外の夜景、プレイ画面を映すディスプレイ)、最終マップの出口と部屋の入口になる玄関ドア |
+| [`src/game/cat.ts`](src/game/cat.ts) | 黒猫(関節つきのローポリモデル、走り・座り)と、最短経路を先導して半開きのドアへ入る追跡の挙動 |
 | [`src/game/ps1.ts`](src/game/ps1.ts) | 描画パイプライン(低解像度ターゲット、頂点スナップ、アフィン風テクスチャ、15bit 減色とディザ)、手続きテクスチャ、空 |
 | [`src/game/geom.ts`](src/game/geom.ts) | 壁ローカル座標での箱・アーチ・板の配置、ジオメトリの結合 |
 | [`src/game/player.ts`](src/game/player.ts) | 一人称移動と walkable マスクへの円の押し戻し |

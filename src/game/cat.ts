@@ -1,0 +1,438 @@
+import * as THREE from 'three';
+import { bfsDistance, type Grid } from '../core/grid';
+import type { Vec2 } from '../gen/types';
+
+/**
+ * The black cat of the final map: a small low-poly cat with jointed legs, tail and head, and the
+ * chase that leads the player to the exit. It walks ahead along the shortest path; if the player
+ * falls too far behind it stops, sits and looks back (and meows), and walks on once they come
+ * close again. At the exit it slips through the half-open door and is gone.
+ */
+
+const FUR = 0x18181e;
+const EYES = 0xd8f060;
+
+export class CatModel {
+  readonly root = new THREE.Group();
+  private readonly torso = new THREE.Group();
+  private readonly head = new THREE.Group();
+  private readonly frontLegs: THREE.Group[] = [];
+  private readonly hindLegs: THREE.Group[] = [];
+  private readonly tail: THREE.Group[] = [];
+  private readonly materials: THREE.Material[] = [];
+  private readonly geometries: THREE.BufferGeometry[] = [];
+  private phase = 0;
+  /** 0 = standing, 1 = sitting. */
+  private sit = 0;
+  /** Head yaw relative to the body. */
+  private headYaw = 0;
+  private time = 0;
+
+  constructor() {
+    const fur = this.mat(new THREE.MeshLambertMaterial({ color: FUR }));
+    const eye = this.mat(new THREE.MeshBasicMaterial({ color: EYES }));
+    const pink = this.mat(new THREE.MeshLambertMaterial({ color: 0x8a5a60 }));
+    const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
+      this.geometries.push(g);
+      return new THREE.Mesh(g, m);
+    };
+
+    // Torso pivots at the hips; the cat faces +z.
+    this.torso.position.set(0, 0.22, -0.13);
+    const body = mesh(new THREE.SphereGeometry(1, 8, 6), fur);
+    body.scale.set(0.095, 0.1, 0.22);
+    body.position.set(0, 0.02, 0.14);
+    const chest = mesh(new THREE.SphereGeometry(1, 7, 5), fur);
+    chest.scale.set(0.085, 0.1, 0.1);
+    chest.position.set(0, 0.03, 0.27);
+    this.torso.add(body, chest);
+    this.root.add(this.torso);
+
+    // Head on the torso.
+    this.head.position.set(0, 0.13, 0.36);
+    const skull = mesh(new THREE.SphereGeometry(1, 8, 6), fur);
+    skull.scale.set(0.075, 0.068, 0.072);
+    const muzzle = mesh(new THREE.SphereGeometry(1, 6, 4), fur);
+    muzzle.scale.set(0.04, 0.032, 0.035);
+    muzzle.position.set(0, -0.022, 0.058);
+    const nose = mesh(new THREE.BoxGeometry(0.014, 0.01, 0.01), pink);
+    nose.position.set(0, -0.012, 0.092);
+    this.head.add(skull, muzzle, nose);
+    for (const s of [-1, 1]) {
+      const ear = mesh(new THREE.ConeGeometry(0.028, 0.06, 4), fur);
+      ear.position.set(s * 0.04, 0.07, -0.005);
+      ear.rotation.z = -s * 0.25;
+      const e = mesh(new THREE.BoxGeometry(0.018, 0.012, 0.006), eye);
+      e.position.set(s * 0.028, 0.008, 0.066);
+      e.rotation.y = s * 0.3;
+      this.head.add(ear, e);
+    }
+    this.torso.add(this.head);
+
+    const leg = (len: number) => {
+      const g = new THREE.Group();
+      const m = mesh(new THREE.CylinderGeometry(0.018, 0.015, len, 5), fur);
+      m.position.y = -len / 2;
+      const paw = mesh(new THREE.BoxGeometry(0.03, 0.018, 0.04), fur);
+      paw.position.set(0, -len + 0.006, 0.008);
+      g.add(m, paw);
+      return g;
+    };
+    for (const s of [-1, 1]) {
+      const f = leg(0.19);
+      f.position.set(s * 0.045, -0.02, 0.28);
+      this.torso.add(f);
+      this.frontLegs.push(f);
+      const h = leg(0.2);
+      h.position.set(s * 0.05, 0.2, -0.12);
+      const thigh = mesh(new THREE.SphereGeometry(1, 6, 4), fur);
+      thigh.scale.set(0.035, 0.06, 0.055);
+      thigh.position.set(0, -0.03, 0.01);
+      h.add(thigh);
+      this.root.add(h);
+      this.hindLegs.push(h);
+    }
+
+    // Tail: a chain of segments from the rump, curving up.
+    let parent: THREE.Object3D = this.torso;
+    let at = new THREE.Vector3(0, 0.05, -0.07);
+    for (let i = 0; i < 6; i++) {
+      const seg = new THREE.Group();
+      seg.position.copy(at);
+      const m = mesh(new THREE.CylinderGeometry(0.014 - i * 0.0012, 0.016 - i * 0.0012, 0.065, 5), fur);
+      m.position.y = 0.0325;
+      seg.add(m);
+      seg.rotation.x = i === 0 ? -1.0 : 0.18;
+      parent.add(seg);
+      this.tail.push(seg);
+      parent = seg;
+      at = new THREE.Vector3(0, 0.065, 0);
+    }
+    // A little larger than life, so it reads at 240 lines.
+    this.root.scale.setScalar(1.25);
+  }
+
+  private mat<T extends THREE.Material>(m: T): T {
+    this.materials.push(m);
+    return m;
+  }
+
+  /**
+   * Animate one step. `speed` in m/s (0 = still), `sitting` eases into a sitting pose, `look` is the
+   * head's wanted yaw relative to the body (radians, + to the cat's left).
+   */
+  animate(dt: number, speed: number, sitting: boolean, look = 0) {
+    this.time += dt;
+    this.sit += ((sitting ? 1 : 0) - this.sit) * Math.min(1, dt * 4);
+    const s = this.sit;
+    // Running is a bound: front legs together, hind legs together, the back flexing; long strides.
+    const run = speed > 2.2;
+    this.phase += dt * speed * (run ? 4.2 : 11);
+    const amp = (run ? 0.85 : Math.min(0.6, speed * 0.35)) * (1 - s);
+    const p = this.phase;
+    const lag = run ? 0.35 : Math.PI;
+    this.frontLegs[0].rotation.x = Math.sin(p) * amp + s * 0.55;
+    this.frontLegs[1].rotation.x = Math.sin(p + (run ? 0.3 : Math.PI)) * amp + s * 0.55;
+    this.hindLegs[0].rotation.x = Math.sin(p + Math.PI) * amp - s * 1.3;
+    this.hindLegs[1].rotation.x = Math.sin(p + Math.PI + (run ? lag : -Math.PI)) * amp - s * 1.3;
+    this.hindLegs.forEach((h) => (h.position.y = 0.2 - s * 0.1));
+    const bob = run ? Math.max(0, Math.sin(p + 0.8)) * 0.045 : Math.abs(Math.sin(p)) * amp * 0.02;
+    this.torso.position.y = 0.22 - s * 0.11 + bob;
+    this.torso.rotation.x = -s * 0.6 + (run ? Math.sin(p) * 0.12 : 0);
+    // The head stays level as the body rises, and turns towards `look`.
+    this.headYaw += (Math.max(-1.3, Math.min(1.3, look)) - this.headYaw) * Math.min(1, dt * 5);
+    this.head.rotation.set(s * 0.6, this.headYaw, 0, 'YXZ');
+    // Tail: up and swaying while walking, curled round when sitting.
+    const sway = Math.sin(this.time * (speed > 0 ? 3 : 1.4)) * (speed > 0 ? 0.12 : 0.25);
+    this.tail.forEach((seg, i) => {
+      if (i === 0) seg.rotation.x = -1.0 - s * 1.3;
+      else seg.rotation.x = 0.18 * (1 - s) + s * 0.05;
+      seg.rotation.z = sway * (i === 0 ? 1 : 0.5) + s * (i > 1 ? 0.45 : 0);
+    });
+  }
+
+  dispose() {
+    this.geometries.forEach((g) => g.dispose());
+    this.materials.forEach((m) => m.dispose());
+  }
+}
+
+/** Yaw (three.js rotation.y) that turns the model's +z towards `d`. */
+export function yawOf(d: Vec2): number {
+  return Math.atan2(d.x, d.z);
+}
+
+function wrapAngle(a: number): number {
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a < -Math.PI) a += 2 * Math.PI;
+  return a;
+}
+
+// ---------------------------------------------------------------- path
+
+/**
+ * Shortest walkable path from `from` to `to` (cell centres), pulled tight where the straight line
+ * keeps clear of blocked cells by `margin`.
+ */
+export function findPath(walkable: Grid<Uint8Array>, from: Vec2, to: Vec2, margin = 0.25): Vec2[] {
+  const g = walkable;
+  const dist = bfsDistance(g, g.cx(to.x), g.cz(to.z));
+  let cx = g.cx(from.x);
+  let cz = g.cz(from.z);
+  if (dist[g.idx(cx, cz)] < 0) return [from, to];
+  const cells: Vec2[] = [{ ...from }];
+  for (let guard = 0; guard < g.w * g.h && dist[g.idx(cx, cz)] > 0; guard++) {
+    let best = -1;
+    let bx = cx;
+    let bz = cz;
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nx = cx + dx;
+        const nz = cz + dz;
+        if (!g.inside(nx, nz)) continue;
+        const d = dist[g.idx(nx, nz)];
+        if (d < 0) continue;
+        // Diagonals only past two open sides.
+        if (dx && dz && (dist[g.idx(cx + dx, cz)] < 0 || dist[g.idx(cx, cz + dz)] < 0)) continue;
+        const score = d + (dx && dz ? 0.4 : 0);
+        if (best < 0 || score < best) (best = score), (bx = nx), (bz = nz);
+      }
+    if (best < 0) break;
+    cx = bx;
+    cz = bz;
+    cells.push({ x: g.wx(cx), z: g.wz(cz) });
+  }
+  cells.push({ ...to });
+  // String-pull.
+  const clear = (a: Vec2, b: Vec2) => {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const n = { x: -(b.z - a.z) / (len || 1), z: (b.x - a.x) / (len || 1) };
+    for (let t = 0; t <= len; t += g.cell * 0.4)
+      for (const o of [-margin, 0, margin]) {
+        const x = a.x + ((b.x - a.x) * t) / (len || 1) + n.x * o;
+        const z = a.z + ((b.z - a.z) * t) / (len || 1) + n.z * o;
+        if (!g.get(g.cx(x), g.cz(z))) return false;
+      }
+    return true;
+  };
+  const out: Vec2[] = [cells[0]];
+  let i = 0;
+  while (i < cells.length - 1) {
+    let j = cells.length - 1;
+    while (j > i + 1 && !clear(cells[i], cells[j])) j--;
+    out.push(cells[j]);
+    i = j;
+  }
+  return out;
+}
+
+/** The point `d` metres along a path, and the rest of the path from there. */
+export function alongPath(path: Vec2[], d: number): { at: Vec2; rest: Vec2[] } {
+  let left = d;
+  for (let i = 0; i + 1 < path.length; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (left <= len) {
+      const t = len ? left / len : 0;
+      const at = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      return { at, rest: [at, ...path.slice(i + 1)] };
+    }
+    left -= len;
+  }
+  const last = path[path.length - 1];
+  return { at: last, rest: [last] };
+}
+
+// ---------------------------------------------------------------- chase
+
+/** Distance at which the cat stops and looks back. */
+export const CAT_STOP = 7;
+/** It walks on once the player is this close again. */
+export const CAT_RESUME = 4.2;
+/** It runs a little faster than the player is going (walking or running), so it keeps pulling ahead. */
+const LEAD = 1.12;
+/** Slipping in through the door. */
+const DOOR_SPEED = 2.2;
+
+export type CatState = 'intro' | 'walk' | 'wait' | 'door' | 'gone';
+
+export interface CatEvents {
+  /** `short`: the quick mew when it stops and looks back. */
+  meow(at: Vec2, loud: boolean, short?: boolean): void;
+}
+
+export class CatChase {
+  state: CatState = 'intro';
+  pos: Vec2;
+  private heading: number;
+  private path: Vec2[];
+  private next = 1;
+  private timer = 0;
+  private meowIn = 0;
+  private doorPath: Vec2[];
+  private doorStep = 0;
+  /** Current walking speed, eased. */
+  private speed = 0;
+
+  /**
+   * `path` runs from the cat's start to the point in front of the exit door; `doorPath` from there
+   * through the gap of the half-open door to just inside it.
+   */
+  constructor(
+    readonly model: CatModel,
+    path: Vec2[],
+    doorPath: Vec2[],
+    private readonly groundAt: (x: number, z: number) => number,
+    private readonly events: CatEvents,
+    facePlayer: Vec2,
+  ) {
+    this.path = path;
+    this.doorPath = doorPath;
+    this.pos = { ...path[0] };
+    // It starts facing the player, then turns and goes.
+    this.heading = yawOf({ x: facePlayer.x - this.pos.x, z: facePlayer.z - this.pos.z });
+    this.place();
+  }
+
+  get entered(): boolean {
+    return this.state === 'gone';
+  }
+
+  private place() {
+    this.model.root.position.set(this.pos.x, this.groundAt(this.pos.x, this.pos.z), this.pos.z);
+    this.model.root.rotation.y = this.heading;
+  }
+
+  private turnTowards(target: number, dt: number, rate = 6) {
+    this.heading += wrapAngle(target - this.heading) * Math.min(1, dt * rate);
+  }
+
+  /** Head yaw relative to the body towards the player. */
+  private lookAt(player: Vec2): number {
+    return wrapAngle(yawOf({ x: player.x - this.pos.x, z: player.z - this.pos.z }) - this.heading);
+  }
+
+  /** `playerSpeed`: how fast the player goes when moving (walking or running), m/s. */
+  update(dt: number, player: Vec2, playerSpeed: number) {
+    if (this.state === 'gone') return;
+    const d = Math.hypot(player.x - this.pos.x, player.z - this.pos.z);
+    const atEnd = this.next >= this.path.length;
+    // A player who has gone on past the cat towards the door isn't waited for.
+    const goal = this.path[this.path.length - 1];
+    const ahead = Math.hypot(player.x - goal.x, player.z - goal.z) < Math.hypot(this.pos.x - goal.x, this.pos.z - goal.z) - 1;
+    let speed = 0;
+    let sitting = false;
+    let look = 0;
+
+    switch (this.state) {
+      case 'intro':
+        // Sitting, looking at the player, for a moment; one meow, then off it goes.
+        this.timer += dt;
+        sitting = true;
+        look = this.lookAt(player);
+        if (this.timer > 0.6 && this.meowIn === 0) {
+          this.events.meow(this.pos, true);
+          this.meowIn = 99;
+        }
+        if (this.timer > 2.2) this.state = 'walk';
+        break;
+      case 'wait': {
+        sitting = true;
+        // Turn round to face the player and keep an eye on them.
+        const toPlayer = yawOf({ x: player.x - this.pos.x, z: player.z - this.pos.z });
+        this.turnTowards(toPlayer, dt, 2.5);
+        look = this.lookAt(player);
+        this.meowIn -= dt;
+        if (this.meowIn <= 0) {
+          this.events.meow(this.pos, d < 12, true);
+          this.meowIn = 4 + Math.random() * 3;
+        }
+        if (atEnd ? d < CAT_RESUME + 0.8 : d < CAT_RESUME || ahead) this.state = atEnd ? 'door' : 'walk';
+        break;
+      }
+      case 'walk': {
+        if (atEnd) {
+          this.enterWait();
+          break;
+        }
+        if (d > CAT_STOP && !ahead) {
+          this.enterWait();
+          break;
+        }
+        // Running ahead, a little faster than the player.
+        this.speed += (playerSpeed * LEAD - this.speed) * Math.min(1, dt * 4);
+        speed = this.speed;
+        this.follow(this.path, dt, speed);
+        if (this.next >= this.path.length) this.enterWait();
+        break;
+      }
+      case 'door': {
+        speed = DOOR_SPEED;
+        if (this.doorStep === 0) {
+          this.events.meow(this.pos, true);
+          this.doorStep = 1;
+        }
+        this.followDoor(dt, speed);
+        break;
+      }
+    }
+    this.model.animate(dt, speed, sitting, look);
+    this.place();
+  }
+
+  private enterWait() {
+    this.state = 'wait';
+    this.speed = 0;
+    // First look back with a meow straight away.
+    this.meowIn = 0.5;
+  }
+
+  /** Move along `path` from waypoint `next`; returns false when it runs out. */
+  private follow(path: Vec2[], dt: number, speed: number) {
+    let step = speed * dt;
+    while (step > 0 && this.next < path.length) {
+      const t = path[this.next];
+      const dx = t.x - this.pos.x;
+      const dz = t.z - this.pos.z;
+      const len = Math.hypot(dx, dz);
+      if (len <= step) {
+        this.pos = { ...t };
+        step -= len;
+        this.next++;
+        continue;
+      }
+      this.pos.x += (dx / len) * step;
+      this.pos.z += (dz / len) * step;
+      this.turnTowards(yawOf({ x: dx, z: dz }), dt, 8);
+      step = 0;
+    }
+  }
+
+  private doorNext = 0;
+  private followDoor(dt: number, speed: number) {
+    const path = this.doorPath;
+    let step = speed * dt;
+    while (step > 0 && this.doorNext < path.length) {
+      const t = path[this.doorNext];
+      const dx = t.x - this.pos.x;
+      const dz = t.z - this.pos.z;
+      const len = Math.hypot(dx, dz);
+      if (len <= step) {
+        this.pos = { ...t };
+        step -= len;
+        this.doorNext++;
+        continue;
+      }
+      this.pos.x += (dx / len) * step;
+      this.pos.z += (dz / len) * step;
+      this.turnTowards(yawOf({ x: dx, z: dz }), dt, 10);
+      step = 0;
+    }
+    if (this.doorNext >= path.length) {
+      this.state = 'gone';
+      this.model.root.visible = false;
+    }
+  }
+}

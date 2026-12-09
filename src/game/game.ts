@@ -1,27 +1,31 @@
 import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
-import { generateHotel } from '../gen/hotel';
-import { generateSpaceport } from '../gen/spaceport';
+import { generateRoom, ROOM_PLAYER_RADIUS, type RoomExtra } from '../gen/room';
+import { FINAL_STAGE, patternOrder, placeName, type Pattern, type RunMode } from '../gen/run';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { Sfx, surfaceOf } from './audio';
+import { CatChase, CatModel, alongPath, findPath } from './cat';
 import { allDoors, buildDoor, doorFromIndex, type DoorInstance } from './doors';
 import { placeDoor } from './doorPlacement';
 import { Exploration } from './exploration';
+import { AJAR, buildHomeDoor } from './homeDoor';
 import { KeyHud } from './keyHud';
 import { buildKey, buildPart, centred, designKey, type KeyDesign } from './keyParts';
 import { Minimap } from './minimap';
 import { buildLevel, type BuiltLevel } from './level';
-import { EYE_HEIGHT, PLAYER_RADIUS, Player } from './player';
+import { EYE_HEIGHT, PLAYER_RADIUS, Player, RUN_SPEED, WALK_SPEED } from './player';
 import { DEFAULT_PS1, Ps1Pipeline, skyDome, type Ps1Options } from './ps1';
+import { SCREEN_H, SCREEN_W } from './roomBuilder';
 
 const PICKUP_RANGE = 1.0;
 const DOOR_RANGE = 1.0;
 const KEY_HEIGHT = 1.35;
 
-type State = 'title' | 'playing' | 'paused' | 'unlocking' | 'ended';
+type State = 'title' | 'playing' | 'paused' | 'unlocking' | 'entering' | 'ending' | 'ended';
 
-const THEME_NAMES: Record<string, string> = { palace: 'Palace', desert: 'Desert', canal: 'Canal city', museum: 'Museum', islamic: 'Islamic palace', namib: 'Namib', hotel: 'Hotel', spaceport: 'Space port' };
+/** A normal stage (keys and an exit), the final map (follow the cat), or the room at the end. */
+type StageKind = 'normal' | 'final' | 'room';
 
 interface KeyPickup {
   marker: KeyMarker;
@@ -31,17 +35,25 @@ interface KeyPickup {
 }
 
 interface Stage {
+  kind: StageKind;
   plan: StagePlan;
   layout: StageLayout;
+  /** Canal, hotel and space port style, for the results. */
+  style?: string;
   level: BuiltLevel;
   design: KeyDesign;
   pickups: KeyPickup[];
   entranceDoor: DoorInstance;
-  exitDoor: DoorInstance;
+  /** None at home. */
+  exitDoor: DoorInstance | null;
   exploration: Exploration;
   root: THREE.Group;
-  /** Background track index. */
+  /** Background track index; -1 = no music. */
   track: number;
+  /** The final map's cat. */
+  cat?: CatChase;
+  /** The play-screen snapshot for this stage has been taken. */
+  snapped: boolean;
 }
 
 export interface GameOptions {
@@ -52,14 +64,17 @@ export interface GameOptions {
   theme?: ThemeId;
   /** Low-res / vertex snap / dither look (design memo: 見た目). */
   ps1?: Partial<Ps1Options>;
-  /** Force the canal city style (debugging). */
-  canalStyle?: string;
-  /** Force the hotel style (debugging). */
-  hotelStyle?: 'tokyo' | 'miami';
-  /** Force the space port style (debugging). */
-  spaceportStyle?: 'clean' | 'dirty';
+  /** Force the canal, hotel or space port style (debugging; ignored by other themes). */
+  style?: string;
   /** Force every door to this catalogue id (debugging). */
   door?: string;
+  /** Start in the room at the end (debugging). */
+  room?: boolean;
+}
+
+interface Pose {
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
 }
 
 export class Game {
@@ -76,6 +91,9 @@ export class Game {
   private state: State = 'title';
   /** Hard mode: no map. */
   private hard = false;
+  /** Normal: every pattern once, then the cat and home. Infinity: random stages without end. */
+  private mode: RunMode = 'normal';
+  private readonly order: Pattern[];
   private timer = new THREE.Timer();
   private time = 0;
   private lockedCooldown = 0;
@@ -85,7 +103,16 @@ export class Game {
   private lastStep = 0;
   /** Play time on the current stage (paused time doesn't count). */
   private stageTime = 0;
-  private results: { stage: number; theme: string; seconds: number }[] = [];
+  private results: { stage: number; place: string; seconds: number }[] = [];
+  /** One frame of play from each stage, for the display at home. */
+  private snapshots: HTMLCanvasElement[] = [];
+  private snapNow = false;
+  /** Ending: the camera leaves the player and goes to the display. */
+  private camPose: Pose | null = null;
+  private endT = 0;
+  private endFrom: Pose | null = null;
+  private slide = { index: 0, t: 0, frozen: false };
+  private homeMeowed = false;
 
   private ui: {
     title: HTMLElement;
@@ -123,22 +150,29 @@ export class Game {
     if (opts.debug) (window as unknown as { __game: Game }).__game = this;
 
     this.stageIndex = opts.startStage;
+    this.order = patternOrder(opts.runSeed);
     this.nextEntranceDoor = hashInts(opts.runSeed, hashString('first-entrance'));
 
     window.addEventListener('resize', () => this.resize());
     this.resize();
 
     const lock = () => this.renderer.domElement.requestPointerLock();
-    // Only the Enter button starts; the Hard box leaves the map out for the whole run.
+    // Only the Enter button starts; the boxes set the run's mode and map for the whole run.
     document.getElementById('enter')!.addEventListener('click', () => {
       this.hard = (document.getElementById('hard') as HTMLInputElement).checked;
+      const mode: RunMode = (document.getElementById('infinity') as HTMLInputElement).checked ? 'infinity' : 'normal';
+      // The stage behind the title was built for normal mode.
+      if (mode !== this.mode && !opts.room) {
+        this.mode = mode;
+        this.loadStage(this.stageIndex);
+      }
       if (this.hard) this.minimap.disable();
       this.ui.title.style.display = 'none';
       this.state = 'playing';
       this.sfx.unlock();
       // The entrance shuts behind the player.
       this.sfx.doorClose();
-      this.sfx.playTrack(this.stage.track);
+      this.playMusic();
       lock();
     });
     this.ui.pause.addEventListener('click', lock);
@@ -146,12 +180,12 @@ export class Game {
     // Quit from the pause screen to the results; back to the title from there.
     document.getElementById('quit')!.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.endGame();
+      this.endGame(false);
     });
     document.getElementById('to-title')!.addEventListener('click', () => location.reload());
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === this.renderer.domElement;
-      if (this.state === 'ended') return;
+      if (this.state === 'ended' || this.state === 'ending') return;
       if (!locked && this.state === 'playing') this.state = 'paused';
       if (locked && this.state === 'paused') this.state = 'playing';
       this.ui.pause.style.display = this.state === 'paused' ? 'flex' : 'none';
@@ -163,12 +197,13 @@ export class Game {
       }
     });
 
-    this.loadStage(this.stageIndex);
+    if (opts.room) this.loadRoom(FINAL_STAGE + 1);
+    else this.loadStage(this.stageIndex);
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
-  /** Results screen: stages cleared, time per stage, credits, back to the title. */
-  private endGame() {
+  /** Results screen: stages cleared, time per stage, credits, back to the title. `finished` = the ending was reached. */
+  private endGame(finished: boolean) {
     this.state = 'ended';
     this.sfx.fadeOutMusic(1.5);
     this.ui.pause.style.display = 'none';
@@ -185,17 +220,24 @@ export class Game {
       }
       rows.appendChild(tr);
     };
-    for (const r of this.results) row([String(r.stage + 1), THEME_NAMES[r.theme] ?? r.theme, fmt(r.seconds)]);
+    for (const r of this.results) row([String(r.stage + 1), r.place, fmt(r.seconds)]);
     // The stage left unfinished, greyed out.
-    row([String(this.stageIndex + 1), THEME_NAMES[this.stage.plan.theme] ?? this.stage.plan.theme, `${fmt(this.stageTime)} (unfinished)`], 'unfinished');
-    document.getElementById('end-count')!.textContent = String(this.results.length);
-    document.getElementById('end-label')!.textContent = this.results.length === 1 ? 'door opened' : 'doors opened';
-    const total = this.results.reduce((a, r) => a + r.seconds, 0) + this.stageTime;
+    if (!finished) row([String(this.stageIndex + 1), this.placeOf(this.stage), `${fmt(this.stageTime)} (unfinished)`], 'unfinished');
+    const doors = this.results.filter((r) => r.place !== placeName('room')).length;
+    document.getElementById('end-count')!.textContent = String(doors);
+    document.getElementById('end-label')!.textContent = doors === 1 ? 'door opened' : 'doors opened';
+    const total = this.results.reduce((a, r) => a + r.seconds, 0) + (finished ? 0 : this.stageTime);
     document.getElementById('end-total')!.textContent = fmt(total);
-    document.getElementById('end-mode')!.textContent = this.hard ? 'Hard mode · no map' : '';
+    const mode = [this.mode === 'infinity' ? 'Infinity mode' : '', this.hard ? 'Hard mode · no map' : ''].filter(Boolean).join(' · ');
+    document.getElementById('end-mode')!.textContent = mode;
+    document.getElementById('end-title')!.textContent = finished ? 'The End' : 'Results';
     document.getElementById('end')!.style.display = 'flex';
     document.getElementById('hud')!.style.display = 'none';
     if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  private placeOf(s: Stage): string {
+    return placeName(s.plan.theme, s.style);
   }
 
   /** Volume sliders on the pause screen (clicks there don't resume the game). */
@@ -228,66 +270,163 @@ export class Game {
     this.camera.updateProjectionMatrix();
   }
 
+  private playMusic() {
+    if (this.stage.track >= 0) this.sfx.playTrack(this.stage.track);
+    // The final map and home are quiet: only the cat.
+    else this.sfx.fadeOutMusic(2);
+  }
+
   // ------------------------------------------------------------ stage lifecycle
+
+  private kindOf(index: number): StageKind {
+    return this.mode === 'normal' && index >= FINAL_STAGE ? 'final' : 'normal';
+  }
 
   private loadStage(index: number) {
     if (this.stage) this.unloadStage();
-    const { plan, layout: generated } = generateStage(this.opts.runSeed, index, this.opts.theme);
-    let layout = generated;
-    if (this.opts.canalStyle && layout.theme === 'canal') layout.extra.style = this.opts.canalStyle;
-    if (this.opts.hotelStyle && layout.theme === 'hotel' && layout.extra.style !== this.opts.hotelStyle) layout = generateHotel(layout.seed, this.opts.hotelStyle);
-    if (this.opts.spaceportStyle && layout.theme === 'spaceport' && layout.extra.style !== this.opts.spaceportStyle) layout = generateSpaceport(layout.seed, this.opts.spaceportStyle);
+    const kind = this.kindOf(index);
+    const pattern = this.mode === 'normal' ? this.order[Math.min(index, this.order.length - 1)] : undefined;
+    const theme = this.opts.theme ?? pattern?.theme;
+    const style = this.opts.style ?? (theme === pattern?.theme ? pattern?.style : undefined);
+    const { plan, layout } = generateStage(this.opts.runSeed, index, theme, style);
     const level = buildLevel(layout);
     const root = new THREE.Group();
     root.add(level.group);
-    this.scene.background = level.background;
-    this.scene.fog = level.fog ? new THREE.Fog(level.fog.color, level.fog.near, level.fog.far) : null;
-    this.sky = level.sky ? skyDome(level.sky.zenith, level.sky.horizon) : null;
-    if (this.sky) root.add(this.sky);
-    if (level.backdrop) root.add(level.backdrop);
+    this.setScenery(level, root);
 
     const design = designKey(plan.keySeed);
-    const pickups: KeyPickup[] = layout.markers.keys.map((marker) => {
-      const obj = centred(buildPart(design, marker.part));
-      obj.scale.setScalar(2.4);
-      obj.position.set(marker.pos.x, level.groundAt(marker.pos.x, marker.pos.z) + KEY_HEIGHT, marker.pos.z);
-      root.add(obj);
-      return { marker, obj, collected: false, baseY: obj.position.y };
-    });
+    const pickups: KeyPickup[] =
+      kind === 'final'
+        ? []
+        : layout.markers.keys.map((marker) => {
+            const obj = centred(buildPart(design, marker.part));
+            obj.scale.setScalar(2.4);
+            obj.position.set(marker.pos.x, level.groundAt(marker.pos.x, marker.pos.z) + KEY_HEIGHT, marker.pos.z);
+            root.add(obj);
+            return { marker, obj, collected: false, baseY: obj.position.y };
+          });
 
     // The entrance reuses the door just walked through; it never opens.
     const forced = this.opts.door ? allDoors().find((d) => d.id === this.opts.door) : undefined;
     const entranceDoor = buildDoor(forced ?? doorFromIndex(this.nextEntranceDoor));
     placeDoor(entranceDoor, layout, level, layout.markers.entrance.pos, layout.markers.entrance.angle);
-    const exitDoor = buildDoor(forced ?? doorFromIndex(plan.exitDoor));
+    // On the final map the exit is the front door of a flat, standing half open.
+    const exitDoor = kind === 'final' ? buildHomeDoor() : buildDoor(forced ?? doorFromIndex(plan.exitDoor));
     placeDoor(exitDoor, layout, level, layout.markers.exit.pos, layout.markers.exit.angle);
+    if (kind === 'final') exitDoor.setOpen(AJAR);
     root.add(entranceDoor.root, exitDoor.root);
     this.scene.add(root);
 
-    const exploration = new Exploration(layout.occluder);
     // Music: a random track per stage, never the same one twice in a row.
     const n = this.sfx.trackCount;
     let track = n ? hashInts(plan.seed, hashString('bgm')) % n : 0;
     if (n > 1 && this.stage && track === this.stage.track) track = (track + 1) % n;
-    this.stage = { plan, layout, level, design, pickups, entranceDoor, exitDoor, exploration, root, track };
+    if (kind === 'final') track = -1;
+
+    const st = layout.extra.style;
+    this.stage = {
+      kind,
+      plan,
+      layout,
+      style: typeof st === 'string' && ['canal', 'hotel', 'spaceport'].includes(layout.theme) ? st : undefined,
+      level,
+      design,
+      pickups,
+      entranceDoor,
+      exitDoor,
+      exploration: new Exploration(layout.occluder),
+      root,
+      track,
+      snapped: false,
+    };
+    if (kind === 'final') this.stage.cat = this.makeCat(layout, level, exitDoor, root);
+    this.enterStage(index, design);
+  }
+
+  /** The room at the end (after the final map). */
+  private loadRoom(index: number) {
+    if (this.stage) this.unloadStage();
+    const layout = generateRoom();
+    const level = buildLevel(layout);
+    const root = new THREE.Group();
+    root.add(level.group);
+    this.setScenery(level, root);
+    const entranceDoor = buildHomeDoor();
+    placeDoor(entranceDoor, layout, level, layout.markers.entrance.pos, layout.markers.entrance.angle);
+    root.add(entranceDoor.root);
+    this.scene.add(root);
+    const plan: StagePlan = { runSeed: this.opts.runSeed, stageIndex: index, seed: 0, theme: 'room', exitDoor: 0, keySeed: 0 };
+    const design = designKey(1);
+    this.stage = { kind: 'room', plan, layout, level, design, pickups: [], entranceDoor, exitDoor: null, exploration: new Exploration(layout.occluder), root, track: -1, snapped: true };
+    this.homeMeowed = false;
+    // The display opens on the last shot taken: the cat on the final map.
+    this.slide = { index: Math.max(0, this.snapshots.length - 1), t: 0, frozen: false };
+    this.drawScreens(true);
+    this.enterStage(index, design);
+  }
+
+  private setScenery(level: BuiltLevel, root: THREE.Group) {
+    this.scene.background = level.background;
+    this.scene.fog = level.fog ? new THREE.Fog(level.fog.color, level.fog.near, level.fog.far) : null;
+    this.sky = level.sky ? skyDome(level.sky.zenith, level.sky.horizon) : null;
+    if (this.sky) root.add(this.sky);
+    if (level.backdrop) root.add(level.backdrop);
+  }
+
+  /** Common to every stage kind: place the player, HUD, sound. */
+  private enterStage(index: number, design: KeyDesign) {
+    const s = this.stage;
+    const layout = s.layout;
     this.player.place(layout.markers.spawn.pos, layout.markers.spawn.angle);
+    this.player.radius = s.kind === 'room' ? ROOM_PLAYER_RADIUS : PLAYER_RADIUS;
     this.lastStep = this.player.walked;
     this.stageTime = 0;
     if (this.state !== 'title') {
       this.sfx.doorClose();
-      this.sfx.playTrack(this.stage.track);
+      this.playMusic();
     }
     this.minimap.reset(layout);
-    exploration.update(this.player.pos, true);
-    this.minimap.reveal(exploration.takeDirty());
+    this.minimap.hidden = s.kind === 'room';
+    s.exploration.update(this.player.pos, true);
+    this.minimap.reveal(s.exploration.takeDirty());
     this.keyHud.prepare(this.renderer, design);
+    this.keyHud.setVisible(s.kind === 'normal');
     this.stageIndex = index;
+  }
+
+  /** The black cat, a few metres ahead on the way to the exit, and its path through the door. */
+  private makeCat(layout: StageLayout, level: BuiltLevel, door: DoorInstance, root: THREE.Group): CatChase {
+    const { spawn, exitApproach } = layout.markers;
+    const route = findPath(layout.walkable, spawn.pos, exitApproach);
+    const start = alongPath(route, 3.2).at;
+    const path = findPath(layout.walkable, start, exitApproach);
+    door.root.updateMatrixWorld(true);
+    const w = door.meta.width;
+    const local = (x: number, z: number) => {
+      const v = door.root.localToWorld(new THREE.Vector3(x, 0, z));
+      return { x: v.x, z: v.z };
+    };
+    // Through the gap on the latch side of the half-open leaf, into the dark behind it.
+    const doorPath = [local(w / 2 - 0.08, 0.75), local(w / 2 - 0.07, 0.1), local(w / 2 - 0.15, -0.3)];
+    const model = new CatModel();
+    root.add(model.root);
+    return new CatChase(model, path, doorPath, level.groundAt, { meow: (at, loud, short) => this.meowFrom(at, loud, short) }, spawn.pos);
+  }
+
+  /** A meow from `at`: quieter with distance, panned to where the cat is. */
+  private meowFrom(at: Vec2, loud: boolean, short = false) {
+    const p = this.player.pos;
+    const d = Math.hypot(at.x - p.x, at.z - p.z);
+    const right = { x: Math.cos(this.player.yaw), z: Math.sin(this.player.yaw) };
+    const pan = d > 0.01 ? ((at.x - p.x) * right.x + (at.z - p.z) * right.z) / d : 0;
+    this.sfx.meow((loud ? 0.7 : 0.45) / (1 + d / 8), pan * 0.8, short);
   }
 
   private unloadStage() {
     const s = this.stage;
     this.scene.remove(s.root);
     s.level.dispose();
+    s.cat?.model.dispose();
     s.root.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
@@ -308,8 +447,9 @@ export class Game {
     if (this.state === 'playing') {
       this.stageTime += dt;
       this.updatePlaying(dt);
-    }
-    else if (this.state === 'unlocking') this.updateUnlocking(dt);
+    } else if (this.state === 'unlocking') this.updateUnlocking(dt);
+    else if (this.state === 'entering') this.updateEntering(dt);
+    else if (this.state === 'ending') this.updateEnding(dt);
 
     // Key parts float and turn slowly.
     for (const p of s.pickups) {
@@ -317,23 +457,51 @@ export class Game {
       p.obj.rotation.y = this.time * 0.9;
       p.obj.position.y = p.baseY + Math.sin(this.time * 1.6 + p.marker.pos.x) * 0.06;
     }
+    if (s.kind === 'room') this.updateHome(dt);
 
-    const ground = s.level.groundAt(this.player.pos.x, this.player.pos.z);
-    this.camera.position.set(this.player.pos.x, ground + EYE_HEIGHT, this.player.pos.z);
-    this.camera.rotation.set(this.player.pitch, -this.player.yaw, 0);
+    if (this.camPose) {
+      this.camera.position.copy(this.camPose.pos);
+      this.camera.quaternion.copy(this.camPose.quat);
+    } else {
+      const ground = s.level.groundAt(this.player.pos.x, this.player.pos.z);
+      this.camera.position.set(this.player.pos.x, ground + EYE_HEIGHT, this.player.pos.z);
+      this.camera.rotation.set(this.player.pitch, -this.player.yaw, 0);
+    }
     this.sky?.position.copy(this.camera.position);
     s.level.backdrop?.position.copy(this.camera.position);
     s.level.update?.(this.time);
     this.ps1.render(this.scene, this.camera, this.time);
+    if (this.snapNow) {
+      this.snapNow = false;
+      this.takeSnapshot();
+    }
     this.minimap.draw(this.player.pos, this.player.yaw);
 
     this.lockedCooldown = Math.max(0, this.lockedCooldown - dt);
     this.ui.locked.style.opacity = this.lockedCooldown > 0 ? String(Math.min(1, this.lockedCooldown * 2)) : '0';
     if (this.opts.debug) {
       const p = this.player.pos;
-      this.ui.debug.textContent = `run ${this.opts.runSeed}  stage ${this.stageIndex}  seed ${s.plan.seed}  ${s.plan.theme}\n` +
+      this.ui.debug.textContent = `run ${this.opts.runSeed}  stage ${this.stageIndex}  seed ${s.plan.seed}  ${s.plan.theme}${s.style ? ` ${s.style}` : ''}  ${this.mode}  ${s.kind}${s.cat ? ` cat ${s.cat.state}` : ''}\n` +
         `pos ${p.x.toFixed(1)}, ${p.z.toFixed(1)}  yaw ${((this.player.yaw * 180) / Math.PI).toFixed(0)}°  ${(1 / Math.max(dt, 1e-3)).toFixed(0)} fps`;
     }
+  }
+
+  /** Keep one frame of what the player sees (the canvas is only readable right after rendering). */
+  private takeSnapshot() {
+    const src = this.renderer.domElement;
+    const c = document.createElement('canvas');
+    c.width = SCREEN_W;
+    c.height = SCREEN_H;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    // Crop the middle to the display's 16:9.
+    const want = SCREEN_W / SCREEN_H;
+    let sw = src.width;
+    let sh = src.height;
+    if (sw / sh > want) sw = sh * want;
+    else sh = sw / want;
+    ctx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, SCREEN_W, SCREEN_H);
+    this.snapshots.push(c);
   }
 
   private updatePlaying(dt: number) {
@@ -348,10 +516,23 @@ export class Game {
       const surface = surfaceOf(g.get(g.cx(this.player.pos.x), g.cz(this.player.pos.z)));
       if (surface) this.sfx.step(surface, this.player.running);
     }
+    // A frame of play from every stage, for the display at home.
+    // (On the final map, once the cat is in the middle of the view, so the display shows it.)
+    if (!s.snapped && this.stageTime > 1.2 && (!s.cat || this.catInView(s.cat) || this.stageTime > 20)) {
+      s.snapped = true;
+      this.snapNow = true;
+    }
 
     if (s.exploration.update(this.player.pos)) {
       this.minimap.reveal(s.exploration.takeDirty());
       if (s.exploration.isExplored(s.layout.markers.exitApproach)) this.minimap.exitKnown = true;
+    }
+
+    if (s.kind === 'room') {
+      const z = (s.layout.extra as unknown as RoomExtra).endZone;
+      const p = this.player.pos;
+      if (p.x > z.x0 && p.x < z.x1 && p.z > z.z0 && p.z < z.z1) this.beginEnding();
+      return;
     }
 
     for (const p of s.pickups) {
@@ -366,17 +547,32 @@ export class Game {
         this.sfx.combine();
       }
     }
+    s.cat?.update(dt, this.player.pos, this.player.running ? RUN_SPEED : WALK_SPEED);
 
     // Only the door's front counts (desert doors stand free and can be walked around).
     const ex = s.layout.markers.exit;
     const front = (this.player.pos.x - ex.pos.x) * Math.sin(ex.angle) - (this.player.pos.z - ex.pos.z) * Math.cos(ex.angle);
     if (front > 0 && dist(this.player.pos, ex.pos) < DOOR_RANGE) {
-      if (this.hasKey()) this.beginUnlock();
+      if (s.kind === 'final') {
+        // Through the door after the cat (it waits there, then goes in first).
+        if (s.cat?.entered) this.beginEntering();
+        this.minimap.exitKnown = true;
+      } else if (this.hasKey()) this.beginUnlock();
       else {
         if (this.lockedCooldown <= 0) this.lockedCooldown = 1.5;
         this.minimap.exitKnown = true;
       }
     }
+  }
+
+  private catInView(cat: CatChase): boolean {
+    if (!cat.model.root.visible) return false;
+    const d = Math.hypot(cat.pos.x - this.player.pos.x, cat.pos.z - this.player.pos.z);
+    if (d > 6) return false;
+    const p = cat.model.root.getWorldPosition(new THREE.Vector3());
+    p.y += 0.25;
+    p.project(this.camera);
+    return p.z < 1 && Math.abs(p.x) < 0.5 && Math.abs(p.y) < 0.6;
   }
 
   private hasKey(): boolean {
@@ -385,7 +581,7 @@ export class Game {
 
   private beginUnlock() {
     this.state = 'unlocking';
-    this.results.push({ stage: this.stageIndex, theme: this.stage.plan.theme, seconds: this.stageTime });
+    this.results.push({ stage: this.stageIndex, place: this.placeOf(this.stage), seconds: this.stageTime });
     this.unlockT = 0;
     const key = centred(buildKey(this.stage.design));
     this.stage.root.add(key);
@@ -421,12 +617,12 @@ export class Game {
     // 1.2–2.2 s: the door opens onto white light.
     if (t > 1.0 && !this.unlockSounded) {
       this.unlockSounded = true;
-      this.sfx.doorOpen(s.exitDoor.meta.open);
+      this.sfx.doorOpen(s.exitDoor!.meta.open);
     }
     if (t > 1.2 && this.unlockKey) {
       this.unlockKey.visible = false;
-      s.exitDoor.setGlow(true);
-      s.exitDoor.setOpen(Math.min(1, (t - 1.2) / 1.0));
+      s.exitDoor!.setGlow(true);
+      s.exitDoor!.setOpen(Math.min(1, (t - 1.2) / 1.0));
     }
     // 1.7–2.5 s: fade to white, swap stages, fade back.
     const fadeIn = Math.min(1, Math.max(0, (t - 1.7) / 0.8));
@@ -437,10 +633,162 @@ export class Game {
       this.nextEntranceDoor = s.plan.exitDoor;
       this.loadStage(this.stageIndex + 1);
     }
-    if (t >= 3.4) {
+    if (t >= 3.4) this.resumeAfterFade();
+  }
+
+  private resumeAfterFade() {
+    this.ui.fade.style.opacity = '0';
+    this.ui.fade.style.background = '';
+    this.state = document.pointerLockElement ? 'playing' : 'paused';
+    this.ui.pause.style.display = this.state === 'paused' ? 'flex' : 'none';
+  }
+
+  // ------------------------------------------------------------ the final map → home
+
+  private beginEntering() {
+    this.state = 'entering';
+    this.results.push({ stage: this.stageIndex, place: this.placeOf(this.stage), seconds: this.stageTime });
+    this.unlockT = 0;
+    this.unlockSounded = false;
+  }
+
+  /** The front door swings open; a fade through black; inside the flat, the door shuts behind. */
+  private updateEntering(dt: number) {
+    const s = this.stage;
+    this.unlockT += dt;
+    const t = this.unlockT;
+    if (!this.unlockSounded) {
+      this.unlockSounded = true;
+      this.sfx.doorOpen('single');
+    }
+    if (s.exitDoor) s.exitDoor.setOpen(AJAR + (1 - AJAR) * Math.min(1, t / 0.9));
+    this.ui.fade.style.background = '#000';
+    const fadeIn = Math.min(1, Math.max(0, (t - 0.5) / 0.8));
+    const fadeOut = Math.min(1, Math.max(0, (t - 1.8) / 1.0));
+    this.ui.fade.style.opacity = String(fadeIn * (1 - fadeOut));
+    if (t >= 1.4 && s.kind === 'final') this.loadRoom(this.stageIndex + 1);
+    if (t >= 2.8) this.resumeAfterFade();
+  }
+
+  /** At home: the displays run; the cat is only on the screen now, and meows from there. */
+  private updateHome(dt: number) {
+    const x = this.stage.layout.extra as unknown as RoomExtra;
+    if (!this.homeMeowed && this.player.pos.x > x.innerDoor.a.x + 0.3) {
+      this.homeMeowed = true;
+      this.meowFrom(x.screen.pos, false);
+    }
+    this.slide.t += dt;
+    if (!this.slide.frozen && this.slide.t > 2.6) {
+      this.slide.t = 0;
+      this.slide.index++;
+      this.drawScreens(false);
+    }
+  }
+
+  /** Left display: this game, a frame from each stage in turn. Right: the run as a text log. */
+  private drawScreens(both: boolean) {
+    const screens = this.stage.level.screens;
+    if (!screens) return;
+    const [left, right] = screens.canvases;
+    const ctx = left.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    if (this.snapshots.length) {
+      const img = this.snapshots[this.slide.index % this.snapshots.length];
+      ctx.drawImage(img, 0, 0, SCREEN_W, SCREEN_H);
+      // The game's HUD: three key circles over a small map.
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 1;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.arc(SCREEN_W - 46 + k * 13, SCREEN_H - 50, 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(SCREEN_W - 52, SCREEN_H - 40, 36, 32);
+    } else {
+      // No stages played (started at home): the title screen.
+      const g = ctx.createLinearGradient(0, 0, 0, SCREEN_H);
+      g.addColorStop(0, '#281040');
+      g.addColorStop(1, '#0a1e3c');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+      ctx.fillStyle = '#f4ead8';
+      ctx.font = 'italic 26px "DM Serif Display", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('door to door to…', SCREEN_W / 2, SCREEN_H / 2);
+      ctx.font = '12px VT323, monospace';
+      ctx.fillText('ENTER', SCREEN_W / 2, SCREEN_H / 2 + 30);
+    }
+    screens.textures[0].needsUpdate = true;
+    if (!both || !right) return;
+    const r = right.getContext('2d')!;
+    r.fillStyle = '#0c0c10';
+    r.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    r.fillStyle = '#8af0a0';
+    r.font = '14px VT323, monospace';
+    r.textAlign = 'left';
+    r.fillText('$ ./d2d2', 8, 16);
+    const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    this.results.slice(-10).forEach((res, i) => r.fillText(`${String(res.stage + 1).padStart(2)}  ${res.place.padEnd(22)} ${fmt(res.seconds)}`, 8, 32 + i * 13));
+    r.fillText('_', 8, 32 + Math.min(10, this.results.length) * 13);
+    screens.textures[1].needsUpdate = true;
+  }
+
+  // ------------------------------------------------------------ ending
+
+  private beginEnding() {
+    this.state = 'ending';
+    this.results.push({ stage: this.stageIndex, place: placeName('room'), seconds: this.stageTime });
+    this.endT = 0;
+    this.unlockSounded = false;
+    this.camera.updateMatrixWorld();
+    this.endFrom = { pos: this.camera.position.clone(), quat: this.camera.quaternion.clone() };
+    this.camPose = { pos: this.endFrom.pos.clone(), quat: this.endFrom.quat.clone() };
+    // The display goes back to the very first stage.
+    this.slide = { index: 0, t: 0, frozen: true };
+    this.drawScreens(false);
+  }
+
+  /**
+   * 0–2.4 s: the view sits down in the chair facing the left display; 2.6–5.2 s: it closes in until
+   * the display (the game, from the first stage) fills the screen; then white, and the end.
+   */
+  private updateEnding(dt: number) {
+    this.endT += dt;
+    const t = this.endT;
+    const x = this.stage.layout.extra as unknown as RoomExtra;
+    const sc = x.screen;
+    const screenPos = new THREE.Vector3(sc.pos.x, 1.1, sc.pos.z);
+    const look = (from: THREE.Vector3) => {
+      const m = new THREE.Matrix4().lookAt(from, screenPos, new THREE.Vector3(0, 1, 0));
+      return new THREE.Quaternion().setFromRotationMatrix(m);
+    };
+    const seat = new THREE.Vector3(sc.pos.x + sc.face.x * 0.85, 1.18, sc.pos.z + sc.face.z * 0.85);
+    // Close enough that the 16:9 panel fills the view.
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    const fill = (sc.width * 0.5) / (half * this.camera.aspect) * 0.92;
+    const close = new THREE.Vector3(sc.pos.x + sc.face.x * fill, 1.1, sc.pos.z + sc.face.z * fill);
+    const ease = (k: number) => k * k * (3 - 2 * k);
+    const pose = this.camPose!;
+    if (t < 2.4) {
+      const k = ease(Math.min(1, t / 2.4));
+      pose.pos.lerpVectors(this.endFrom!.pos, seat, k);
+      pose.quat.slerpQuaternions(this.endFrom!.quat, look(seat), k);
+    } else {
+      const k = ease(Math.min(1, Math.max(0, (t - 2.6) / 2.6)));
+      pose.pos.lerpVectors(seat, close, k);
+      pose.quat.copy(look(pose.pos));
+    }
+    if (t > 0.8 && !this.unlockSounded) {
+      this.unlockSounded = true;
+      this.meowFrom(x.screen.pos, true);
+    }
+    this.ui.fade.style.background = '';
+    this.ui.fade.style.opacity = String(Math.min(1, Math.max(0, (t - 5.0) / 1.2)));
+    if (t >= 6.4) {
+      this.endGame(true);
+      this.ui.fade.style.transition = 'opacity 1.2s';
       this.ui.fade.style.opacity = '0';
-      this.state = document.pointerLockElement ? 'playing' : 'paused';
-      this.ui.pause.style.display = this.state === 'paused' ? 'flex' : 'none';
     }
   }
 }
