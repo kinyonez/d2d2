@@ -1,12 +1,13 @@
 import { Rng, attemptSeed, stageSeed } from '../core/rng';
-import { generateCanal } from './canal';
+import { CANAL_STYLES, generateCanal, type CanalStyle } from './canal';
 import { addCourtyard } from './courtyard';
 import { addMihrabs } from './mihrab';
 import { addStatues } from './statues';
 import { NAMIB_DESERT, generateDesert } from './desert';
-import { generateHotel } from './hotel';
+import { generateHotel, type HotelStyle } from './hotel';
 import { generateMuseum } from './museum';
-import { generateSpaceport } from './spaceport';
+import { generateRoom } from './room';
+import { generateSpaceport, type SpaceportStyle } from './spaceport';
 import { GenerationError, generatePalace } from './palace';
 import type { StageLayout, ThemeId } from './types';
 import { validateLayout } from './validate';
@@ -45,7 +46,11 @@ export function planStage(runSeed: number, stageIndex: number, forceTheme?: Them
   };
 }
 
-export function generateLayout(theme: ThemeId, seed: number): StageLayout {
+/**
+ * `style` forces the canal, hotel or space port style (ignored when it isn't one of the theme's);
+ * otherwise the seed picks it.
+ */
+export function generateLayout(theme: ThemeId, seed: number, style?: string): StageLayout {
   switch (theme) {
     case 'palace': {
       const l = generatePalace(seed);
@@ -65,14 +70,20 @@ export function generateLayout(theme: ThemeId, seed: number): StageLayout {
       return generateDesert(seed);
     case 'namib':
       return generateDesert(seed, NAMIB_DESERT);
-    case 'canal':
-      return generateCanal(seed);
+    case 'canal': {
+      const l = generateCanal(seed);
+      // The style only changes how the city is drawn, not its plan.
+      if (CANAL_STYLES.includes(style as CanalStyle)) l.extra.style = style;
+      return l;
+    }
     case 'museum':
       return generateMuseum(seed);
     case 'hotel':
-      return generateHotel(seed);
+      return generateHotel(seed, style === 'tokyo' || style === 'miami' ? (style as HotelStyle) : undefined);
     case 'spaceport':
-      return generateSpaceport(seed);
+      return generateSpaceport(seed, style === 'clean' || style === 'dirty' ? (style as SpaceportStyle) : undefined);
+    case 'room':
+      return generateRoom();
     default:
       throw new Error(`theme not implemented: ${theme}`);
   }
@@ -84,13 +95,13 @@ export interface GeneratedStage {
   attempts: number;
 }
 
-export function generateStage(runSeed: number, stageIndex: number, forceTheme?: ThemeId): GeneratedStage {
+export function generateStage(runSeed: number, stageIndex: number, forceTheme?: ThemeId, style?: string): GeneratedStage {
   const plan = planStage(runSeed, stageIndex, forceTheme);
   let lastError = '';
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const seed = attemptSeed(plan.seed, attempt);
     try {
-      const layout = generateLayout(plan.theme, seed);
+      const layout = generateLayout(plan.theme, seed, style);
       const v = validateLayout(layout);
       if (v.ok) return { plan, layout, attempts: attempt + 1 };
       lastError = v.reasons.join(', ');

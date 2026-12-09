@@ -26,9 +26,8 @@ new Game(document.getElementById('app')!, {
   debug: params.has('debug'),
   theme: (['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel', 'spaceport'] as const).find((t) => t === params.get('theme')),
   door: params.get('door') ?? undefined,
-  canalStyle: (['venice', 'chinese', 'levant'] as const).find((t) => t === params.get('style')),
-  hotelStyle: (['tokyo', 'miami'] as const).find((t) => t === params.get('style')),
-  spaceportStyle: (['clean', 'dirty'] as const).find((t) => t === params.get('style')),
+  style: params.get('style') ?? undefined,
+  room: params.has('room'),
   ps1: {
     enabled: params.get('fx') !== '0',
     ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),

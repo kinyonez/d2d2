@@ -52,6 +52,11 @@ export class KeyHud {
     el.style.backgroundImage = `url(${this.silhouettes.get(part)})`;
   }
 
+  /** Hidden on the final map and at home (no key there). */
+  setVisible(on: boolean): void {
+    this.root.style.display = on ? '' : 'none';
+  }
+
   assemble(): void {
     this.root.classList.add('assembled');
   }

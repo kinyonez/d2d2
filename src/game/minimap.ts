@@ -83,6 +83,9 @@ export class Minimap {
     this.lctx.putImageData(this.img, 0, 0);
   }
 
+  /** Hidden for one stage (at home), unlike disable(). */
+  hidden = false;
+
   disable(): void {
     this.disabled = true;
     this.showOverview = false;
@@ -92,6 +95,11 @@ export class Minimap {
 
   draw(player: Vec2, yaw: number): void {
     if (this.disabled) return;
+    this.canvas.style.display = this.hidden ? 'none' : '';
+    if (this.hidden) {
+      this.overview.style.display = 'none';
+      return;
+    }
     this.drawInto(this.ctx, SIZE, SIZE, player, PX_PER_M, yaw, true);
     this.overview.style.display = this.showOverview ? 'block' : 'none';
     if (this.showOverview) this.drawOverview(player, yaw);
