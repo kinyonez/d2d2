@@ -5,6 +5,7 @@ import { buildDesert } from './desertBuilder';
 import { buildHotel } from './hotelBuilder';
 import { buildIslamic } from './islamicBuilder';
 import { buildMuseum } from './museumBuilder';
+import { buildOffice } from './officeBuilder';
 import { buildPalace } from './palaceBuilder';
 import { buildRoom, type RoomScreens } from './roomBuilder';
 import { buildSpaceport } from './spaceportBuilder';
@@ -46,6 +47,8 @@ export function buildLevel(layout: StageLayout): BuiltLevel {
       return buildHotel(layout);
     case 'spaceport':
       return buildSpaceport(layout);
+    case 'office':
+      return buildOffice(layout);
     case 'room':
       return buildRoom(layout);
     default:

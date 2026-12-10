@@ -45,4 +45,30 @@ describe('canal city generator', () => {
       expect(extra.bridges.length).toBeGreaterThanOrEqual(extra.canals.length > 0 ? 1 : 0);
     }
   }, 60_000);
+
+  it('keeps Jiangnan towns to two floors and joins some Venetian and Levantine houses over the streets', () => {
+    let passages = 0;
+    for (let i = 0; i < 20; i++) {
+      const cn = generateStage(70, i, 'canal', 'chinese').layout.extra as unknown as CanalExtra;
+      expect(cn.style).toBe('chinese');
+      for (const b of cn.buildings) expect(b.height).toBeLessThanOrEqual(2 * 3.2 + 0.5);
+      expect(cn.buildings.some((b) => b.base)).toBe(false);
+      for (const style of ['venice', 'levant'] as const) {
+        const l = generateStage(71, i, 'canal', style).layout;
+        const ex = l.extra as unknown as CanalExtra;
+        for (const b of ex.buildings.filter((x) => x.base)) {
+          passages++;
+          expect(b.base).toBeGreaterThan(2.5);
+          // The street runs on under the passage.
+          const ring = b.poly[0];
+          const cx = ring.slice(0, -1).reduce((s, v) => s + v[0], 0) / (ring.length - 1);
+          const cz = ring.slice(0, -1).reduce((s, v) => s + v[1], 0) / (ring.length - 1);
+          expect(l.walkable.get(l.walkable.cx(cx), l.walkable.cz(cz))).toBe(1);
+          // Joined to a house of the same height.
+          expect(ex.buildings[b.tint!].height).toBe(b.height);
+        }
+      }
+    }
+    expect(passages).toBeGreaterThan(10);
+  }, 60_000);
 });

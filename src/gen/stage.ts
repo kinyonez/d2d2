@@ -6,6 +6,7 @@ import { addStatues } from './statues';
 import { NAMIB_DESERT, generateDesert } from './desert';
 import { generateHotel, type HotelStyle } from './hotel';
 import { generateMuseum } from './museum';
+import { generateOffice } from './office';
 import { generateRoom } from './room';
 import { generateSpaceport, type SpaceportStyle } from './spaceport';
 import { GenerationError, generatePalace } from './palace';
@@ -20,7 +21,7 @@ import { validateLayout } from './validate';
 export const MAX_ATTEMPTS = 64;
 
 /** Themes the run picks from. */
-export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel', 'spaceport'];
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel', 'spaceport', 'office'];
 
 export interface StagePlan {
   runSeed: number;
@@ -71,10 +72,8 @@ export function generateLayout(theme: ThemeId, seed: number, style?: string): St
     case 'namib':
       return generateDesert(seed, NAMIB_DESERT);
     case 'canal': {
-      const l = generateCanal(seed);
-      // The style only changes how the city is drawn, not its plan.
-      if (CANAL_STYLES.includes(style as CanalStyle)) l.extra.style = style;
-      return l;
+      // The style shapes the plan too (Jiangnan towns stay low, Venice and the Levant have passages).
+      return generateCanal(seed, {}, CANAL_STYLES.includes(style as CanalStyle) ? (style as CanalStyle) : undefined);
     }
     case 'museum':
       return generateMuseum(seed);
@@ -82,6 +81,8 @@ export function generateLayout(theme: ThemeId, seed: number, style?: string): St
       return generateHotel(seed, style === 'tokyo' || style === 'miami' ? (style as HotelStyle) : undefined);
     case 'spaceport':
       return generateSpaceport(seed, style === 'clean' || style === 'dirty' ? (style as SpaceportStyle) : undefined);
+    case 'office':
+      return generateOffice(seed);
     case 'room':
       return generateRoom();
     default:

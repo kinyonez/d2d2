@@ -5,7 +5,7 @@ import type { Grid } from '../core/grid';
  * 2D coordinates (x, z) map directly to the 3D ground plane; -z is north (up on the minimap).
  */
 
-export type ThemeId = 'palace' | 'desert' | 'canal' | 'museum' | 'islamic' | 'namib' | 'hotel' | 'spaceport' | 'room';
+export type ThemeId = 'palace' | 'desert' | 'canal' | 'museum' | 'islamic' | 'namib' | 'hotel' | 'spaceport' | 'office' | 'room';
 
 export type RegionKind = 'room' | 'corridor' | 'plaza' | 'street' | 'building' | 'canal' | 'sand';
 
@@ -74,6 +74,10 @@ export interface Marker {
 export interface KeyMarker extends Marker {
   part: KeyPart;
   regionId: number;
+  /** Where the part is drawn, if not over `pos` (the office: on a desk, `pos` in front of it). */
+  show?: Vec2;
+  /** Height it is drawn at above the ground (default: about chest height). */
+  y?: number;
 }
 
 export interface Markers {

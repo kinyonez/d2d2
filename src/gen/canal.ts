@@ -67,6 +67,16 @@ export interface CanalParams {
   floors: [number, number];
   /** Water surface below street level. */
   waterDepth: number;
+  /** Jiangnan towns stay low: at most this many floors, and this share of houses one floor lower. */
+  chineseFloors: number;
+  chineseLowShare: number;
+  /**
+   * Venice and the Levant: share of the building pairs facing each other across a street that are
+   * joined over it (a sottoportego / sabat), the street running on through the passage beneath.
+   */
+  passageShare: number;
+  /** Height of a passage's soffit. */
+  passageHeight: number;
   /** Building outlines are rasterised this much wider, so collision keeps the eye out of walls. */
   wallGrow: number;
 }
@@ -101,6 +111,10 @@ export const DEFAULT_CANAL: CanalParams = {
   floors: [2, 4],
   waterDepth: 1.2,
   wallGrow: 0.15,
+  chineseFloors: 2,
+  chineseLowShare: 0.25,
+  passageShare: 0.2,
+  passageHeight: 3.0,
 };
 
 export type CanalStyle = 'venice' | 'chinese' | 'levant';
@@ -127,11 +141,23 @@ export interface CanalPlaza {
   angle: number;
 }
 
+/**
+ * A building outline extruded from `base` (0 = the street) to `height`. A passage over a street has
+ * a base above head height and is not in the collision masks; `tint` names the building whose colour
+ * it and its partner across the street take, so the three read as one house.
+ */
+export interface CanalBuilding {
+  poly: P.Polygon;
+  height: number;
+  base?: number;
+  tint?: number;
+}
+
 export interface CanalExtra {
-  /** One style per stage (様式の割り当て); the gray box draws them all alike for now. */
+  /** One style per stage (様式の割り当て). */
   style: CanalStyle;
   canals: CanalLine[];
-  buildings: { poly: P.Polygon; height: number }[];
+  buildings: CanalBuilding[];
   bridges: CanalBridge[];
   plazas: CanalPlaza[];
   /** Building height per cell (debug images). */
@@ -144,10 +170,7 @@ interface Canal extends CanalLine {
   horizontal: boolean;
 }
 
-interface Building {
-  poly: P.Polygon;
-  height: number;
-}
+type Building = CanalBuilding;
 
 interface Plaza extends CanalPlaza {
   poly: P.Polygon;
@@ -159,7 +182,8 @@ const OUT = 40;
 /** Walkable pieces smaller than this many cells are slivers, not streets. */
 const MIN_PIECE = 40;
 
-export function generateCanal(seed: number, params: Partial<CanalParams> = {}): StageLayout {
+/** `style` forces the style (it changes the plan: building heights, passages); else the seed picks it. */
+export function generateCanal(seed: number, params: Partial<CanalParams> = {}, forceStyle?: CanalStyle): StageLayout {
   const p: CanalParams = { ...DEFAULT_CANAL, ...params };
   const rng = new Rng(seed);
   const W = p.width;
@@ -167,7 +191,8 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}): 
   const cell = p.cell;
   const gw = Math.round(W / cell);
   const gh = Math.round(D / cell);
-  const style = rng.fork('style').pick(CANAL_STYLES);
+  const picked = rng.fork('style').pick(CANAL_STYLES);
+  const style = forceStyle && CANAL_STYLES.includes(forceStyle) ? forceStyle : picked;
   const inMap = (x: number, z: number) => x >= 0 && z >= 0 && x <= W && z <= D;
   const distToLine = (pts: Vec2[], x: number, z: number) => {
     let best = Infinity;
@@ -292,7 +317,10 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}): 
   const innerRect = P.rect(inner.x0, inner.z0, inner.x1, inner.z1);
 
   const heightRng = rng.fork('heights');
-  const buildingHeight = () => heightRng.int(p.floors[0], p.floors[1]) * p.floorHeight + Math.round(heightRng.range(0, 1) * 4) / 4;
+  const buildingHeight = () =>
+    style === 'chinese'
+      ? (heightRng.chance(p.chineseLowShare) ? p.chineseFloors - 1 : p.chineseFloors) * p.floorHeight + Math.round(heightRng.range(0, 1) * 2) / 4
+      : heightRng.int(p.floors[0], p.floors[1]) * p.floorHeight + Math.round(heightRng.range(0, 1) * 4) / 4;
   let buildings: Building[] = [];
   const addBuilding = (mp: P.MultiPolygon) => {
     const h = buildingHeight();
@@ -784,9 +812,15 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}): 
   addPortal('exit', regionAt(approachOf(exit)), -1, exit.face, exit.dir, exit.width);
 
   // ---------- key parts: the middle of three different plazas
-  const picked = placeRng.shuffle(plazas.map((_, i) => i)).slice(0, 3);
+  const pickedPlazas = placeRng.shuffle(plazas.map((_, i) => i)).slice(0, 3);
   const parts = placeRng.shuffle([...KEY_PARTS]);
-  const keys: KeyMarker[] = picked.map((i, n) => ({ pos: { ...plazas[i].centre }, angle: 0, part: parts[n], regionId: plazaIds[i] }));
+  const keys: KeyMarker[] = pickedPlazas.map((i, n) => ({ pos: { ...plazas[i].centre }, angle: 0, part: parts[n], regionId: plazaIds[i] }));
+
+  // ---------- passages: join some houses facing each other across a street (Venice, Levant)
+  if (style !== 'chinese') {
+    const avoid = [ent.face, exit.face, spawnOf(ent), approachOf(exit), ...keys.map((k) => k.pos)];
+    addPassages(buildings, heights, { walk, water, bridgeCells }, plazas, avoid, p, rng.fork('passages'));
+  }
 
   return {
     theme: 'canal',
@@ -816,4 +850,135 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}): 
       waterDepth: p.waterDepth,
     } satisfies CanalExtra,
   };
+}
+
+/**
+ * Sottoporteghi: for building pairs that face each other across a street (one wall's whole middle
+ * looks straight across at the same house, at most a street's width away), join about
+ * `passageShare` of them with a block over the street from `passageHeight` up. The pair takes one
+ * height and one colour; the street stays open beneath, so the masks don't change.
+ */
+function addPassages(
+  buildings: Building[],
+  heights: Grid<Float32Array>,
+  masks: { walk: Grid<Uint8Array>; water: Grid<Uint8Array>; bridgeCells: Grid<Uint8Array> },
+  plazas: { poly: P.Polygon }[],
+  avoid: Vec2[],
+  p: CanalParams,
+  rng: Rng,
+): void {
+  const { walk, water, bridgeCells } = masks;
+  const boxes = buildings.map((b) => P.bounds(b.poly));
+  const buildingAt = (x: number, z: number) => {
+    for (let i = 0; i < buildings.length; i++) {
+      const b = boxes[i];
+      if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+      if (P.pointInPolygon(buildings[i].poly, x, z)) return i;
+    }
+    return -1;
+  };
+  const street = (x: number, z: number) => {
+    const cx = walk.cx(x);
+    const cz = walk.cz(z);
+    if (!walk.inside(cx, cz)) return false;
+    const i = walk.idx(cx, cz);
+    return walk.data[i] === 1 && !water.data[i] && !bridgeCells.data[i] && !plazas.some((pl) => P.pointInPolygon(pl.poly, x, z));
+  };
+  interface Cand {
+    a: number;
+    b: number;
+    poly: P.Polygon;
+  }
+  const cands: Cand[] = [];
+  const seen = new Set<string>();
+  buildings.forEach((bd, a) => {
+    if (bd.base) return;
+    const ring = bd.poly[0];
+    for (let e = 0; e + 1 < ring.length; e++) {
+      const P0 = { x: ring[e][0], z: ring[e][1] };
+      const P1 = { x: ring[e + 1][0], z: ring[e + 1][1] };
+      const len = Math.hypot(P1.x - P0.x, P1.z - P0.z);
+      if (len < 3) continue;
+      const t = { x: (P1.x - P0.x) / len, z: (P1.z - P0.z) / len };
+      let n = { x: -t.z, z: t.x };
+      const mid = { x: (P0.x + P1.x) / 2, z: (P0.z + P1.z) / 2 };
+      if (P.pointInPolygon(bd.poly, mid.x + n.x * 0.05, mid.z + n.z * 0.05)) n = { x: -n.x, z: -n.z };
+      // Across the street from points along the wall, keeping off its corners: the longest run of
+      // points that see open street and then the same house.
+      let other = -1;
+      let hits: { s: number; gap: number }[] = [];
+      let run: { s: number; gap: number }[] = [];
+      let runOther = -1;
+      for (let s = 0.6; s <= len - 0.6 + 1e-6; s += 0.5) {
+        const o = { x: P0.x + t.x * s, z: P0.z + t.z * s };
+        let gap = -1;
+        let bi = -1;
+        for (let d = 0.3; d <= 3.4; d += 0.1) {
+          const x = o.x + n.x * d;
+          const z = o.z + n.z * d;
+          if (street(x, z)) continue;
+          if (d > 0.35) {
+            bi = buildingAt(x + n.x * 0.2, z + n.z * 0.2);
+            if (bi >= 0 && bi !== a && !buildings[bi].base) gap = d;
+          }
+          break;
+        }
+        if (gap >= 0 && (run.length === 0 || bi === runOther)) {
+          run.push({ s, gap });
+          runOther = bi;
+          continue;
+        }
+        if (run.length > hits.length) (hits = run), (other = runOther);
+        run = gap >= 0 ? [{ s, gap }] : [];
+        runOther = gap >= 0 ? bi : -1;
+      }
+      if (run.length > hits.length) (hits = run), (other = runOther);
+      if (hits.length < 6 || other < 0) continue;
+      const gaps = hits.map((h) => h.gap);
+      if (Math.max(...gaps) - Math.min(...gaps) > 0.6 || Math.min(...gaps) < 1.2) continue;
+      const key = a < other ? `${a}-${other}` : `${other}-${a}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      // A stretch 2.5–6 m long out of the run, over to just inside the far house.
+      const s0 = hits[0].s - 0.25;
+      const s1 = hits[hits.length - 1].s + 0.25;
+      const span = Math.min(s1 - s0, rng.range(2.5, 6));
+      const c = rng.range(s0 + span / 2, s1 - span / 2);
+      const g0 = gapAt(hits, c - span / 2) + 0.35;
+      const g1 = gapAt(hits, c + span / 2) + 0.35;
+      const q0 = { x: P0.x + t.x * (c - span / 2), z: P0.z + t.z * (c - span / 2) };
+      const q1 = { x: P0.x + t.x * (c + span / 2), z: P0.z + t.z * (c + span / 2) };
+      const quad: P.Ring = [
+        [q0.x - n.x * 0.05, q0.z - n.z * 0.05],
+        [q1.x - n.x * 0.05, q1.z - n.z * 0.05],
+        [q1.x + n.x * g1, q1.z + n.z * g1],
+        [q0.x + n.x * g0, q0.z + n.z * g0],
+      ];
+      quad.push(quad[0]);
+      if (avoid.some((v) => P.segDist2(v.x, v.z, (q0.x + q1.x) / 2, (q0.z + q1.z) / 2, (q0.x + q1.x) / 2 + n.x * g0, (q0.z + q1.z) / 2 + n.z * g0) < 25)) continue;
+      cands.push({ a, b: other, poly: [quad] });
+    }
+  });
+  function gapAt(hits: { s: number; gap: number }[], s: number) {
+    return hits.reduce((best, h) => (Math.abs(h.s - s) < Math.abs(best.s - s) ? h : best)).gap;
+  }
+
+  const used = new Set<number>();
+  const want = Math.round(cands.length * p.passageShare);
+  let made = 0;
+  for (const c of rng.shuffle(cands)) {
+    if (made >= Math.max(cands.length ? 1 : 0, want)) break;
+    if (used.has(c.a) || used.has(c.b)) continue;
+    used.add(c.a);
+    used.add(c.b);
+    const A = buildings[c.a];
+    const B = buildings[c.b];
+    const h = Math.max(A.height, B.height, p.passageHeight + 2 * p.floorHeight - 0.2);
+    A.height = h;
+    B.height = h;
+    B.tint = c.a;
+    for (const bd of [A, B]) P.rasterize(heights, bd.poly, (i) => (heights.data[i] = Math.max(heights.data[i], h)), p.wallGrow);
+    buildings.push({ poly: c.poly, height: h, base: p.passageHeight, tint: c.a });
+    made++;
+  }
 }
