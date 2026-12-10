@@ -391,7 +391,8 @@ export class Game {
         : layout.markers.keys.map((marker) => {
             const obj = centred(buildPart(design, marker.part));
             obj.scale.setScalar(2.4);
-            obj.position.set(marker.pos.x, level.groundAt(marker.pos.x, marker.pos.z) + KEY_HEIGHT, marker.pos.z);
+            const at = marker.show ?? marker.pos;
+            obj.position.set(at.x, level.groundAt(at.x, at.z) + (marker.y ?? KEY_HEIGHT), at.z);
             root.add(obj);
             return { marker, obj, collected: false, baseY: obj.position.y };
           });

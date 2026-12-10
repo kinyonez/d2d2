@@ -5,7 +5,8 @@ import type { CanalExtra } from '../gen/canal';
 import { Ground, type StageLayout } from '../gen/types';
 import { buildBridge, bridgeHeightAt, buildRoofs } from './canalShapes';
 import { CANAL_LOOKS } from './canalStyles';
-import { buildFacades } from './facades';
+import { buildFacades, type FacadeBuilding } from './facades';
+import { buildHouse, ridgeAxis, type JiangnanParts } from './jiangnan';
 import { colorize, mergeAll } from './geom';
 import type { BuiltLevel } from './level';
 import { decal, makeTexture, type Ps1Texture, type TextureKind } from './ps1';
@@ -65,24 +66,42 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
   // Water: one colour, a slow drifting pattern.
   addMerged(canalUnion.map((poly) => flatShape(poly, waterY)), mat(WATER, THREE.FrontSide, { map: ripple, size: 6, flow: [0.02, 0.035] }));
 
-  // Buildings, each in its own colour from the style's palette.
+  // Buildings, each in its own colour from the style's palette (a passage and the two houses it
+  // joins share one).
   const wallMat = mat(0xffffff, THREE.FrontSide, { map: wallTex, size: look.wallTexSize }, true);
-  const coloured = extra.buildings.map((bd) => ({ ...bd, color: pickWall() }));
-  addMerged(coloured.map((bd) => colorize(extrude(bd.poly, 0, bd.height), bd.color)), wallMat, true);
-
-  // Roofs.
-  const roofs = buildRoofs(coloured, look, () => rng.next());
-  addMerged(roofs.roof, mat(look.roof, THREE.DoubleSide, { map: tiles, size: 1.2 }));
-  addMerged(roofs.gables.map((x) => colorize(x.geo, x.color)), mat(0xffffff, THREE.DoubleSide, { map: wallTex, size: look.wallTexSize }, true), true);
-  addMerged(roofs.domes.map((x) => colorize(x.geo, x.color)), mat(0xffffff, THREE.FrontSide, undefined, true), true);
-  addMerged(roofs.trim, mat(look.trim, THREE.FrontSide, { map: trimTex, size: 2 }));
+  const roofMat = mat(look.roof, THREE.DoubleSide, { map: tiles, size: 1.2 });
+  const gableMat = mat(0xffffff, THREE.DoubleSide, { map: wallTex, size: look.wallTexSize }, true);
+  const own = extra.buildings.map(() => pickWall());
+  const coloured = extra.buildings.map((bd, i) => ({ ...bd, color: own[bd.tint ?? i] }));
+  let facadePieces: FacadeBuilding[] = extra.buildings;
+  if (extra.style === 'chinese') {
+    // Jiangnan houses: gabled along the canal, upper floors set back under a pent roof.
+    const houses: JiangnanParts = { walls: [], gables: [], roof: [], pieces: [] };
+    coloured.forEach((bd, i) => buildHouse(i, bd.poly, bd.height, bd.color, ridgeAxis(bd.poly, extra.canals), () => rng.next(), houses));
+    addMerged(houses.walls.map((x) => colorize(x.geo, x.color)), wallMat, true);
+    addMerged(houses.gables.map((x) => colorize(x.geo, x.color)), gableMat, true);
+    addMerged(houses.roof, roofMat);
+    facadePieces = houses.pieces;
+  } else {
+    addMerged(coloured.map((bd) => colorize(extrude(bd.poly, bd.base ?? 0, bd.height), bd.color)), wallMat, true);
+    // Roofs (none over a passage: the houses either side carry theirs).
+    const roofs = buildRoofs(
+      coloured.filter((bd) => !bd.base),
+      look,
+      () => rng.next(),
+    );
+    addMerged(roofs.roof, roofMat);
+    addMerged(roofs.gables.map((x) => colorize(x.geo, x.color)), gableMat, true);
+    addMerged(roofs.domes.map((x) => colorize(x.geo, x.color)), mat(0xffffff, THREE.FrontSide, undefined, true), true);
+    addMerged(roofs.trim, mat(look.trim, THREE.FrontSide, { map: trimTex, size: 2 }));
+  }
 
   // Facade detail in the stage's style.
   const isWater = (x: number, z: number) => {
     const c = cellAt(x, z);
     return c >= 0 && layout.ground.data[c] === Ground.Water;
   };
-  const facades = buildFacades(extra.buildings, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c, [layout.markers.entrance.pos, layout.markers.exit.pos], isWater);
+  const facades = buildFacades(facadePieces, extra.buildingHeight, extra.style, layout.seed ^ 0x3c3c3c, [layout.markers.entrance.pos, layout.markers.exit.pos], isWater);
   addMerged(facades.trim, decal(mat(look.trim, THREE.FrontSide, { map: trimTex, size: 1.5 })));
   addMerged(facades.plinth, decal(mat(look.plinth, THREE.FrontSide, { map: stone, size: 1.5 })));
   addMerged(facades.glass, decal(mat(look.glass, THREE.DoubleSide)));
@@ -155,27 +174,85 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
     group.add(m);
   }
 
-  // A ring of buildings outside the map, cut where the canals run out.
+  // A ring of buildings outside the map, cut where the canals run out (Jiangnan: low and gabled,
+  // ridges along the map edge).
   const ringRng = new Rng(layout.seed ^ 0x5a5a5a);
   const ringGeos: THREE.BufferGeometry[] = [];
+  const ringHouses: JiangnanParts = { walls: [], gables: [], roof: [], pieces: [] };
   const lot = (r: P.Polygon) => {
-    const h = ringRng.int(2, 4) * 3.2 + ringRng.range(0, 1.5);
     const c = pickWall();
+    if (extra.style === 'chinese') {
+      const h = (ringRng.chance(0.25) ? 1 : 2) * 3.2 + ringRng.range(0, 0.5);
+      const b = P.bounds(r);
+      const ax = b.x1 - b.x0 > b.z1 - b.z0 ? { x: 1, z: 0 } : { x: 0, z: 1 };
+      for (const poly of P.difference(r, canalUnion)) buildHouse(-1, poly, h, c, ax, () => ringRng.next(), ringHouses);
+      return;
+    }
+    const h = ringRng.int(2, 4) * 3.2 + ringRng.range(0, 1.5);
     for (const poly of P.difference(r, canalUnion)) ringGeos.push(colorize(extrude(poly, 0, h), c));
   };
   for (let x = b.x0 - RING; x < b.x1 + RING; ) {
     const w = ringRng.range(5, 10);
-    lot(P.rect(x, b.z0 - RING, x + w, b.z0));
-    lot(P.rect(x, b.z1, x + w, b.z1 + RING));
+    // Jiangnan lots run in two rows of houses, so their roofs stay house-sized.
+    const rows = extra.style === 'chinese' ? [0, RING / 2] : [0];
+    for (const r0 of rows) {
+      const r1 = rows.length > 1 ? r0 + RING / 2 : RING;
+      lot(P.rect(x, b.z0 - r1, x + w, b.z0 - r0));
+      lot(P.rect(x, b.z1 + r0, x + w, b.z1 + r1));
+    }
     x += w;
   }
   for (let z = b.z0; z < b.z1; ) {
     const w = Math.min(ringRng.range(5, 10), b.z1 - z);
-    lot(P.rect(b.x0 - RING, z, b.x0, z + w));
-    lot(P.rect(b.x1, z, b.x1 + RING, z + w));
+    const rows = extra.style === 'chinese' ? [0, RING / 2] : [0];
+    for (const r0 of rows) {
+      const r1 = rows.length > 1 ? r0 + RING / 2 : RING;
+      lot(P.rect(b.x0 - r1, z, b.x0 - r0, z + w));
+      lot(P.rect(b.x1 + r0, z, b.x1 + r1, z + w));
+    }
     z += w;
   }
   addMerged(ringGeos, wallMat, true);
+  addMerged(ringHouses.walls.map((x) => colorize(x.geo, x.color)), wallMat, true);
+  addMerged(ringHouses.gables.map((x) => colorize(x.geo, x.color)), gableMat, true);
+  addMerged(ringHouses.roof, roofMat);
+
+  // Jiangnan: black-awning boats (乌篷船) moored along the banks, clear of the bridges.
+  if (extra.style === 'chinese') {
+    const boatRng = new Rng(layout.seed ^ 0x0b0a7);
+    const hull: THREE.BufferGeometry[] = [];
+    const awning: THREE.BufferGeometry[] = [];
+    for (const c of extra.canals)
+      for (let i = 0; i + 1 < c.pts.length; i += 3) {
+        const a = c.pts[i];
+        const e = c.pts[Math.min(c.pts.length - 1, i + 1)];
+        if (!boatRng.chance(0.3)) continue;
+        const l = Math.hypot(e.x - a.x, e.z - a.z) || 1;
+        const t = { x: (e.x - a.x) / l, z: (e.z - a.z) / l };
+        const side = boatRng.chance(0.5) ? 1 : -1;
+        const off = c.width / 2 - 1.0;
+        const at = { x: a.x - t.z * off * side, z: a.z + t.x * off * side };
+        if (at.x < 2 || at.z < 2 || at.x > b.x1 - 2 || at.z > b.z1 - 2) continue;
+        if (extra.bridges.some((br) => Math.hypot(br.centre.x - at.x, br.centre.z - at.z) < br.halfWidth + 5)) continue;
+        const rot = -Math.atan2(t.z, t.x);
+        const place = (g: THREE.BufferGeometry, y: number) => g.rotateY(rot).translate(at.x, waterY + y, at.z);
+        // Hull: a long low box with raked ends.
+        const body = new THREE.CylinderGeometry(0.55, 0.55, 5.2, 6, 1, false, Math.PI / 2, Math.PI);
+        body.rotateZ(Math.PI / 2);
+        body.scale(1, 0.7, 1);
+        hull.push(place(body, 0.32));
+        hull.push(place(new THREE.BoxGeometry(5.0, 0.08, 1.05), 0.36));
+        // Two black arched awnings.
+        for (const o of [-0.8, 0.5]) {
+          const arch = new THREE.CylinderGeometry(0.55, 0.55, 1.1, 8, 1, true, -Math.PI / 2, Math.PI);
+          arch.rotateZ(Math.PI / 2);
+          arch.translate(o, 0, 0);
+          awning.push(place(arch, 0.4));
+        }
+      }
+    addMerged(hull, mat(0x4a3424, THREE.DoubleSide, { map: wood, size: 1.2 }));
+    addMerged(awning, mat(0x1c1c1e, THREE.DoubleSide));
+  }
 
   // Daylight from the style's sky.
   group.add(new THREE.HemisphereLight(look.light.sky, look.light.ground, 2.4));

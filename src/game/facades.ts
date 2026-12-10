@@ -16,7 +16,9 @@ import { wallArch, wallBox, wallFrame, type WallFrame } from './geom';
  *   eaves at each floor, red lanterns at the doors;
  * - levant: small pointed-arch windows, carved wooden oriels, arched blue doors in stone
  *   surrounds, a tile band under the cornice.
- * Only walls that face open ground (street, plaza, water) are dressed.
+ * Only walls that face open ground (street, plaza, water) are dressed, and a house has street doors
+ * on two of its sides at most: the others get windows (no shopfronts either). Pieces standing on a
+ * base (a passage over a street, a Jiangnan upper storey) are dressed from their base up.
  */
 
 export type FacadePart = 'trim' | 'plinth' | 'glass' | 'wood' | 'shutters' | 'accent' | 'eaves' | 'lantern' | 'poles';
@@ -24,8 +26,17 @@ export type FacadeParts = Record<FacadePart, THREE.BufferGeometry[]>;
 
 const FLOOR = 3.2;
 
+export interface FacadeBuilding {
+  poly: P.Polygon;
+  height: number;
+  /** Bottom of the piece (0 = on the street). */
+  base?: number;
+  /** How far in front of a wall to look for open ground (default 0.8). */
+  reach?: number;
+}
+
 export function buildFacades(
-  buildings: { poly: P.Polygon; height: number }[],
+  buildings: FacadeBuilding[],
   heights: Grid<Float32Array>,
   style: CanalStyle,
   seed: number,
@@ -46,10 +57,13 @@ export function buildFacades(
   for (const bd of buildings) {
     const ring = bd.poly[0];
     const H = bd.height;
-    const floors = Math.max(1, Math.round(H / FLOOR));
+    const base = bd.base ?? 0;
+    const reach = bd.reach ?? 0.8;
     const gothic = style === 'venice' && rng.chance(0.4);
     const shuttered = look.shutters !== null && rng.chance(0.6);
-    let dressed = 0;
+    // Jiangnan upper storeys: some all timber, some whitewashed with windows.
+    const timber = style === 'chinese' && rng.chance(0.55);
+    const walls: { p: { x: number; z: number }; q: { x: number; z: number }; n: { x: number; z: number }; len: number; water: boolean }[] = [];
     for (let i = 0; i + 1 < ring.length; i++) {
       const p = { x: ring[i][0], z: ring[i][1] };
       const q = { x: ring[i + 1][0], z: ring[i + 1][1] };
@@ -58,12 +72,24 @@ export function buildFacades(
       const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
       let n = { x: (q.z - p.z) / len, z: -(q.x - p.x) / len };
       if (P.pointInPolygon(bd.poly, mid.x + n.x * 0.05, mid.z + n.z * 0.05)) n = { x: -n.x, z: -n.z };
-      const front = { x: mid.x + n.x * 0.8, z: mid.z + n.z * 0.8 };
+      const front = { x: mid.x + n.x * reach, z: mid.z + n.z * reach };
       if (!open(front.x, front.z)) continue;
-      dressed++;
-      const { f } = wallFrame(p, q, n);
-      dressWall(f, len, H, floors, gothic, shuttered, isWater(front.x, front.z));
+      walls.push({ p, q, n, len, water: isWater(front.x, front.z) });
     }
+    // Street doors on two sides at most.
+    const doorSides = new Set(
+      base > 0
+        ? []
+        : rng
+            .shuffle(walls.filter((w) => w.len > 2.4))
+            .slice(0, 2)
+            .map((w) => walls.indexOf(w)),
+    );
+    walls.forEach((w, i) => {
+      const { f } = wallFrame(w.p, w.q, w.n);
+      dressWall(f, w.len, base, H, { gothic, shuttered, timber, onWater: w.water, doors: doorSides.has(i), flush: reach < 1 });
+    });
+    const dressed = walls.length;
     // Venetian funnel chimneys on some roofs.
     if (style === 'venice' && dressed && rng.chance(0.5)) {
       const b = P.bounds(bd.poly);
@@ -82,16 +108,59 @@ export function buildFacades(
   }
   return out;
 
-  function dressWall(f: WallFrame, len: number, H: number, floors: number, gothic: boolean, shuttered: boolean, onWater: boolean) {
+  function dressWall(
+    f: WallFrame,
+    len: number,
+    base: number,
+    H: number,
+    o: { gothic: boolean; shuttered: boolean; timber: boolean; onWater: boolean; doors: boolean; flush: boolean },
+  ) {
+    const { gothic, shuttered, onWater } = o;
     const { trim, plinth, glass, wood, shutters, accent, eaves, lantern, poles } = out;
-    // Footing / damp band.
-    plinth.push(wallBox(f, 0, len, 0, look.plinthHeight, 0, 0.06));
+    const k0 = Math.round(base / FLOOR);
+    const k1 = Math.max(k0 + 1, Math.round(H / FLOOR));
+    if (base === 0) {
+      // Footing / damp band.
+      plinth.push(wallBox(f, 0, len, 0, look.plinthHeight, 0, 0.06));
+    } else if (style !== 'chinese') {
+      // The mouth of a passage: a stone lintel on timber beams.
+      trim.push(wallBox(f, -0.02, len + 0.02, base - 0.05, base + 0.3, 0, 0.1));
+      for (let u = 0.3; u < len - 0.1; u += 0.6) wood.push(wallBox(f, u - 0.07, u + 0.07, base - 0.16, base, -0.4, 0.04));
+    } else if (o.flush) {
+      // A Jiangnan upper storey flush with the street wall: a small eave at the floor line.
+      eaves.push(wallBox(f, -0.3, len + 0.3, base - 0.1, base, 0, 0.75, 0.45));
+    }
     // Floor lines.
-    for (let k = 1; k < floors; k++) {
+    for (let k = k0 + 1; k < k1; k++) {
       const y = k * FLOOR;
       if (style === 'venice') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.1, y + 0.06, 0, 0.12));
       if (style === 'levant') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.06, y + 0.06, 0, 0.08));
       if (style === 'chinese') eaves.push(wallBox(f, -0.3, len + 0.3, y - 0.1, y, 0, 0.75, 0.45));
+    }
+    if (style === 'chinese' && base > 0 && o.timber) {
+      // A timber upper storey: plank wall, a continuous run of lattice windows, a rail below them.
+      const y0 = base + 0.15;
+      const y1 = H - 0.25;
+      wood.push(wallBox(f, 0.05, len - 0.05, y0, y1, 0, 0.05));
+      const wy0 = base + 1.0;
+      const wy1 = Math.min(y1 - 0.2, base + 2.5);
+      const bays = Math.max(1, Math.round((len - 0.4) / 1.1));
+      const bw = (len - 0.4) / bays;
+      for (let b = 0; b < bays; b++) {
+        const u0 = 0.2 + b * bw + 0.06;
+        const u1 = u0 + bw - 0.12;
+        glass.push(wallBox(f, u0, u1, wy0, wy1, 0, 0.06));
+        for (let x = 1; x < 3; x++) trim.push(wallBox(f, u0 + ((u1 - u0) * x) / 3 - 0.02, u0 + ((u1 - u0) * x) / 3 + 0.02, wy0, wy1, 0, 0.08));
+        for (let y = 1; y < 4; y++) trim.push(wallBox(f, u0, u1, wy0 + ((wy1 - wy0) * y) / 4 - 0.02, wy0 + ((wy1 - wy0) * y) / 4 + 0.02, 0, 0.08));
+        trim.push(wallBox(f, u0 - 0.06, u0, wy0, wy1, 0, 0.09));
+      }
+      trim.push(wallBox(f, 0.05, len - 0.05, wy0 - 0.1, wy0, 0, 0.1));
+      trim.push(wallBox(f, 0.05, len - 0.05, wy1, wy1 + 0.1, 0, 0.1));
+      // Rail of a little gallery under the windows.
+      trim.push(wallBox(f, 0.05, len - 0.05, wy0 - 0.55, wy0 - 0.48, 0.25, 0.32));
+      for (let u = 0.15; u < len - 0.1; u += 0.3) trim.push(wallBox(f, u - 0.02, u + 0.02, base + 0.2, wy0 - 0.5, 0.26, 0.3));
+      wood.push(wallBox(f, 0.05, len - 0.05, base + 0.15, base + 0.25, 0, 0.32));
+      return;
     }
     // Roof line (pitched roofs are added over it by the builder).
     if (style === 'venice') {
@@ -112,19 +181,26 @@ export function buildFacades(
     if (len < spec.w + 0.8) return;
     const cols = Math.floor((len - 1.0) / spec.spacing) + 1;
     const offsets = Array.from({ length: cols }, (_, j) => len / 2 + (j - (cols - 1) / 2) * spec.spacing);
-    const doorCol = len > 2.4 ? rng.int(0, cols - 1) : -1;
-    const balcony = style === 'venice' && floors > 1 && rng.chance(0.3) ? rng.int(0, cols - 1) : -1;
+    const doorCol = o.doors && len > 2.4 ? rng.int(0, cols - 1) : -1;
+    const balcony = style === 'venice' && k1 > 1 && rng.chance(0.3) ? rng.int(0, cols - 1) : -1;
+    // Jiangnan: red lanterns hung along some shop streets, under the pent roof.
+    if (style === 'chinese' && base === 0 && o.doors && !onWater && H <= FLOOR + 0.6 && rng.chance(0.5))
+      for (let u = 0.8; u < len - 0.6; u += 2.4) {
+        const at = { x: f.a.x + f.t.x * u + f.n.x * 0.32, z: f.a.z + f.t.z * u + f.n.z * 0.32 };
+        lantern.push(new THREE.CylinderGeometry(0.16, 0.16, 0.32, 8).translate(at.x, FLOOR - 0.55, at.z));
+        trim.push(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 6).translate(at.x, FLOOR - 0.36, at.z));
+      }
     offsets.forEach((u, j) => {
       const wx = f.a.x + f.t.x * u;
       const wz = f.a.z + f.t.z * u;
       if (keepClear.some((p) => Math.hypot(p.x - wx, p.z - wz) < 2.4)) return;
-      for (let k = 0; k < floors; k++) {
+      for (let k = k0; k < k1; k++) {
         const ground = k === 0;
         if (ground && j === doorCol) {
           door(f, u, onWater);
           continue;
         }
-        if (ground && style === 'chinese' && !onWater) {
+        if (ground && style === 'chinese' && !onWater && o.doors) {
           // Shopfront: a run of vertical planks with a lintel beam.
           wood.push(wallBox(f, u - spec.spacing / 2 + 0.15, u + spec.spacing / 2 - 0.15, look.plinthHeight, 2.5, 0, 0.06));
           for (let x = u - spec.spacing / 2 + 0.4; x < u + spec.spacing / 2 - 0.2; x += 0.4) trim.push(wallBox(f, x - 0.02, x + 0.02, look.plinthHeight, 2.5, 0, 0.08));
@@ -134,8 +210,11 @@ export function buildFacades(
         if (ground && rng.chance(0.4)) continue;
         const w = spec.w * (ground ? 0.85 : 1);
         const h = spec.h * (ground ? 0.8 : 1);
-        const y0 = k * FLOOR + (ground ? 1.1 : 0.85);
-        if (y0 + h + 0.7 > H) continue;
+        // Jiangnan ground-floor windows sit with their wooden apron (0.75 m below the sill) on the
+        // stone footing, not across it.
+        const jiangnanGround = ground && style === 'chinese';
+        const y0 = k * FLOOR + (jiangnanGround ? look.plinthHeight + 0.8 : ground ? 1.1 : 0.85);
+        if (y0 + h + (jiangnanGround ? 0.3 : 0.7) > H) continue;
         window(f, u, y0, w, h, gothic, shuttered && !ground);
         if (j === balcony && k === 1) {
           // Stone balcony with balusters.
@@ -205,6 +284,15 @@ export function buildFacades(
             lantern.push(body);
             trim.push(cap);
           }
+        if (style === 'chinese' && water) {
+          // Stone steps down to the water beside the door (河埠头), running along the wall.
+          for (let k = 0; k < 6; k++) {
+            const a = u + w / 2 + 0.3 + k * 0.32;
+            if (a + 0.32 > len) break;
+            plinth.push(wallBox(f, a, a + 0.34, -1.4, -0.12 - k * 0.2, 0, 1.0));
+          }
+          plinth.push(wallBox(f, u - w / 2 - 0.3, u + w / 2 + 0.3, -1.4, -0.05, 0, 1.0));
+        }
         return;
       }
       // Stone surround with an arched (Venice) or pointed (Levant) head, wooden door.

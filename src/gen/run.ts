@@ -29,6 +29,7 @@ export const PATTERNS: readonly Pattern[] = [
   { theme: 'hotel', style: 'miami' },
   { theme: 'spaceport', style: 'clean' },
   { theme: 'spaceport', style: 'dirty' },
+  { theme: 'office' },
 ];
 
 /** Every pattern once, shuffled by the run seed. */
@@ -54,6 +55,7 @@ const THEME_NAMES: Record<string, string> = {
   namib: 'Namib',
   hotel: 'Hotel',
   spaceport: 'Space port',
+  office: 'Office',
   room: 'Home',
 };
 

@@ -5,3 +5,4 @@ assets-src/
 .env*.local
 public/audio/
 /bgm/
+tmp/

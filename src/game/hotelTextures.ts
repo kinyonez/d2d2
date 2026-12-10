@@ -7,7 +7,7 @@ import { Rng } from '../core/rng';
  * Drawn small and unfiltered, as everything else.
  */
 
-function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, wrap = false): THREE.CanvasTexture {
+export function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, wrap = false): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;

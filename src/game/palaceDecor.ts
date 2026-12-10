@@ -48,9 +48,7 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
     // Marble skirting, gilded dado rail, crown moulding (cream with a gilded band).
     out.skirting.push(wallBox(f, 0, len, 0, 0.24, 0, 0.06));
     out.gold.push(wallBox(f, 0, len, 0.94, 1.02, 0, 0.05));
-    out.trim.push(wallBox(f, 0, len, ceil - 0.16, ceil, 0, 0.18));
-    out.gold.push(wallBox(f, 0, len, ceil - 0.24, ceil - 0.16, 0, 0.12));
-    out.trim.push(wallBox(f, 0, len, ceil - 0.42, ceil - 0.24, 0, 0.08));
+    crown(f, 0, len, ceil);
     if (isRoom) {
       const ps = len >= 2.4 ? pilasters(f, len, ceil) : [];
       silkPanels(f, len, ceil, ps, SILKS[(run.region * 5 + 3) % SILKS.length]);
@@ -60,6 +58,9 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
   // ---------- door architraves, on both faces of every door
   for (const { f, len, ceil } of doorFaces(layout)) {
     const H = extra.doorHeight;
+    // The wall runs stop at the opening; carry the crown moulding across above it, on the same
+    // face and exactly as wide as the opening, so it meets the runs on either side.
+    crown(f, 0, len, ceil);
     out.trim.push(wallBox(f, -0.24, 0, 0, H + 0.24, 0, 0.1));
     out.trim.push(wallBox(f, len, len + 0.24, 0, H + 0.24, 0, 0.1));
     out.trim.push(wallBox(f, -0.24, len + 0.24, H, H + 0.24, 0, 0.1));
@@ -102,6 +103,13 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
     }
   }
   return out;
+
+  /** Crown moulding along a wall face from u0 to u1: cream cornice, gilded band, cream frieze. */
+  function crown(f: WallFrame, u0: number, u1: number, ceil: number) {
+    out.trim.push(wallBox(f, u0, u1, ceil - 0.16, ceil, 0, 0.18));
+    out.gold.push(wallBox(f, u0, u1, ceil - 0.24, ceil - 0.16, 0, 0.12));
+    out.trim.push(wallBox(f, u0, u1, ceil - 0.42, ceil - 0.24, 0, 0.08));
+  }
 
   /** Silk panels with gilded frames between the pilasters, above the dado. */
   function silkPanels(f: WallFrame, len: number, ceil: number, ps: number[], color: number) {
