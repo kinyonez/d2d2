@@ -3,6 +3,7 @@ import * as P from '../core/poly';
 import { Rng } from '../core/rng';
 import type { CanalExtra } from '../gen/canal';
 import { Ground, type StageLayout } from '../gen/types';
+import type { CatSpot } from './catSpot';
 import { buildBridge, bridgeHeightAt, buildRoofs } from './canalShapes';
 import { CANAL_LOOKS } from './canalStyles';
 import { buildFacades, type FacadeBuilding } from './facades';
@@ -146,11 +147,13 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
   // Arched masonry bridges, stepped where the style has steps.
   const bridgeStone: THREE.BufferGeometry[] = [];
   const bridgeRail: THREE.BufferGeometry[] = [];
-  for (const br of extra.bridges) {
-    const parts = buildBridge(br, look, waterY);
+  // Where the black cat sleeps on a parapet (catSpot.ts), no merlon stands.
+  const cat = layout.extra.catSpot as CatSpot | undefined;
+  extra.bridges.forEach((br, i) => {
+    const parts = buildBridge(br, look, waterY, cat?.bridge === i ? { x: cat.along!, side: cat.side! } : undefined);
     bridgeStone.push(...parts.stone);
     bridgeRail.push(...parts.rail);
-  }
+  });
   addMerged(bridgeStone, mat(look.bridge.stone, THREE.FrontSide, { map: stone, size: 1.6 }));
   addMerged(bridgeRail, mat(look.bridge.stone, THREE.DoubleSide, { map: stone, size: 1.2 }));
 

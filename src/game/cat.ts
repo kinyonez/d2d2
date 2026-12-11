@@ -12,13 +12,126 @@ import type { Vec2 } from '../gen/types';
 const FUR = 0x18181e;
 const EYES = 0xd8f060;
 
+/** A leg in two segments: upper (shoulder → elbow, hip → knee) and lower, with the paw on a foot joint. */
+interface Leg {
+  hip: THREE.Group;
+  knee: THREE.Group;
+  foot: THREE.Group;
+  a: number;
+  b: number;
+  /** Front legs bend at the elbow (backwards), hind legs at the knee (forwards). */
+  front: boolean;
+  /** Body-space x of the leg. */
+  x: number;
+}
+
+/** The hind hips on the torso (torso-local); the hind legs hang from the body group there. */
+const HIP = new THREE.Vector3(0, -0.02, 0.01);
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+
+/**
+ * A pose of the resting cat, in model units (before the model's scale), the cat facing +z with its
+ * paws on y = 0. Legs are placed by inverse kinematics from paw targets.
+ */
+export interface CatRig {
+  /** Body group: lifted, shifted along x and rolled about z (lying on its side). */
+  lift: number;
+  shift: number;
+  roll: number;
+  /** Torso pivot (at the hips) and its pitch (+ = front down). */
+  hipY: number;
+  hipZ: number;
+  pitch: number;
+  /** The front half of the spine bends at mid-back. */
+  spinePitch: number;
+  spineYaw: number;
+  neckPitch: number;
+  neckYaw: number;
+  headPitch: number;
+  headYaw: number;
+  headRoll: number;
+  /** Paw targets in body space, (y, z) per leg: front right, front left, hind right, hind left. */
+  paws: number[];
+  /** Hip rotation about z per leg (spreads a leg sideways; + = to the cat's left). */
+  abduct: number[];
+  /** Tail: the root segment's pitch (- = up and back) and yaw, then bend and curl per segment, and the tip. */
+  tailPitch: number;
+  tailYaw: number;
+  tailBend: number;
+  tailCurl: number;
+  tailTip: number;
+  /** 1 = eyes open, 0 = shut. */
+  eyes: number;
+  /** 0 = in, 1 = lapping out. */
+  tongue: number;
+  /** Ear swivel, right and left (+ = turned back). */
+  earR: number;
+  earL: number;
+  /** Chest rise of breathing (fraction). */
+  breathe: number;
+}
+
+export function copyRig(dst: CatRig, src: CatRig): CatRig {
+  for (const k of Object.keys(src) as (keyof CatRig)[]) {
+    const v = src[k];
+    if (Array.isArray(v)) (dst[k] as number[]) = [...v];
+    else (dst[k] as number) = v;
+  }
+  return dst;
+}
+
+export function cloneRig(r: CatRig): CatRig {
+  return copyRig({} as CatRig, r);
+}
+
+/** Ease `cur` towards `to` by `k` (0..1). */
+export function lerpRig(cur: CatRig, to: CatRig, k: number) {
+  for (const key of Object.keys(to) as (keyof CatRig)[]) {
+    const v = to[key];
+    if (Array.isArray(v)) {
+      const c = cur[key] as number[];
+      for (let i = 0; i < v.length; i++) c[i] += (v[i] - c[i]) * k;
+    } else (cur[key] as number) += (v - (cur[key] as number)) * k;
+  }
+}
+
+/**
+ * Two-bone IK in a leg's plane (y, z): hip at s, paw wanted at t. Returns the hip and knee
+ * rotations about x; a leg with rotation θ points (0, -cos θ, -sin θ).
+ */
+function solveLeg(sy: number, sz: number, ty: number, tz: number, a: number, b: number, kneeForward: boolean): [number, number] {
+  const dy = ty - sy;
+  const dz = tz - sz;
+  const d = Math.hypot(dy, dz);
+  const dc = Math.min(a + b - 1e-4, Math.max(Math.abs(a - b) + 0.004, d));
+  const phi = Math.atan2(-dz, -dy);
+  const g = Math.acos(Math.max(-1, Math.min(1, (a * a + dc * dc - b * b) / (2 * a * dc))));
+  const alpha = kneeForward ? phi - g : phi + g;
+  const ky = sy - a * Math.cos(alpha);
+  const kz = sz - a * Math.sin(alpha);
+  const py = sy + (d > 1e-6 ? dy / d : -1) * dc;
+  const pz = sz + (d > 1e-6 ? dz / d : 0) * dc;
+  const lower = Math.atan2(-(pz - kz), -(py - ky));
+  return [alpha, wrapAngle(lower - alpha)];
+}
+
 export class CatModel {
   readonly root = new THREE.Group();
+  /** Everything below the root: lifted and rolled for lying on the side. */
+  private readonly body = new THREE.Group();
   private readonly torso = new THREE.Group();
+  /** Front half of the body (chest, neck, front legs), bending at mid-back. */
+  private readonly front = new THREE.Group();
+  private readonly neck = new THREE.Group();
   private readonly head = new THREE.Group();
-  private readonly frontLegs: THREE.Group[] = [];
-  private readonly hindLegs: THREE.Group[] = [];
+  private readonly frontLegs: Leg[] = [];
+  private readonly hindLegs: Leg[] = [];
   private readonly tail: THREE.Group[] = [];
+  private readonly ears: THREE.Group[] = [];
+  private readonly eyes: THREE.Mesh[] = [];
+  private readonly tongue = new THREE.Group();
+  private readonly belly: THREE.Mesh;
+  private readonly chest: THREE.Mesh;
   private readonly materials: THREE.Material[] = [];
   private readonly geometries: THREE.BufferGeometry[] = [];
   private phase = 0;
@@ -32,24 +145,31 @@ export class CatModel {
     const fur = this.mat(new THREE.MeshLambertMaterial({ color: FUR }));
     const eye = this.mat(new THREE.MeshBasicMaterial({ color: EYES }));
     const pink = this.mat(new THREE.MeshLambertMaterial({ color: 0x8a5a60 }));
+    const tongueMat = this.mat(new THREE.MeshLambertMaterial({ color: 0xc06a78 }));
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
       this.geometries.push(g);
       return new THREE.Mesh(g, m);
     };
 
     // Torso pivots at the hips; the cat faces +z.
+    this.root.add(this.body);
     this.torso.position.set(0, 0.22, -0.13);
-    const body = mesh(new THREE.SphereGeometry(1, 8, 6), fur);
-    body.scale.set(0.095, 0.1, 0.22);
-    body.position.set(0, 0.02, 0.14);
-    const chest = mesh(new THREE.SphereGeometry(1, 7, 5), fur);
-    chest.scale.set(0.085, 0.1, 0.1);
-    chest.position.set(0, 0.03, 0.27);
-    this.torso.add(body, chest);
-    this.root.add(this.torso);
+    this.belly = mesh(new THREE.SphereGeometry(1, 8, 6), fur);
+    this.belly.scale.set(0.095, 0.1, 0.2);
+    this.belly.position.set(0, 0.02, 0.12);
+    this.torso.add(this.belly);
+    // The front half hinges at mid-back.
+    this.front.position.set(0, 0.02, 0.16);
+    this.chest = mesh(new THREE.SphereGeometry(1, 7, 5), fur);
+    this.chest.scale.set(0.088, 0.1, 0.13);
+    this.chest.position.set(0, 0.01, 0.08);
+    this.front.add(this.chest);
+    this.torso.add(this.front);
+    this.body.add(this.torso);
 
-    // Head on the torso.
-    this.head.position.set(0, 0.13, 0.36);
+    // Head on a neck at the top of the chest.
+    this.neck.position.set(0, 0.05, 0.14);
+    this.head.position.set(0, 0.06, 0.06);
     const skull = mesh(new THREE.SphereGeometry(1, 8, 6), fur);
     skull.scale.set(0.075, 0.068, 0.072);
     const muzzle = mesh(new THREE.SphereGeometry(1, 6, 4), fur);
@@ -59,37 +179,59 @@ export class CatModel {
     nose.position.set(0, -0.012, 0.092);
     this.head.add(skull, muzzle, nose);
     for (const s of [-1, 1]) {
-      const ear = mesh(new THREE.ConeGeometry(0.028, 0.06, 4), fur);
-      ear.position.set(s * 0.04, 0.07, -0.005);
+      const ear = new THREE.Group();
+      ear.position.set(s * 0.04, 0.05, -0.005);
       ear.rotation.z = -s * 0.25;
+      const cone = mesh(new THREE.ConeGeometry(0.028, 0.06, 4), fur);
+      cone.position.y = 0.02;
+      ear.add(cone);
+      this.ears.push(ear);
       const e = mesh(new THREE.BoxGeometry(0.018, 0.012, 0.006), eye);
       e.position.set(s * 0.028, 0.008, 0.066);
       e.rotation.y = s * 0.3;
+      this.eyes.push(e);
       this.head.add(ear, e);
     }
-    this.torso.add(this.head);
+    // The tongue, out only when lapping.
+    this.tongue.position.set(0, -0.042, 0.075);
+    const tip = mesh(new THREE.BoxGeometry(0.02, 0.005, 0.03).translate(0, 0, 0.015), tongueMat);
+    this.tongue.add(tip);
+    this.tongue.visible = false;
+    this.head.add(this.tongue);
+    this.neck.add(this.head);
+    this.front.add(this.neck);
 
-    const leg = (len: number) => {
-      const g = new THREE.Group();
-      const m = mesh(new THREE.CylinderGeometry(0.018, 0.015, len, 5), fur);
-      m.position.y = -len / 2;
+    const leg = (a: number, b: number, front: boolean, x: number): Leg => {
+      const hip = new THREE.Group();
+      const upper = mesh(new THREE.CylinderGeometry(0.019, 0.016, a + 0.01, 5), fur);
+      upper.position.y = -a / 2;
+      const knee = new THREE.Group();
+      knee.position.y = -a;
+      const lower = mesh(new THREE.CylinderGeometry(0.016, 0.014, b, 5), fur);
+      lower.position.y = -b / 2;
+      const foot = new THREE.Group();
+      foot.position.y = -b;
       const paw = mesh(new THREE.BoxGeometry(0.03, 0.018, 0.04), fur);
-      paw.position.set(0, -len + 0.006, 0.008);
-      g.add(m, paw);
-      return g;
+      paw.position.set(0, 0.006, 0.008);
+      foot.add(paw);
+      knee.add(lower, foot);
+      hip.add(upper, knee);
+      hip.rotation.order = 'ZXY';
+      return { hip, knee, foot, a, b, front, x };
     };
     for (const s of [-1, 1]) {
-      const f = leg(0.19);
-      f.position.set(s * 0.045, -0.02, 0.28);
-      this.torso.add(f);
+      const f = leg(0.095, 0.095, true, s * 0.045);
+      // On the front half: shoulder at torso (±0.045, -0.02, 0.28).
+      f.hip.position.set(s * 0.045, -0.04, 0.12);
+      this.front.add(f.hip);
       this.frontLegs.push(f);
-      const h = leg(0.2);
-      h.position.set(s * 0.05, 0.2, -0.12);
+      const h = leg(0.1, 0.1, false, s * 0.05);
+      h.hip.position.set(s * 0.05, 0.2, -0.12);
       const thigh = mesh(new THREE.SphereGeometry(1, 6, 4), fur);
       thigh.scale.set(0.035, 0.06, 0.055);
       thigh.position.set(0, -0.03, 0.01);
-      h.add(thigh);
-      this.root.add(h);
+      h.hip.add(thigh);
+      this.body.add(h.hip);
       this.hindLegs.push(h);
     }
 
@@ -109,7 +251,7 @@ export class CatModel {
       at = new THREE.Vector3(0, 0.065, 0);
     }
     // A little larger than life, so it reads at 240 lines.
-    this.root.scale.setScalar(1.25);
+    this.root.scale.setScalar(CAT_SCALE);
   }
 
   private mat<T extends THREE.Material>(m: T): T {
@@ -118,8 +260,8 @@ export class CatModel {
   }
 
   /**
-   * Animate one step. `speed` in m/s (0 = still), `sitting` eases into a sitting pose, `look` is the
-   * head's wanted yaw relative to the body (radians, + to the cat's left).
+   * Animate one step of the chase. `speed` in m/s (0 = still), `sitting` eases into a sitting pose,
+   * `look` is the head's wanted yaw relative to the body (radians, + to the cat's left).
    */
   animate(dt: number, speed: number, sitting: boolean, look = 0) {
     this.time += dt;
@@ -131,17 +273,26 @@ export class CatModel {
     const amp = (run ? 0.85 : Math.min(0.6, speed * 0.35)) * (1 - s);
     const p = this.phase;
     const lag = run ? 0.35 : Math.PI;
-    this.frontLegs[0].rotation.x = Math.sin(p) * amp + s * 0.55;
-    this.frontLegs[1].rotation.x = Math.sin(p + (run ? 0.3 : Math.PI)) * amp + s * 0.55;
-    this.hindLegs[0].rotation.x = Math.sin(p + Math.PI) * amp - s * 1.3;
-    this.hindLegs[1].rotation.x = Math.sin(p + Math.PI + (run ? lag : -Math.PI)) * amp - s * 1.3;
-    this.hindLegs.forEach((h) => (h.position.y = 0.2 - s * 0.1));
+    const [f0, f1] = this.frontLegs;
+    const [h0, h1] = this.hindLegs;
+    f0.hip.rotation.x = Math.sin(p) * amp + s * 0.55;
+    f1.hip.rotation.x = Math.sin(p + (run ? 0.3 : Math.PI)) * amp + s * 0.55;
+    h0.hip.rotation.x = Math.sin(p + Math.PI) * amp - s * 1.3;
+    h1.hip.rotation.x = Math.sin(p + Math.PI + (run ? lag : -Math.PI)) * amp - s * 1.3;
+    // Knees flex a little on the swing.
+    for (const l of [f0, f1, h0, h1]) {
+      const swing = Math.max(0, Math.sin(p + (l === f1 || l === h0 ? Math.PI : 0))) * amp * 0.6;
+      l.knee.rotation.x = l.front ? -swing : swing;
+      l.foot.rotation.x = -l.knee.rotation.x;
+    }
+    this.hindLegs.forEach((h) => (h.hip.position.y = 0.2 - s * 0.1));
     const bob = run ? Math.max(0, Math.sin(p + 0.8)) * 0.045 : Math.abs(Math.sin(p)) * amp * 0.02;
     this.torso.position.y = 0.22 - s * 0.11 + bob;
     this.torso.rotation.x = -s * 0.6 + (run ? Math.sin(p) * 0.12 : 0);
+    this.front.rotation.x = run ? Math.sin(p + 1.2) * 0.1 : 0;
     // The head stays level as the body rises, and turns towards `look`.
     this.headYaw += (Math.max(-1.3, Math.min(1.3, look)) - this.headYaw) * Math.min(1, dt * 5);
-    this.head.rotation.set(s * 0.6, this.headYaw, 0, 'YXZ');
+    this.head.rotation.set(s * 0.6 - this.front.rotation.x, this.headYaw, 0, 'YXZ');
     // Tail: up and swaying while walking, curled round when sitting.
     const sway = Math.sin(this.time * (speed > 0 ? 3 : 1.4)) * (speed > 0 ? 0.12 : 0.25);
     this.tail.forEach((seg, i) => {
@@ -151,11 +302,66 @@ export class CatModel {
     });
   }
 
+  /** Put the cat in a pose (the resting cats: catRest.ts). */
+  pose(r: CatRig) {
+    this.body.position.set(r.shift, r.lift, 0);
+    this.body.rotation.set(0, 0, r.roll);
+    this.torso.position.set(0, r.hipY, r.hipZ);
+    this.torso.rotation.set(r.pitch, 0, 0);
+    this.front.rotation.set(r.spinePitch, r.spineYaw, 0, 'YXZ');
+    this.neck.rotation.set(r.neckPitch, r.neckYaw, 0, 'YXZ');
+    this.head.rotation.set(r.headPitch, r.headYaw, r.headRoll, 'YXZ');
+    const hip = HIP.clone().applyAxisAngle(X_AXIS, r.pitch).add(this.torso.position);
+    for (const h of this.hindLegs) h.hip.position.set(h.x, hip.y, hip.z);
+
+    // Legs: IK in each leg's parent frame, paw targets given in body space.
+    this.root.updateMatrixWorld(true);
+    const toParent = new THREE.Matrix4();
+    const t = new THREE.Vector3();
+    [...this.frontLegs, ...this.hindLegs].forEach((l, i) => {
+      const parent = l.hip.parent!;
+      toParent.copy(parent.matrixWorld).invert().multiply(this.body.matrixWorld);
+      t.set(l.x, r.paws[i * 2], r.paws[i * 2 + 1]).applyMatrix4(toParent);
+      const [alpha, beta] = solveLeg(l.hip.position.y, l.hip.position.z, t.y, t.z, l.a, l.b, !l.front);
+      // A paw off to the side of its shoulder (the front of the body turned): swing the leg out to it.
+      const side = Math.atan2(t.x - l.hip.position.x, Math.max(0.06, l.hip.position.y - t.y));
+      l.hip.rotation.set(alpha, 0, r.abduct[i] + side, 'ZXY');
+      l.knee.rotation.x = beta;
+      // Paws flat on the ground (in the body's frame).
+      l.foot.rotation.x = -(alpha + beta) - (l.front ? r.pitch + r.spinePitch : 0);
+    });
+
+    this.tail.forEach((seg, i) => {
+      if (i === 0) seg.rotation.set(r.tailPitch, 0, r.tailYaw);
+      else seg.rotation.set(r.tailBend + (i >= 4 ? r.tailTip : 0), 0, r.tailCurl);
+    });
+    const open = Math.max(0.12, Math.min(1, r.eyes));
+    for (const e of this.eyes) e.scale.y = open;
+    this.tongue.visible = r.tongue > 0.05;
+    this.tongue.scale.z = Math.max(0.05, r.tongue);
+    this.tongue.rotation.x = 0.35 + r.tongue * 0.25;
+    this.ears[0].rotation.set(0, -r.earR * 0.9, 0.25 + r.earR * 0.3);
+    this.ears[1].rotation.set(0, r.earL * 0.9, -0.25 - r.earL * 0.3);
+    this.belly.scale.y = 0.1 * (1 + r.breathe);
+    this.chest.scale.y = 0.1 * (1 + r.breathe * 0.7);
+  }
+
+  /** Yaw and pitch (+ = down) from the neck to `target` (world), in the frame of the front of the body. */
+  lookAngles(target: THREE.Vector3): { yaw: number; pitch: number } {
+    this.root.updateMatrixWorld(true);
+    const d = target.clone().sub(this.neck.getWorldPosition(new THREE.Vector3()));
+    d.applyQuaternion(this.front.getWorldQuaternion(new THREE.Quaternion()).invert());
+    return { yaw: Math.atan2(d.x, d.z), pitch: -Math.atan2(d.y, Math.hypot(d.x, d.z)) };
+  }
+
   dispose() {
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());
   }
 }
+
+/** The model is drawn a little larger than life. */
+export const CAT_SCALE = 1.25;
 
 /** Yaw (three.js rotation.y) that turns the model's +z towards `d`. */
 export function yawOf(d: Vec2): number {

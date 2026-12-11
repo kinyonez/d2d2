@@ -30,6 +30,8 @@ new Game(document.getElementById('app')!, {
   style: params.get('style') ?? undefined,
   room: params.has('room'),
   touch: isTouchDevice(params),
+  cats: params.has('cats') ? Math.max(0, Number(params.get('cats')) || 0) : undefined,
+  cat: params.has('cat') ? params.get('cat') !== '0' : undefined,
   ps1: {
     enabled: params.get('fx') !== '0',
     ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),
