@@ -149,24 +149,56 @@ function collar(e: PortCorridor, prof: [number, number][], outerS: number, outer
 
 /**
  * An upright corridor wall at lateral offset s, y0..y1, tA..tB along, with rectangular holes
- * [t0, t1, ya, yb]: the wall round them, and panes to glaze them.
+ * [t0, t1, ya, yb]: the wall round them, and panes to glaze them. With `depth`, the wall is that
+ * thick (outwards, away from the corridor's middle): an outer face with the same holes, reveals
+ * round each hole, caps along the top, bottom and ends; the panes sit in the outer face.
  */
-function wallStrip(e: PortCorridor, s: number, y0: number, y1: number, tA: number, tB: number, holes: [number, number, number, number][]): { solid: THREE.BufferGeometry; glazing: THREE.BufferGeometry } {
+function wallStrip(
+  e: PortCorridor,
+  s: number,
+  y0: number,
+  y1: number,
+  tA: number,
+  tB: number,
+  holes: [number, number, number, number][],
+  depth = 0,
+): { solid: THREE.BufferGeometry; glazing: THREE.BufferGeometry } {
   const sv: number[] = [];
   const gv: number[] = [];
-  const quad = (out: number[], t0: number, t1: number, ya: number, yb: number) => {
+  /** A quad through four (s, y, t) corners in order. */
+  const quad4 = (out: number[], a: number[], b: number[], c: number[], d: number[]) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
+  /** A rectangle in the face at offset `at`. */
+  const face = (out: number[], at: number, t0: number, t1: number, ya: number, yb: number) => {
     if (t1 - t0 < 1e-4 || yb - ya < 1e-4) return;
-    out.push(s, ya, t0, s, ya, t1, s, yb, t1, s, ya, t0, s, yb, t1, s, yb, t0);
+    quad4(out, [at, ya, t0], [at, ya, t1], [at, yb, t1], [at, yb, t0]);
   };
-  let t = tA;
-  for (const [h0, h1, ya, yb] of [...holes].sort((a, b) => a[0] - b[0])) {
-    quad(sv, t, h0, y0, y1);
-    quad(sv, h0, h1, y0, ya);
-    quad(sv, h0, h1, yb, y1);
-    quad(gv, h0, h1, ya, yb);
-    t = h1;
+  const outer = s + Math.sign(s || 1) * depth;
+  const sorted = [...holes].sort((a, b) => a[0] - b[0]);
+  for (const at of depth > 0 ? [s, outer] : [s]) {
+    let t = tA;
+    for (const [h0, h1, ya, yb] of sorted) {
+      face(sv, at, t, h0, y0, y1);
+      face(sv, at, h0, h1, y0, ya);
+      face(sv, at, h0, h1, yb, y1);
+      t = h1;
+    }
+    face(sv, at, t, tB, y0, y1);
   }
-  quad(sv, t, tB, y0, y1);
+  for (const [h0, h1, ya, yb] of sorted) face(gv, depth > 0 ? outer : s, h0, h1, ya, yb);
+  if (depth > 0) {
+    // Reveals round each hole: sill, head and the two jambs.
+    for (const [h0, h1, ya, yb] of sorted) {
+      quad4(sv, [s, ya, h0], [outer, ya, h0], [outer, ya, h1], [s, ya, h1]);
+      quad4(sv, [s, yb, h0], [s, yb, h1], [outer, yb, h1], [outer, yb, h0]);
+      quad4(sv, [s, ya, h0], [s, yb, h0], [outer, yb, h0], [outer, ya, h0]);
+      quad4(sv, [s, ya, h1], [outer, ya, h1], [outer, yb, h1], [s, yb, h1]);
+    }
+    // Caps: top and bottom edges, and the two ends.
+    quad4(sv, [s, y1, tA], [s, y1, tB], [outer, y1, tB], [outer, y1, tA]);
+    quad4(sv, [s, y0, tA], [outer, y0, tA], [outer, y0, tB], [s, y0, tB]);
+    quad4(sv, [s, y0, tA], [s, y1, tA], [outer, y1, tA], [outer, y0, tA]);
+    quad4(sv, [s, y0, tB], [outer, y0, tB], [outer, y1, tB], [s, y1, tB]);
+  }
   const make = (v: number[]) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(v.length ? v : [0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
@@ -316,6 +348,9 @@ function hallProfile(R: number, p: SpaceportExtra['params']): { profile: [number
   return { profile: out, glassTop: p.wallH - 0.7, crown };
 }
 
+/** Thickness of the clean corridors' upright walls. */
+const CLEAN_WALL = 0.22;
+
 function corridorProfileClean(h: number, H: number): [number, number][] {
   const k = 0.35;
   const left: [number, number][] = [];
@@ -434,7 +469,8 @@ function buildClean(ctx: Ctx) {
       const panes: [number, number, number, number][] = [];
       for (let t = tA + wr.range(1.2, 4); t + 1.0 < tB - 1.2; t += wr.range(4.5, 8.5)) if (wr.chance(0.8)) panes.push([t, t + 1.0, 1.0, 1.75]);
       // (A little past the cove and the vault, behind them, so no crack shows at the joins.)
-      const { solid, glazing } = wallStrip(e, s * h, 0.28, H - 0.93, tA, tB, panes);
+      // A thick wall, so the window openings show its depth.
+      const { solid, glazing } = wallStrip(e, s * h, 0.28, H - 0.93, tA, tB, panes, CLEAN_WALL);
       batch.add(shellMat, solid, WHITE);
       batch.add(glass, glazing);
     }
