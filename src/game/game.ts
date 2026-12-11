@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
 import { generateRoom, ROOM_PLAYER_RADIUS, type RoomExtra } from '../gen/room';
-import { FINAL_STAGE, patternOrder, placeName, type Pattern, type RunMode } from '../gen/run';
+import { CATS_TO_FINAL, catOnStage, catPattern, patternAt, placeName, type RunMode } from '../gen/run';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { Sfx, surfaceOf } from './audio';
 import { CatChase, CatModel, alongPath, findPath } from './cat';
+import { CatResting } from './catRest';
+import { canTouch, findCatSpot, type CatSpot } from './catSpot';
 import { allDoors, buildDoor, doorFromIndex, type DoorInstance } from './doors';
 import { placeDoor } from './doorPlacement';
 import { Exploration } from './exploration';
@@ -53,6 +55,8 @@ interface Stage {
   track: number;
   /** The final map's cat. */
   cat?: CatChase;
+  /** Normal mode: the black cat resting somewhere on this map, and whether the player has met it here. */
+  resting?: { cat: CatResting; met: boolean };
   /** The play-screen snapshot for this stage has been taken. */
   snapped: boolean;
 }
@@ -73,6 +77,10 @@ export interface GameOptions {
   room?: boolean;
   /** Phone: on-screen stick and look drag instead of the keyboard and pointer lock. */
   touch?: boolean;
+  /** Meetings with the cat already had at the start (debugging). */
+  cats?: number;
+  /** Force the cat onto (true) or off (false) every map it can be on (debugging). */
+  cat?: boolean;
 }
 
 interface Pose {
@@ -94,9 +102,10 @@ export class Game {
   private state: State = 'title';
   /** Hard mode: no map. */
   private hard = false;
-  /** Normal: every pattern once, then the cat and home. Infinity: random stages without end. */
+  /** Normal: the patterns pass after pass until the cat has been met, then the cat and home. Infinity: random stages without end. */
   private mode: RunMode = 'normal';
-  private readonly order: Pattern[];
+  /** Normal mode: times the player has met the black cat (CATS_TO_FINAL, then the final map). */
+  private catsMet: number;
   private timer = new THREE.Timer();
   private time = 0;
   private lockedCooldown = 0;
@@ -163,7 +172,7 @@ export class Game {
     if (opts.debug) (window as unknown as { __game: Game }).__game = this;
 
     this.stageIndex = opts.startStage;
-    this.order = patternOrder(opts.runSeed);
+    this.catsMet = opts.cats ?? 0;
     this.nextEntranceDoor = hashInts(opts.runSeed, hashString('first-entrance'));
 
     window.addEventListener('resize', () => this.resize());
@@ -215,7 +224,7 @@ export class Game {
       }
     });
 
-    if (opts.room) this.loadRoom(FINAL_STAGE + 1);
+    if (opts.room) this.loadRoom(this.stageIndex);
     else this.loadStage(this.stageIndex);
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -368,17 +377,25 @@ export class Game {
 
   // ------------------------------------------------------------ stage lifecycle
 
-  private kindOf(index: number): StageKind {
-    return this.mode === 'normal' && index >= FINAL_STAGE ? 'final' : 'normal';
-  }
-
   private loadStage(index: number) {
     if (this.stage) this.unloadStage();
-    const kind = this.kindOf(index);
-    const pattern = this.mode === 'normal' ? this.order[Math.min(index, this.order.length - 1)] : undefined;
+    const pattern = this.mode === 'normal' ? patternAt(this.opts.runSeed, index) : undefined;
     const theme = this.opts.theme ?? pattern?.theme;
     const style = this.opts.style ?? (theme === pattern?.theme ? pattern?.style : undefined);
     const { plan, layout } = generateStage(this.opts.runSeed, index, theme, style);
+    // Normal mode: is the black cat here? Met often enough before, this is the final map.
+    let kind: StageKind = 'normal';
+    let spot: CatSpot | null = null;
+    if (this.mode === 'normal' && (this.opts.cat ?? catOnStage(this.opts.runSeed, index))) {
+      const st = layout.extra.style;
+      if (catPattern({ theme: layout.theme, style: typeof st === 'string' ? st : undefined })) spot = findCatSpot(layout);
+      if (spot && this.catsMet >= CATS_TO_FINAL) {
+        kind = 'final';
+        spot = null;
+      }
+    }
+    // (The canal city leaves the merlons out where the cat sleeps.)
+    if (spot) layout.extra.catSpot = spot;
     const level = buildLevel(layout);
     const root = new THREE.Group();
     root.add(level.group);
@@ -431,6 +448,11 @@ export class Game {
       snapped: false,
     };
     if (kind === 'final') this.stage.cat = this.makeCat(layout, level, exitDoor, root);
+    if (spot) {
+      const model = new CatModel();
+      root.add(model.root);
+      this.stage.resting = { cat: new CatResting(model, spot), met: false };
+    }
     this.enterStage(index, design);
   }
 
@@ -518,6 +540,7 @@ export class Game {
     this.scene.remove(s.root);
     s.level.dispose();
     s.cat?.model.dispose();
+    s.resting?.cat.model.dispose();
     s.root.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
@@ -579,7 +602,7 @@ export class Game {
     this.ui.locked.style.opacity = this.lockedCooldown > 0 ? String(Math.min(1, this.lockedCooldown * 2)) : '0';
     if (this.opts.debug) {
       const p = this.player.pos;
-      this.ui.debug.textContent = `run ${this.opts.runSeed}  stage ${this.stageIndex}  seed ${s.plan.seed}  ${s.plan.theme}${s.style ? ` ${s.style}` : ''}  ${this.mode}  ${s.kind}${s.cat ? ` cat ${s.cat.state}` : ''}\n` +
+      this.ui.debug.textContent = `run ${this.opts.runSeed}  stage ${this.stageIndex}  seed ${s.plan.seed}  ${s.plan.theme}${s.style ? ` ${s.style}` : ''}  ${this.mode}  ${s.kind}${s.cat ? ` cat ${s.cat.state}` : ''}${this.mode === 'normal' ? `  met ${this.catsMet}${s.resting ? ` here ${s.resting.cat.spot.pose}${s.resting.met ? ' ✓' : ''}` : ''}` : ''}\n` +
         `pos ${p.x.toFixed(1)}, ${p.z.toFixed(1)}  yaw ${((this.player.yaw * 180) / Math.PI).toFixed(0)}°  ${(1 / Math.max(dt, 1e-3)).toFixed(0)} fps`;
     }
   }
@@ -664,6 +687,7 @@ export class Game {
       }
     }
     s.cat?.update(dt, this.player.pos, this.player.running ? RUN_SPEED : WALK_SPEED);
+    if (s.resting) this.updateResting(s.resting, dt);
 
     // Only the door's front counts (desert doors stand free and can be walked around).
     const ex = s.layout.markers.exit;
@@ -679,6 +703,19 @@ export class Game {
         this.minimap.exitKnown = true;
       }
     }
+  }
+
+  /** The cat resting on a normal map: touched like a key part, it leaves a paw print on the map. */
+  private updateResting(r: NonNullable<Stage['resting']>, dt: number) {
+    const p = this.player.pos;
+    const eye = new THREE.Vector3(p.x, this.stage.level.groundAt(p.x, p.z) + EYE_HEIGHT, p.z);
+    r.cat.update(dt, eye);
+    if (r.met || !canTouch(this.stage.layout, p, r.cat.pos, PICKUP_RANGE + PLAYER_RADIUS)) return;
+    r.met = true;
+    this.catsMet++;
+    this.minimap.pawSpots.push({ ...r.cat.pos });
+    r.cat.notice();
+    this.meowFrom(r.cat.pos, true);
   }
 
   private catInView(cat: CatChase): boolean {

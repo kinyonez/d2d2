@@ -1,0 +1,240 @@
+import { bfsDistance } from '../core/grid';
+import { Rng, hashInts, hashString } from '../core/rng';
+import type { CanalExtra } from '../gen/canal';
+import type { Courtyard } from '../gen/courtyard';
+import { DESK_H, cubeToWorld, type OfficeExtra } from '../gen/office';
+import type { SpaceportExtra } from '../gen/spaceport';
+import type { StageLayout, Vec2 } from '../gen/types';
+import { bridgeProfile } from './canalShapes';
+import { CANAL_LOOKS } from './canalStyles';
+
+/**
+ * Where the black cat of normal mode rests on a map, and what it is doing there:
+ * - palace, museum, Islamic palace: by the courtyard fountain or pool, drinking;
+ * - canal city: asleep on the parapet (or rail) of a bridge;
+ * - office: sitting on the keyboard in front of a PC, watching the player;
+ * - space port (clean): lying on the information counter, washing a hind leg.
+ * Other maps have no spot. Deterministic for a layout.
+ */
+
+export type CatPose = 'drink' | 'sleep' | 'sit' | 'groom';
+
+export interface CatSpot {
+  pose: CatPose;
+  /** The model's origin (between the legs, a little ahead of the hips) on the floor plan. */
+  pos: Vec2;
+  /** Height of the surface it is on. */
+  y: number;
+  /** Model yaw (three.js rotation.y; the model faces +z). */
+  heading: number;
+  /** Drinking: where the water is, relative to the heading (0 = straight ahead, + = to its left). */
+  water?: number;
+  /** Asleep on something narrow: the tail hangs down. */
+  narrow?: boolean;
+  /** Sitting: how far it may turn from `heading` to face the player (the CRT is behind it). */
+  turn?: number;
+  /** Canal: the bridge it sleeps on and how far along it (bridge-local x), so no merlon stands there. */
+  bridge?: number;
+  along?: number;
+  side?: number;
+}
+
+/** Contact is the key's: within this of the player's centre (game.ts: PICKUP_RANGE + PLAYER_RADIUS). */
+export const CAT_CONTACT = 1.3;
+
+/**
+ * Whether a player at `from` touches the cat at `cat`: in range, and no wall between them (a cubicle
+ * partition, say; the last stretch up to the cat, over whatever it sits on, isn't checked).
+ */
+export function canTouch(layout: StageLayout, from: Vec2, cat: Vec2, range = CAT_CONTACT): boolean {
+  const d = Math.hypot(cat.x - from.x, cat.z - from.z);
+  if (d > range) return false;
+  const g = layout.regionMap;
+  for (let t = 0; t < d - 0.35; t += g.cell * 0.4) {
+    const x = from.x + ((cat.x - from.x) * t) / d;
+    const z = from.z + ((cat.z - from.z) * t) / d;
+    if (g.get(g.cx(x), g.cz(z), -1) < 0) return false;
+  }
+  return true;
+}
+
+/** Model yaw that faces direction `d`. */
+const yawTo = (d: Vec2) => Math.atan2(d.x, d.z);
+/** 1 if `d` is to the left of someone facing `f` (the left of f is (f.z, -f.x)), else -1. */
+const leftOf = (f: Vec2, d: Vec2) => (f.z * d.x - f.x * d.z > 0 ? 1 : -1);
+
+export function findCatSpot(layout: StageLayout): CatSpot | null {
+  const rng = new Rng(hashInts(layout.seed, hashString('cat-spot')));
+  const cands = candidates(layout, rng);
+  if (!cands.length) return null;
+  const w = layout.walkable;
+  const spawn = layout.markers.spawn.pos;
+  const dist = bfsDistance(w, w.cx(spawn.x), w.cz(spawn.z));
+  // The player must be able to come within touching distance (with a margin).
+  const reachable = (p: Vec2) => {
+    const r = CAT_CONTACT - 0.2;
+    for (let cz = w.cz(p.z - r); cz <= w.cz(p.z + r); cz++)
+      for (let cx = w.cx(p.x - r); cx <= w.cx(p.x + r); cx++) {
+        if (!w.inside(cx, cz) || dist[w.idx(cx, cz)] < 0) continue;
+        if (canTouch(layout, { x: w.wx(cx), z: w.wz(cz) }, p, r)) return true;
+      }
+    return false;
+  };
+  return cands.find((c) => reachable(c.pos)) ?? null;
+}
+
+function candidates(layout: StageLayout, rng: Rng): CatSpot[] {
+  switch (layout.theme) {
+    case 'palace':
+    case 'museum':
+    case 'islamic':
+      return fountain(layout, rng);
+    case 'canal':
+      return bridges(layout, rng);
+    case 'office':
+      return office(layout, rng);
+    case 'spaceport':
+      return counter(layout, rng);
+    default:
+      return [];
+  }
+}
+
+/** Drinking at the courtyard water (courtyardBuilder.ts draws the basin and pools). */
+function fountain(layout: StageLayout, rng: Rng): CatSpot[] {
+  const c = (layout.extra as { courtyard?: Courtyard }).courtyard;
+  if (!c) return [];
+  const p = c.pool;
+  if (p.x1 - p.x0 < 0.2) return [];
+  const w = layout.walkable;
+  const open = (q: Vec2) => w.get(w.cx(q.x), w.cz(q.z)) === 1;
+  const cx = (p.x0 + p.x1) / 2;
+  const cz = (p.z0 + p.z1) / 2;
+  const out: CatSpot[] = [];
+  if (c.round) {
+    // On the basin's rim (0.5 m high, its top a band 0.15 m wide), along it, turned to the water.
+    const r = (p.x1 - p.x0) / 2;
+    const dirs = rng.shuffle([
+      { x: 1, z: 0 },
+      { x: -1, z: 0 },
+      { x: 0, z: 1 },
+      { x: 0, z: -1 },
+    ]);
+    for (const d of dirs) {
+      if (!open({ x: cx + d.x * (r + 0.6), z: cz + d.z * (r + 0.6) })) continue;
+      // Rotate a little off the axis, so it isn't square to the paths.
+      const a = Math.atan2(d.z, d.x) + rng.range(-0.35, 0.35);
+      const u = { x: Math.cos(a), z: Math.sin(a) };
+      const side = rng.chance(0.5) ? 1 : -1;
+      const t = { x: -u.z * side, z: u.x * side };
+      out.push({ pose: 'drink', pos: { x: cx + u.x * (r - 0.08), z: cz + u.z * (r - 0.08) }, y: 0.5, heading: yawTo(t), water: leftOf(t, { x: -u.x, z: -u.z }) * (Math.PI / 2) });
+    }
+    return out;
+  }
+  const longX = p.x1 - p.x0 >= p.z1 - p.z0;
+  const len = longX ? p.x1 - p.x0 : p.z1 - p.z0;
+  // The long sides first, then the ends (small courtyards crowd the long sides with planting).
+  const banks: { edge: Vec2; outw: Vec2; t: Vec2 }[] = [];
+  for (const s of rng.shuffle([-1, 1])) {
+    const along = rng.range(-0.22, 0.22) * len;
+    if (longX) banks.push({ edge: { x: cx + along, z: s < 0 ? p.z0 : p.z1 }, outw: { x: 0, z: s }, t: { x: 1, z: 0 } });
+    else banks.push({ edge: { x: s < 0 ? p.x0 : p.x1, z: cz + along }, outw: { x: s, z: 0 }, t: { x: 0, z: 1 } });
+  }
+  for (const s of rng.shuffle([-1, 1])) {
+    if (longX) banks.push({ edge: { x: s < 0 ? p.x0 : p.x1, z: cz }, outw: { x: s, z: 0 }, t: { x: 0, z: 1 } });
+    else banks.push({ edge: { x: cx, z: s < 0 ? p.z0 : p.z1 }, outw: { x: 0, z: s }, t: { x: 1, z: 0 } });
+  }
+  for (const { edge, outw, t: axis } of banks) {
+    if (!open({ x: edge.x + outw.x * 0.5, z: edge.z + outw.z * 0.5 })) continue;
+    if (layout.theme === 'museum') {
+      // A flush pool with a thin low kerb: on the paving, facing the water.
+      out.push({ pose: 'drink', pos: { x: edge.x + outw.x * 0.3, z: edge.z + outw.z * 0.3 }, y: 0, heading: yawTo({ x: -outw.x, z: -outw.z }), water: 0 });
+    } else {
+      // Islamic: on the broad stone lip (0.3 m high, 0.25 m wide), along it, turned to the water.
+      const side = rng.chance(0.5) ? 1 : -1;
+      const t = { x: axis.x * side, z: axis.z * side };
+      out.push({ pose: 'drink', pos: { x: edge.x + outw.x * 0.11, z: edge.z + outw.z * 0.11 }, y: 0.3, heading: yawTo(t), water: leftOf(t, { x: -outw.x, z: -outw.z }) * (Math.PI / 2) });
+    }
+  }
+  return out;
+}
+
+/** Asleep on a bridge's parapet (canalShapes.ts: buildBridge), at the crown. */
+function bridges(layout: StageLayout, rng: Rng): CatSpot[] {
+  const extra = layout.extra as unknown as CanalExtra;
+  const look = CANAL_LOOKS[extra.style];
+  const out: CatSpot[] = [];
+  const order = rng.shuffle(extra.bridges.map((_, i) => i));
+  for (const bi of order) {
+    const br = extra.bridges[bi];
+    const L = br.halfLength;
+    const rise = Math.min(look.bridge.rise, L * 0.45);
+    const deck = (x: number) => {
+      const h = bridgeProfile(x / L, rise);
+      return look.bridge.steps ? Math.round(h / 0.16) * 0.16 : h;
+    };
+    let along = rng.range(-0.3, 0.3);
+    let top: number;
+    let narrow: boolean;
+    switch (look.bridge.rail) {
+      case 'wall':
+        // Parapet wall with a coping 0.34 wide on top.
+        top = deck(along) + 1.0;
+        narrow = false;
+        break;
+      case 'balustrade': {
+        // The top rail, between two posts (posts every 0.8 m from -L + 0.2).
+        const k = Math.round((along - (-L + 0.2)) / 0.8 - 0.5);
+        along = -L + 0.2 + (k + 0.5) * 0.8;
+        top = deck(along) + 0.89;
+        narrow = true;
+        break;
+      }
+      default:
+        // Crenellated parapet: the wall top (the merlons there are left out).
+        top = deck(along) + 0.9;
+        narrow = true;
+    }
+    const s = rng.chance(0.5) ? 1 : -1;
+    const lateral = s * (br.halfWidth + 0.12);
+    // Bridge-local (x along, z across) to world, as canalShapes.ts places it.
+    const pos = { x: br.centre.x + br.dir.x * along - br.dir.z * lateral, z: br.centre.z + br.dir.z * along + br.dir.x * lateral };
+    const fwd = rng.chance(0.5) ? 1 : -1;
+    out.push({ pose: 'sleep', pos, y: top, heading: yawTo({ x: br.dir.x * fwd, z: br.dir.z * fwd }), narrow, bridge: bi, along, side: s });
+  }
+  return out;
+}
+
+/** On the keyboard in front of a CRT, in a cubicle without a key part. */
+function office(layout: StageLayout, rng: Rng): CatSpot[] {
+  const extra = layout.extra as unknown as OfficeExtra;
+  const withKey = new Set(layout.markers.keys.map((k) => k.regionId));
+  const out: CatSpot[] = [];
+  for (const c of rng.shuffle(extra.cubicles.filter((c) => !withKey.has(c.region)))) {
+    const pc = c.items.find((it) => it.kind === 'pc');
+    if (!pc) continue;
+    const mid = cubeToWorld(c, (pc.u0 + pc.u1) / 2, (pc.v0 + pc.v1) / 2);
+    const f = pc.face === 'u' ? { x: c.su, z: 0 } : { x: 0, z: c.sv };
+    // Origin ahead of the case (its front is 0.2 out; the keyboard 0.32–0.4), the hips by the case.
+    out.push({ pose: 'sit', pos: { x: mid.x + f.x * 0.36, z: mid.z + f.z * 0.36 }, y: DESK_H + 0.03, heading: yawTo(f), turn: 1.75 });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/** Lying on the information counter of a clean space port hall (a ring, top 1.08 m, 1.5–2.32 m out). */
+function counter(layout: StageLayout, rng: Rng): CatSpot[] {
+  const extra = layout.extra as unknown as SpaceportExtra;
+  if (extra.style !== 'clean') return [];
+  const out: CatSpot[] = [];
+  for (const it of rng.shuffle(extra.items.filter((i) => i.kind === 'counter'))) {
+    for (let k = 0; k < 4; k++) {
+      const a = rng.range(0, Math.PI * 2);
+      const u = { x: Math.cos(a), z: Math.sin(a) };
+      // Lying along the ring on its right side, belly and paws outwards (towards the player); the
+      // paws point along the model's +x, which yaw h turns to (cos h, -sin h).
+      out.push({ pose: 'groom', pos: { x: it.c.x + u.x * 1.92, z: it.c.z + u.z * 1.92 }, y: 1.08, heading: Math.atan2(-u.z, u.x) });
+    }
+  }
+  return out;
+}

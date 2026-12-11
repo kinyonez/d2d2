@@ -156,7 +156,7 @@ export interface BridgeParts {
  * water) extruded across the width, with steps where the style has them, and parapet walls,
  * balustrades or crenellated parapets along both sides.
  */
-export function buildBridge(br: CanalBridge, look: CanalLook, waterY: number): BridgeParts {
+export function buildBridge(br: CanalBridge, look: CanalLook, waterY: number, clear?: { x: number; side: number }): BridgeParts {
   const out: BridgeParts = { stone: [], rail: [] };
   const L = br.halfLength;
   const W = br.halfWidth;
@@ -228,6 +228,8 @@ export function buildBridge(br: CanalBridge, look: CanalLook, waterY: number): B
       out.rail.push(place(wall, br));
       if (kind === 'parapet')
         for (let x = -L + 0.3; x < L - 0.2; x += 0.7) {
+          // A gap left in the crenellation for a cat to sleep in.
+          if (clear && clear.side === s && Math.abs(x - clear.x) < 0.65) continue;
           const m = new THREE.BoxGeometry(0.3, 0.3, 0.26);
           m.translate(x, deck(x) + 1.05, z);
           out.rail.push(place(m, br));

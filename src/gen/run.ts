@@ -2,10 +2,13 @@ import { Rng, hashInts, hashString } from '../core/rng';
 import type { ThemeId } from './types';
 
 /**
- * Normal mode: one run visits every map pattern (each theme, and each style of the themes that have
- * styles) once, in a random order drawn from the run seed. The last pattern is played as the final
- * map, where a black cat leads the player to the room (gen/room.ts) and the ending.
- * Infinity mode keeps the old endless run: a random theme per stage (stage.ts: planStage).
+ * Normal mode: the run goes through every map pattern (each theme, and each style of the themes that
+ * have styles) once, in a random order drawn from the run seed, then through all of them again in a
+ * new order, and so on. On the maps a black cat can be found on (CAT_PATTERNS), it is there about half
+ * the time (catOnStage). Once the player has met it CATS_TO_FINAL times, the next map with the cat on
+ * it is played as the final map, where the cat leads the player to the room (gen/room.ts) and the
+ * ending.
+ * Infinity mode keeps the old endless run: a random theme per stage (stage.ts: planStage), no cat.
  */
 
 export type RunMode = 'normal' | 'infinity';
@@ -32,9 +35,9 @@ export const PATTERNS: readonly Pattern[] = [
   { theme: 'office' },
 ];
 
-/** Every pattern once, shuffled by the run seed. */
-export function patternOrder(runSeed: number): Pattern[] {
-  const rng = new Rng(hashInts(runSeed, hashString('pattern-order')));
+/** Every pattern once, shuffled by the run seed; `round` > 0 for the later passes. */
+export function patternOrder(runSeed: number, round = 0): Pattern[] {
+  const rng = new Rng(round ? hashInts(runSeed, hashString('pattern-order'), round) : hashInts(runSeed, hashString('pattern-order')));
   const out = [...PATTERNS];
   for (let i = out.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
@@ -43,8 +46,29 @@ export function patternOrder(runSeed: number): Pattern[] {
   return out;
 }
 
-/** Stage index of the final (cat) map in normal mode. */
-export const FINAL_STAGE = PATTERNS.length - 1;
+const samePattern = (a: Pattern, b: Pattern) => a.theme === b.theme && a.style === b.style;
+
+/** The pattern of stage `index`: pass after pass over every pattern, never the same one twice in a row. */
+export function patternAt(runSeed: number, index: number): Pattern {
+  const n = PATTERNS.length;
+  const round = Math.floor(index / n);
+  const order = patternOrder(runSeed, round);
+  if (round > 0 && samePattern(order[0], patternOrder(runSeed, round - 1)[n - 1])) [order[0], order[1]] = [order[1], order[0]];
+  return order[index % n];
+}
+
+/** Maps the black cat can be found on (game/catSpot.ts says where). */
+export function catPattern(p: Pattern): boolean {
+  return ['palace', 'museum', 'islamic', 'canal', 'office'].includes(p.theme) || (p.theme === 'spaceport' && p.style === 'clean');
+}
+
+/** Whether the cat is on stage `index` this run, if it is a cat map (about half the time). */
+export function catOnStage(runSeed: number, index: number): boolean {
+  return new Rng(hashInts(runSeed, hashString('cat-here'), index)).chance(0.5);
+}
+
+/** Meetings with the cat before the next map with the cat on it is the final map. */
+export const CATS_TO_FINAL = 3;
 
 const THEME_NAMES: Record<string, string> = {
   palace: 'Palace',

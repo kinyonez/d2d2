@@ -19,6 +19,8 @@ export class Minimap {
   private layout!: StageLayout;
   exitKnown = false;
   collectedSpots: Vec2[] = [];
+  /** Where the black cat was met on this map. */
+  pawSpots: Vec2[] = [];
   showOverview = false;
   /** Hard mode: no map at all, neither the corner map nor the overview. */
   private disabled = false;
@@ -43,6 +45,7 @@ export class Minimap {
     this.layout = layout;
     this.exitKnown = false;
     this.collectedSpots = [];
+    this.pawSpots = [];
     const g = layout.walkable;
     this.layer = document.createElement('canvas');
     this.layer.width = g.w;
@@ -161,6 +164,8 @@ export class Minimap {
       ctx.arc(sx(s.x), sz(s.z), 3, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Paw prints where the cat was met.
+    for (const s of this.pawSpots) drawPaw(ctx, sx(s.x), sz(s.z));
     // Exit icon, fixed once seen.
     if (this.exitKnown) {
       const e = this.layout.markers.exit.pos;
@@ -198,4 +203,25 @@ export class Minimap {
       ctx.fillText('N', w / 2, 13);
     }
   }
+}
+
+/** A black cat's paw print: the pad and four toes, dark with a light rim so it shows on any floor. */
+function drawPaw(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#16161c';
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 1.2;
+  const blob = (cx: number, cy: number, rx: number, ry: number) => {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+  blob(0, 2.5, 4, 3.2);
+  blob(-4.6, -2.2, 1.6, 2);
+  blob(-1.6, -4.6, 1.6, 2);
+  blob(1.6, -4.6, 1.6, 2);
+  blob(4.6, -2.2, 1.6, 2);
+  ctx.restore();
 }
