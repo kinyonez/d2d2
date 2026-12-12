@@ -148,17 +148,45 @@ for (const g of [body0, eyes0, pupils0])
 // The source's tail is a hairless whip with too few rings left after simplifying to bend; cut it
 // off behind the rump and loft a short-haired cat's tail in its place (tailTube below).
 const TAIL_CUT = -0.213;
+/** The tail leaves the rump at y ≈ 0.3; the heels behind the cut plane are below 0.12. */
+const TAIL_CUT_ABOVE = 0.2;
 /** Depth of the fur added over the hairless source. */
 const FUR_DEPTH = 0.0035;
 {
   const idx: number[] = [];
   for (let t = 0; t < body0.idx.length; t += 3) {
     const zs = [0, 1, 2].map((k) => body0.pos[body0.idx[t + k] * 3 + 2]);
-    if ((zs[0] + zs[1] + zs[2]) / 3 > TAIL_CUT) idx.push(body0.idx[t], body0.idx[t + 1], body0.idx[t + 2]);
+    const ys = [0, 1, 2].map((k) => body0.pos[body0.idx[t + k] * 3 + 1]);
+    // Only the tail, high up: the heels reach back past the cut and must keep their backs.
+    const tail = (zs[0] + zs[1] + zs[2]) / 3 <= TAIL_CUT && (ys[0] + ys[1] + ys[2]) / 3 > TAIL_CUT_ABOVE;
+    if (!tail) idx.push(body0.idx[t], body0.idx[t + 1], body0.idx[t + 2]);
   }
   body0.idx = idx;
 }
 const body = await reduce(body0, targetTris);
+{
+  // Close the stump the cut leaves, under the new tail's root: a fan from its centre over the open
+  // edges (each taken against its triangle's winding, so the cap faces out).
+  const count = new Map<string, number>();
+  const dir: [number, number][] = [];
+  for (let t = 0; t < body.idx.length; t += 3)
+    for (let k = 0; k < 3; k++) {
+      const a = body.idx[t + k];
+      const b = body.idx[t + ((k + 1) % 3)];
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      count.set(key, (count.get(key) ?? 0) + 1);
+      dir.push([a, b]);
+    }
+  const atStump = (i: number) => body.pos[i * 3 + 1] > TAIL_CUT_ABOVE && body.pos[i * 3 + 2] < TAIL_CUT + 0.03;
+  const rim = dir.filter(([a, b]) => count.get(a < b ? `${a}_${b}` : `${b}_${a}`) === 1 && atStump(a) && atStump(b));
+  if (rim.length) {
+    const c = [0, 0, 0];
+    for (const [a] of rim) for (let k = 0; k < 3; k++) c[k] += body.pos[a * 3 + k] / rim.length;
+    const ci = body.pos.length / 3;
+    body.pos.push(c[0], c[1], c[2] - 0.004);
+    for (const [a, b] of rim) body.idx.push(b, a, ci);
+  }
+}
 {
   // The left eye's centre, for keeping the fur off the eyes.
   const c = [0, 0, 0];

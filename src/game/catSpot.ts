@@ -2,7 +2,7 @@ import { bfsDistance } from '../core/grid';
 import { Rng, hashInts, hashString } from '../core/rng';
 import type { CanalExtra } from '../gen/canal';
 import type { Courtyard } from '../gen/courtyard';
-import { DESK_H, cubeToWorld, type OfficeExtra } from '../gen/office';
+import { cubeToWorld, type OfficeExtra } from '../gen/office';
 import type { SpaceportExtra } from '../gen/spaceport';
 import type { StageLayout, Vec2 } from '../gen/types';
 import { bridgeProfile } from './canalShapes';
@@ -12,7 +12,7 @@ import { CANAL_LOOKS } from './canalStyles';
  * Where the black cat of normal mode rests on a map, and what it is doing there:
  * - palace, museum, Islamic palace: by the courtyard fountain or pool, drinking;
  * - canal city: asleep on the parapet (or rail) of a bridge;
- * - office: sitting on the keyboard in front of a PC, watching the player;
+ * - office: sitting on a task chair (turned round from the desk), watching the player;
  * - space port (clean): lying on the information counter, washing a hind leg.
  * Other maps have no spot. Deterministic for a layout.
  */
@@ -31,8 +31,10 @@ export interface CatSpot {
   water?: number;
   /** Asleep on something narrow: the tail hangs down. */
   narrow?: boolean;
-  /** Sitting: how far it may turn from `heading` to face the player (the CRT is behind it). */
+  /** Sitting: how far it may turn from `heading` to face the player (the chair back is behind it). */
   turn?: number;
+  /** Office: the centre of the chair it sits on; officeBuilder.ts turns that chair to the cat's heading. */
+  seat?: Vec2;
   /** Canal: the bridge it sleeps on and how far along it (bridge-local x), so no merlon stands there. */
   bridge?: number;
   along?: number;
@@ -205,18 +207,29 @@ function bridges(layout: StageLayout, rng: Rng): CatSpot[] {
   return out;
 }
 
-/** On the keyboard in front of a CRT, in a cubicle without a key part. */
+/** Office chair seat top (officeBuilder.ts). */
+const SEAT_H = 0.5;
+
+/**
+ * On the chair in front of the PC, in a cubicle without a key part: the chair turned round from the
+ * desk towards the room (somewhat askew, as left by whoever got up), the cat sitting up on the seat
+ * with its back to the chair back, facing whoever comes in.
+ */
 function office(layout: StageLayout, rng: Rng): CatSpot[] {
   const extra = layout.extra as unknown as OfficeExtra;
   const withKey = new Set(layout.markers.keys.map((k) => k.regionId));
   const out: CatSpot[] = [];
   for (const c of rng.shuffle(extra.cubicles.filter((c) => !withKey.has(c.region)))) {
-    const pc = c.items.find((it) => it.kind === 'pc');
-    if (!pc) continue;
-    const mid = cubeToWorld(c, (pc.u0 + pc.u1) / 2, (pc.v0 + pc.v1) / 2);
-    const f = pc.face === 'u' ? { x: c.su, z: 0 } : { x: 0, z: c.sv };
-    // Origin ahead of the case (its front is 0.2 out; the keyboard 0.32–0.4), the hips by the case.
-    out.push({ pose: 'sit', pos: { x: mid.x + f.x * 0.36, z: mid.z + f.z * 0.36 }, y: DESK_H + 0.03, heading: yawTo(f), turn: 1.75 });
+    const chair = c.items.find((it) => it.kind === 'chair');
+    if (!chair) continue;
+    const seat = cubeToWorld(c, (chair.u0 + chair.u1) / 2, (chair.v0 + chair.v1) / 2);
+    // Away from the desk, turned up to ~30° either way.
+    const away = chair.face === 'u' ? { x: c.su, z: 0 } : { x: 0, z: c.sv };
+    const a = rng.range(-0.5, 0.5);
+    const f = { x: away.x * Math.cos(a) - away.z * Math.sin(a), z: away.x * Math.sin(a) + away.z * Math.cos(a) };
+    // The origin ahead of the seat's centre: hips clear of the chair back, front paws near the front
+    // edge; it turns only so far, so as not to sit out over the side.
+    out.push({ pose: 'sit', pos: { x: seat.x + f.x * 0.07, z: seat.z + f.z * 0.07 }, y: SEAT_H, heading: yawTo(f), turn: 0.8, seat });
     if (out.length >= 6) break;
   }
   return out;

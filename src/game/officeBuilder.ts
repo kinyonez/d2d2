@@ -3,6 +3,7 @@ import { Rng } from '../core/rng';
 import { COLUMN, DESK_H, OFFICE_WALL, PANEL_T, cubeRect, cubeToWorld, type Cubicle, type OfficeExtra, type OfficeItem } from '../gen/office';
 import type { Rect, StageLayout, Vec2 } from '../gen/types';
 import { Batch } from './batch';
+import type { CatSpot } from './catSpot';
 import { canvasTexture, crtScreen } from './hotelTextures';
 import type { BuiltLevel } from './level';
 import { decal, makeTexture, type Ps1Texture } from './ps1';
@@ -232,6 +233,7 @@ export function buildOffice(layout: StageLayout): BuiltLevel {
 
   // ---------------------------------------------------------------- cubicles
   const keyRegions = new Set(layout.markers.keys.map((k) => k.regionId));
+  const catSpot = layout.extra.catSpot as CatSpot | undefined;
   for (const c of extra.cubicles) furnish(c);
 
   function furnish(c: Cubicle) {
@@ -273,12 +275,15 @@ export function buildOffice(layout: StageLayout): BuiltLevel {
           break;
         }
         case 'chair': {
-          const s = 0.27;
-          batch.add(paint, box({ x0: cx - s, z0: cz - s, x1: cx + s, z1: cz + s }, 0.42, 0.5), pal.chair);
-          // Back on the side away from the desk.
+          // Seat and back, the back on the side away from the desk; the chair the black cat sits on
+          // is turned round to face the room the way the cat does (catSpot.ts).
           const f = facing(it);
-          const bc = { x: cx + f.x * 0.24, z: cz + f.z * 0.24 };
-          batch.add(paint, box({ x0: bc.x - (f.x ? 0.04 : 0.24), z0: bc.z - (f.z ? 0.04 : 0.24), x1: bc.x + (f.x ? 0.04 : 0.24), z1: bc.z + (f.z ? 0.04 : 0.24) }, 0.55, 1.0), pal.chair);
+          const cat = catSpot?.seat && Math.hypot(catSpot.seat.x - cx, catSpot.seat.z - cz) < 0.01 ? catSpot : null;
+          const yaw = cat ? cat.heading + Math.PI : Math.atan2(f.x, f.z);
+          const part = (w: number, d: number, h: number, back: number, y: number) =>
+            new THREE.BoxGeometry(w, h, d).translate(0, y + h / 2, back).rotateY(yaw).translate(cx, 0, cz);
+          batch.add(paint, part(0.54, 0.54, 0.08, 0, 0.42), pal.chair);
+          batch.add(paint, part(0.48, 0.08, 0.45, 0.24, 0.55), pal.chair);
           batch.add(paint, new THREE.CylinderGeometry(0.03, 0.03, 0.34, 6).translate(cx, 0.24, cz), 0x26282a);
           for (let k = 0; k < 5; k++) {
             const a = (k / 5) * Math.PI * 2 + 0.3;
