@@ -25,9 +25,9 @@ function seeded(seed: number) {
 
 const SURFACE: Record<CatPose, { y: number; w: number; d: number; colour: number }> = {
   drink: { y: 0.5, w: 0.15, d: 1.2, colour: 0xe6dcc4 },
-  sleep: { y: 1.0, w: 0.24, d: 1.4, colour: 0xd9d2c4 },
+  sleep: { y: 1.08, w: 0.8, d: 1.4, colour: 0xf6f7f8 },
   sit: { y: 0.75, w: 0.8, d: 0.7, colour: 0xe9e7e1 },
-  groom: { y: 1.08, w: 0.8, d: 1.4, colour: 0xf6f7f8 },
+  groom: { y: 1.0, w: 0.24, d: 1.4, colour: 0xd9d2c4 },
 };
 
 function makeScene(pose: CatPose) {
@@ -51,7 +51,7 @@ function makeScene(pose: CatPose) {
   const model = new CatModel();
   scene.add(model.root);
   // Drinking: along the rim (+z), the water on its left (+x).
-  const spot: CatSpot = { pose, pos: { x: 0, z: 0 }, y: s.y, heading: 0, water: pose === 'drink' ? Math.PI / 2 : undefined, narrow: pose === 'sleep', turn: pose === 'sit' ? 1.75 : undefined };
+  const spot: CatSpot = { pose, pos: { x: 0, z: 0 }, y: s.y, heading: 0, water: pose === 'drink' ? Math.PI / 2 : undefined, turn: pose === 'sit' ? 1.75 : undefined };
   lighten(model.root);
   const cat = new CatResting(model, spot, seeded(7));
   return { scene, cat, model, y: s.y };

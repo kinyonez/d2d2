@@ -11,9 +11,9 @@ import { CANAL_LOOKS } from './canalStyles';
 /**
  * Where the black cat of normal mode rests on a map, and what it is doing there:
  * - palace, museum, Islamic palace: by the courtyard fountain or pool, drinking;
- * - canal city: asleep on the parapet (or rail) of a bridge;
+ * - canal city: sitting on the parapet (or rail) of a bridge, washing;
  * - office: sitting on a task chair (turned round from the desk), watching the player;
- * - space port (clean): lying on the information counter, washing a hind leg.
+ * - space port (clean): curled up asleep on the information counter.
  * Other maps have no spot. Deterministic for a layout.
  */
 
@@ -29,13 +29,11 @@ export interface CatSpot {
   heading: number;
   /** Drinking: where the water is, relative to the heading (0 = straight ahead, + = to its left). */
   water?: number;
-  /** Asleep on something narrow: the tail hangs down. */
-  narrow?: boolean;
   /** Sitting: how far it may turn from `heading` to face the player (the chair back is behind it). */
   turn?: number;
   /** Office: the centre of the chair it sits on; officeBuilder.ts turns that chair to the cat's heading. */
   seat?: Vec2;
-  /** Canal: the bridge it sleeps on and how far along it (bridge-local x), so no merlon stands there. */
+  /** Canal: the bridge it sits on and how far along it (bridge-local x), so no merlon stands there. */
   bridge?: number;
   along?: number;
   side?: number;
@@ -161,7 +159,7 @@ function fountain(layout: StageLayout, rng: Rng): CatSpot[] {
   return out;
 }
 
-/** Asleep on a bridge's parapet (canalShapes.ts: buildBridge), at the crown. */
+/** Washing on a bridge's parapet (canalShapes.ts: buildBridge), at the crown: room to sit, not to lie. */
 function bridges(layout: StageLayout, rng: Rng): CatSpot[] {
   const extra = layout.extra as unknown as CanalExtra;
   const look = CANAL_LOOKS[extra.style];
@@ -177,32 +175,28 @@ function bridges(layout: StageLayout, rng: Rng): CatSpot[] {
     };
     let along = rng.range(-0.3, 0.3);
     let top: number;
-    let narrow: boolean;
     switch (look.bridge.rail) {
       case 'wall':
         // Parapet wall with a coping 0.34 wide on top.
         top = deck(along) + 1.0;
-        narrow = false;
         break;
       case 'balustrade': {
         // The top rail, between two posts (posts every 0.8 m from -L + 0.2).
         const k = Math.round((along - (-L + 0.2)) / 0.8 - 0.5);
         along = -L + 0.2 + (k + 0.5) * 0.8;
         top = deck(along) + 0.89;
-        narrow = true;
         break;
       }
       default:
         // Crenellated parapet: the wall top (the merlons there are left out).
         top = deck(along) + 0.9;
-        narrow = true;
     }
     const s = rng.chance(0.5) ? 1 : -1;
     const lateral = s * (br.halfWidth + 0.12);
     // Bridge-local (x along, z across) to world, as canalShapes.ts places it.
     const pos = { x: br.centre.x + br.dir.x * along - br.dir.z * lateral, z: br.centre.z + br.dir.z * along + br.dir.x * lateral };
     const fwd = rng.chance(0.5) ? 1 : -1;
-    out.push({ pose: 'sleep', pos, y: top, heading: yawTo({ x: br.dir.x * fwd, z: br.dir.z * fwd }), narrow, bridge: bi, along, side: s });
+    out.push({ pose: 'groom', pos, y: top, heading: yawTo({ x: br.dir.x * fwd, z: br.dir.z * fwd }), bridge: bi, along, side: s });
   }
   return out;
 }
@@ -235,7 +229,7 @@ function office(layout: StageLayout, rng: Rng): CatSpot[] {
   return out;
 }
 
-/** Lying on the information counter of a clean space port hall (a ring, top 1.08 m, 1.5–2.32 m out). */
+/** Asleep on the information counter of a clean space port hall (a ring, top 1.08 m, 1.5–2.32 m out). */
 function counter(layout: StageLayout, rng: Rng): CatSpot[] {
   const extra = layout.extra as unknown as SpaceportExtra;
   if (extra.style !== 'clean') return [];
@@ -244,9 +238,9 @@ function counter(layout: StageLayout, rng: Rng): CatSpot[] {
     for (let k = 0; k < 4; k++) {
       const a = rng.range(0, Math.PI * 2);
       const u = { x: Math.cos(a), z: Math.sin(a) };
-      // Lying along the ring on its right side, belly and paws outwards (towards the player); the
-      // paws point along the model's +x, which yaw h turns to (cos h, -sin h).
-      out.push({ pose: 'groom', pos: { x: it.c.x + u.x * 1.92, z: it.c.z + u.z * 1.92 }, y: 1.08, heading: Math.atan2(-u.z, u.x) });
+      // Curled up along the ring on its right side, belly and paws outwards (towards the player);
+      // the paws point along the model's +x, which yaw h turns to (cos h, -sin h).
+      out.push({ pose: 'sleep', pos: { x: it.c.x + u.x * 1.92, z: it.c.z + u.z * 1.92 }, y: 1.08, heading: Math.atan2(-u.z, u.x) });
     }
   }
   return out;
