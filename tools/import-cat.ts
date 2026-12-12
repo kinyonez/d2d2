@@ -1,0 +1,470 @@
+/**
+ * Cat importer: the black cat's model (cat.ts) from a realistic cat scan-like mesh.
+ *
+ *   npm run import:cat -- <model.gltf> [--tris 7000] [--smooth 8] [--static]
+ *
+ * 1. Static model: the body and the eyes are baked to world space, turned to face +z with the paws
+ *    on y = 0, scaled to model units (ear tips at 0.41), welded and simplified. Textures, uvs and the
+ *    mouth parts are dropped (the game draws it black).
+ * 2. Skeleton: joints placed on the model (JOINTS below, measured against it), an anatomical cat
+ *    skeleton (spine, neck, head, ears, shoulder blades, three-segment legs, tail).
+ * 3. Skin: every body vertex weighted to the bones of its region (limb, tail, head, trunk), by
+ *    distance to the bone segments, then smoothed over the surface so joints bend smoothly.
+ *
+ * Written to public/cat/cat.glb (a skinned mesh; the game poses its bones) with
+ * public/cat/cat-source.json for the credits (npm run credits). With --static, the unrigged mesh only (to measure joint positions on).
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { Document, NodeIO, type Node as GNode } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptSimplifier } from 'meshoptimizer';
+
+const OUT_DIR = 'public/cat';
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+const input = process.argv[2];
+if (!input || input.startsWith('--')) {
+  console.error('usage: npm run import:cat -- <model.gltf> [--tris 7000] [--smooth 8] [--static]');
+  process.exit(1);
+}
+const targetTris = Number(arg('tris') ?? 7000);
+const staticOnly = process.argv.includes('--static');
+/** Smoothing passes of the skin weights over the mesh edges. */
+const SMOOTH = Number(arg('smooth') ?? 8);
+const srcPath = join(dirname(input), 'source.json');
+const src = existsSync(srcPath) ? (JSON.parse(readFileSync(srcPath, 'utf8')) as Record<string, string>) : {};
+
+type V3 = [number, number, number];
+
+// ---------------------------------------------------------------- 1. static model
+
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const doc = await io.read(input);
+
+/** World-space triangles of the meshes whose material name matches. */
+function part(match: RegExp): { pos: number[]; idx: number[] } {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const m = node.getWorldMatrix();
+    for (const prim of mesh.listPrimitives()) {
+      if (prim.getMode() !== 4 || !match.test(prim.getMaterial()?.getName() ?? '')) continue;
+      const p = prim.getAttribute('POSITION')!;
+      const base = pos.length / 3;
+      const v: number[] = [0, 0, 0];
+      for (let i = 0; i < p.getCount(); i++) {
+        p.getElement(i, v);
+        pos.push(
+          m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12],
+          m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13],
+          m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14],
+        );
+      }
+      const ind = prim.getIndices();
+      if (ind) for (let i = 0; i < ind.getCount(); i++) idx.push(base + ind.getScalar(i));
+      else for (let i = 0; i < p.getCount(); i++) idx.push(base + i);
+    }
+  }
+  return { pos, idx };
+}
+
+/** Merge vertices at the same position (uv seams), dropping degenerate triangles. */
+function weld(g: { pos: number[]; idx: number[] }, eps = 1e-5) {
+  const map = new Map<string, number>();
+  const remap: number[] = [];
+  const pos: number[] = [];
+  for (let i = 0; i < g.pos.length / 3; i++) {
+    const k = `${Math.round(g.pos[i * 3] / eps)},${Math.round(g.pos[i * 3 + 1] / eps)},${Math.round(g.pos[i * 3 + 2] / eps)}`;
+    let j = map.get(k);
+    if (j === undefined) {
+      j = pos.length / 3;
+      map.set(k, j);
+      pos.push(g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]);
+    }
+    remap.push(j);
+  }
+  const idx: number[] = [];
+  for (let t = 0; t < g.idx.length; t += 3) {
+    const [a, b, c] = [remap[g.idx[t]], remap[g.idx[t + 1]], remap[g.idx[t + 2]]];
+    if (a !== b && b !== c && a !== c) idx.push(a, b, c);
+  }
+  return { pos, idx };
+}
+
+/** Simplify to about `tris` triangles and drop unused vertices. */
+async function reduce(g: { pos: number[]; idx: number[] }, tris: number) {
+  await MeshoptSimplifier.ready;
+  const positions = new Float32Array(g.pos);
+  let indices = new Uint32Array(g.idx);
+  for (const error of [0.005, 0.02, 0.05, 0.2]) {
+    if (indices.length / 3 <= tris * 1.05) break;
+    indices = new Uint32Array(MeshoptSimplifier.simplify(indices, positions, 3, Math.floor(tris) * 3, error, [])[0]);
+  }
+  const used = new Map<number, number>();
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const i of indices) {
+    let j = used.get(i);
+    if (j === undefined) {
+      j = pos.length / 3;
+      used.set(i, j);
+      pos.push(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
+    }
+    idx.push(j);
+  }
+  return { pos, idx };
+}
+
+const body0 = weld(part(/^Body$/));
+const eyes0 = weld(part(/^Sclera$/));
+const pupils0 = weld(part(/^material$/));
+
+// Normalise: centred on x, paws on y = 0, ear tips at EAR_TOP; the source already faces +z.
+const EAR_TOP = 0.41;
+let minY = Infinity;
+let maxY = -Infinity;
+let minX = Infinity;
+let maxX = -Infinity;
+for (let i = 0; i < body0.pos.length; i += 3) {
+  minX = Math.min(minX, body0.pos[i]);
+  maxX = Math.max(maxX, body0.pos[i]);
+  minY = Math.min(minY, body0.pos[i + 1]);
+  maxY = Math.max(maxY, body0.pos[i + 1]);
+}
+const scale = EAR_TOP / (maxY - minY);
+const cx = (minX + maxX) / 2;
+for (const g of [body0, eyes0, pupils0])
+  for (let i = 0; i < g.pos.length; i += 3) {
+    g.pos[i] = (g.pos[i] - cx) * scale;
+    g.pos[i + 1] = (g.pos[i + 1] - minY) * scale;
+    g.pos[i + 2] = g.pos[i + 2] * scale;
+  }
+// The source's tail is a hairless whip with too few rings left after simplifying to bend; cut it
+// off behind the rump and loft a short-haired cat's tail in its place (tailTube below).
+const TAIL_CUT = -0.213;
+/** Depth of the fur added over the hairless source. */
+const FUR_DEPTH = 0.0035;
+{
+  const idx: number[] = [];
+  for (let t = 0; t < body0.idx.length; t += 3) {
+    const zs = [0, 1, 2].map((k) => body0.pos[body0.idx[t + k] * 3 + 2]);
+    if ((zs[0] + zs[1] + zs[2]) / 3 > TAIL_CUT) idx.push(body0.idx[t], body0.idx[t + 1], body0.idx[t + 2]);
+  }
+  body0.idx = idx;
+}
+const body = await reduce(body0, targetTris);
+{
+  // The left eye's centre, for keeping the fur off the eyes.
+  const c = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < eyes0.pos.length; i += 3)
+    if (eyes0.pos[i] > 0) {
+      for (let k = 0; k < 3; k++) c[k] += eyes0.pos[i + k];
+      n++;
+    }
+  inflate(body, FUR_DEPTH, c.map((v) => v / n));
+}
+append(body, tailTube());
+const eyes = await reduce(eyes0, 160);
+const pupils = await reduce(pupils0, 80);
+console.log(`body ${body0.idx.length / 3} → ${body.idx.length / 3} tris (${body.pos.length / 3} verts); eyes ${eyes.idx.length / 3}, pupils ${pupils.idx.length / 3}; scale ${scale.toFixed(4)}`);
+
+// ---------------------------------------------------------------- 2. skeleton
+
+/**
+ * Joint positions in model units, measured on the static model (side and front views with a grid,
+ * npm run import:cat -- ... --static, then debug/catref.html). Left side (+x); right is mirrored.
+ */
+interface JointDef {
+  name: string;
+  parent: string | null;
+  at: V3;
+}
+const JOINTS: JointDef[] = JSON.parse(readFileSync(join('tools', 'cat-joints.json'), 'utf8'));
+// The eyes get a joint each at their centre (closing them is scaling it), from the eye geometry.
+{
+  let n = 0;
+  const c: V3 = [0, 0, 0];
+  for (let i = 0; i < eyes0.pos.length; i += 3)
+    if (eyes0.pos[i] > 0) {
+      c[0] += eyes0.pos[i];
+      c[1] += eyes0.pos[i + 1];
+      c[2] += eyes0.pos[i + 2];
+      n++;
+    }
+  JOINTS.push({ name: 'eyeL', parent: 'head', at: [c[0] / n, c[1] / n, c[2] / n] });
+}
+const out = new Document();
+out.createBuffer();
+const scene = out.createScene('cat');
+const rootNode = out.createNode('cat');
+scene.addChild(rootNode);
+
+const fur = out.createMaterial('fur').setBaseColorFactor([0.1, 0.1, 0.13, 1]).setRoughnessFactor(0.9);
+const eyeMat = out.createMaterial('eye').setBaseColorFactor([0.78, 0.85, 0.31, 1]);
+const pupilMat = out.createMaterial('pupil').setBaseColorFactor([0.02, 0.02, 0.02, 1]);
+
+function primitive(g: { pos: number[]; idx: number[] }, mat: ReturnType<Document['createMaterial']>) {
+  const prim = out
+    .createPrimitive()
+    .setAttribute('POSITION', out.createAccessor().setType('VEC3').setArray(new Float32Array(g.pos)))
+    .setIndices(out.createAccessor().setType('SCALAR').setArray(new Uint32Array(g.idx)))
+    .setMaterial(mat);
+  return prim;
+}
+
+if (staticOnly) {
+  const mesh = out.createMesh('cat').addPrimitive(primitive(body, fur)).addPrimitive(primitive(eyes, eyeMat)).addPrimitive(primitive(pupils, pupilMat));
+  rootNode.setMesh(mesh);
+  mkdirSync(OUT_DIR, { recursive: true });
+  writeFileSync(join(OUT_DIR, 'cat-static.glb'), await io.writeBinary(out));
+  console.log(`→ ${join(OUT_DIR, 'cat-static.glb')}`);
+  process.exit(0);
+}
+
+// Mirror the left joints to the right.
+const joints: JointDef[] = [];
+for (const j of JOINTS) {
+  joints.push(j);
+  if (j.name.endsWith('L'))
+    joints.push({ name: j.name.slice(0, -1) + 'R', parent: j.parent?.endsWith('L') ? j.parent.slice(0, -1) + 'R' : j.parent, at: [-j.at[0], j.at[1], j.at[2]] });
+}
+const byName = new Map(joints.map((j) => [j.name, j]));
+const nodes = new Map<string, GNode>();
+for (const j of joints) {
+  const p = j.parent ? byName.get(j.parent)!.at : ([0, 0, 0] as V3);
+  const n = out.createNode(j.name).setTranslation([j.at[0] - p[0], j.at[1] - p[1], j.at[2] - p[2]]);
+  nodes.set(j.name, n);
+  (j.parent ? nodes.get(j.parent)! : rootNode).addChild(n);
+}
+
+// ---------------------------------------------------------------- 3. skin
+
+const weights = skinWeights(body.pos, body.idx, joints);
+const N = body.pos.length / 3;
+const jIdx = new Uint16Array(N * 4);
+const jW = new Float32Array(N * 4);
+for (let v = 0; v < N; v++) {
+  const top = [...weights[v].entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const sum = top.reduce((s, [, w]) => s + w, 0);
+  top.forEach(([j, w], k) => {
+    jIdx[v * 4 + k] = j;
+    jW[v * 4 + k] = w / sum;
+  });
+}
+const eyeIdx = [joints.findIndex((j) => j.name === 'eyeL'), joints.findIndex((j) => j.name === 'eyeR')];
+/** Eyes and pupils: wholly on the eye joint of their side. */
+const rigid = (g: { pos: number[] }) => {
+  const n = g.pos.length / 3;
+  const ji = new Uint16Array(n * 4);
+  const jw = new Float32Array(n * 4);
+  for (let v = 0; v < n; v++) {
+    ji[v * 4] = g.pos[v * 3] > 0 ? eyeIdx[0] : eyeIdx[1];
+    jw[v * 4] = 1;
+  }
+  return [ji, jw] as const;
+};
+const mesh = out.createMesh('cat');
+const add = (g: { pos: number[]; idx: number[] }, mat: ReturnType<Document['createMaterial']>, ji: Uint16Array<ArrayBuffer>, jw: Float32Array<ArrayBuffer>) =>
+  mesh.addPrimitive(
+    primitive(g, mat)
+      .setAttribute('JOINTS_0', out.createAccessor().setType('VEC4').setArray(ji))
+      .setAttribute('WEIGHTS_0', out.createAccessor().setType('VEC4').setArray(jw)),
+  );
+add(body, fur, jIdx, jW);
+add(eyes, eyeMat, ...rigid(eyes));
+add(pupils, pupilMat, ...rigid(pupils));
+// Inverse bind matrices: the joints are only translated (world position `at`).
+const ibm = new Float32Array(joints.length * 16);
+joints.forEach((j, i) => {
+  ibm.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -j.at[0], -j.at[1], -j.at[2], 1], i * 16);
+});
+const skin = out
+  .createSkin('cat')
+  .setSkeleton(nodes.get(joints[0].name)!)
+  .setInverseBindMatrices(out.createAccessor().setType('MAT4').setArray(ibm));
+for (const j of joints) skin.addJoint(nodes.get(j.name)!);
+const skinned = out.createNode('fur').setMesh(mesh).setSkin(skin);
+rootNode.addChild(skinned);
+
+mkdirSync(OUT_DIR, { recursive: true });
+writeFileSync(join(OUT_DIR, 'cat.glb'), await io.writeBinary(out));
+writeFileSync(
+  join(OUT_DIR, 'cat-source.json'),
+  JSON.stringify({ title: src.title, author: src.author, source: src.source, license: src.license, triangles: body.idx.length / 3 }, null, 2) + '\n',
+);
+console.log(`→ ${join(OUT_DIR, 'cat.glb')}: ${joints.length} joints`);
+
+// ---------------------------------------------------------------- skinning
+
+/**
+ * Weights per vertex (joint index → weight). Each vertex picks a region by the nearest bone
+ * segment among the bones allowed for it (left limbs only on the left, the tail only behind the
+ * pelvis...), gets weights from its distance to that region's bone segments, and the weights are
+ * then smoothed over the mesh's edges so they blend across joints.
+ */
+function skinWeights(pos: number[], idx: number[], js: JointDef[]): Map<number, number>[] {
+  const n = pos.length / 3;
+  // Bone segments: from a joint to each child (a leaf joint gets a short stub along its parent's direction).
+  interface Seg {
+    joint: number;
+    a: V3;
+    b: V3;
+    region: string;
+  }
+  const segs: Seg[] = [];
+  js.forEach((j, i) => {
+    const kids = js.filter((k) => k.parent === j.name);
+    const region = regionOf(j.name);
+    if (region === null) return;
+    const targets = kids.filter((k) => regionOf(k.name) === region && !k.name.startsWith('ear'));
+    if (targets.length === 0) {
+      const p = j.parent ? byName.get(j.parent)!.at : j.at;
+      const d: V3 = [j.at[0] - p[0], j.at[1] - p[1], j.at[2] - p[2]];
+      const len = Math.hypot(...d) || 1;
+      const stub = j.name.startsWith('toe') ? 0.025 : j.name === 'head' ? 0.05 : j.name.startsWith('ear') ? 0.035 : 0.04;
+      segs.push({ joint: i, a: j.at, b: [j.at[0] + (d[0] / len) * stub, j.at[1] + (d[1] / len) * stub, j.at[2] + (d[2] / len) * stub], region });
+    } else for (const k of targets) segs.push({ joint: i, a: j.at, b: k.at, region });
+  });
+  const P = (v: number): V3 => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]];
+  const dist = (p: V3, s: Seg) => {
+    const ab: V3 = [s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]];
+    const ap: V3 = [p[0] - s.a[0], p[1] - s.a[1], p[2] - s.a[2]];
+    const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1)));
+    return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
+  };
+  /**
+   * Distance to a bone segment as the region choice sees it: limbs are kept off the belly and chest
+   * near the midline (the flank fold would otherwise follow the knee and tear the belly).
+   */
+  const pick = (p: V3, s: Seg) => dist(p, s) + (s.region.startsWith('hind') || s.region.startsWith('fore') ? Math.max(0, 0.04 - Math.abs(p[0])) * 2.5 : 0);
+  const allowed = (p: V3, s: Seg) => {
+    const side = s.region.endsWith('L') ? 1 : s.region.endsWith('R') ? -1 : 0;
+    if (side && p[0] * side < -0.004) return false;
+    return true;
+  };
+  const w: Map<number, number>[] = [];
+  for (let v = 0; v < n; v++) {
+    const p = P(v);
+    let best: Seg | null = null;
+    let bd = Infinity;
+    for (const s of segs) {
+      if (!allowed(p, s)) continue;
+      const d = pick(p, s);
+      if (d < bd) (bd = d), (best = s);
+    }
+    const m = new Map<number, number>();
+    // Within the region: inverse-distance weights over its bones (near bones dominate).
+    for (const s of segs) {
+      if (s.region !== best!.region || !allowed(p, s)) continue;
+      const d = pick(p, s);
+      const x = 1 / Math.max(1e-4, d - bd + 0.004) ** 3;
+      m.set(s.joint, Math.max(m.get(s.joint) ?? 0, x));
+    }
+    const sum = [...m.values()].reduce((a, b) => a + b, 0);
+    for (const [k, x] of m) m.set(k, x / sum);
+    w.push(m);
+  }
+  // Smooth over the mesh edges.
+  const nb: Set<number>[] = Array.from({ length: n }, () => new Set());
+  for (let t = 0; t < idx.length; t += 3)
+    for (let e = 0; e < 3; e++) {
+      nb[idx[t + e]].add(idx[t + ((e + 1) % 3)]);
+      nb[idx[t + ((e + 1) % 3)]].add(idx[t + e]);
+    }
+  let cur = w;
+  for (let it = 0; it < SMOOTH; it++) {
+    cur = cur.map((m, v) => {
+      const o = new Map<number, number>();
+      for (const [k, x] of m) o.set(k, x * 0.5);
+      const k = 0.5 / Math.max(1, nb[v].size);
+      for (const u of nb[v]) for (const [j, x] of cur[u]) o.set(j, (o.get(j) ?? 0) + x * k);
+      return o;
+    });
+  }
+  return cur;
+}
+
+/** Skinning region of a joint (null: carries no skin). */
+function regionOf(name: string): string | null {
+  if (name === 'root' || name.startsWith('eye')) return null;
+  const m = name.match(/^(scapula|humerus|radius|carpus|toeF|femur|tibia|tarsus|toeH)([LR])$/);
+  if (m) return (/^(scapula|humerus|radius|carpus|toeF)$/.test(m[1]) ? 'fore' : 'hind') + m[2];
+  if (name.startsWith('tail')) return 'tail';
+  if (name.startsWith('ear')) return 'head';
+  if (name === 'head') return 'head';
+  return 'trunk';
+}
+
+
+// ---------------------------------------------------------------- fur, tail
+
+/** Short fur over the hairless source: every vertex pushed out along its normal (not the ears). */
+function inflate(g: { pos: number[]; idx: number[] }, d: number, eyeC: number[]) {
+  const n = new Float32Array(g.pos.length);
+  for (let t = 0; t < g.idx.length; t += 3) {
+    const [a, b, c] = [g.idx[t], g.idx[t + 1], g.idx[t + 2]];
+    const P = (i: number) => [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]];
+    const [pa, pb, pc] = [P(a), P(b), P(c)];
+    const u = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]];
+    const v = [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]];
+    const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const i of [a, b, c]) for (let k = 0; k < 3; k++) n[i * 3 + k] += f[k];
+  }
+  for (let i = 0; i < g.pos.length / 3; i++) {
+    const l = Math.hypot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) || 1;
+    // Ears stay thin (nothing above the crown), and the lids round the eyes stay where they are.
+    const eye = Math.hypot(Math.abs(g.pos[i * 3]) - eyeC[0], g.pos[i * 3 + 1] - eyeC[1], g.pos[i * 3 + 2] - eyeC[2]);
+    const k = d * (1 - Math.max(0, Math.min(1, (g.pos[i * 3 + 1] - 0.355) / 0.01))) * Math.max(0, Math.min(1, (eye - 0.012) / 0.012));
+    for (let c = 0; c < 3; c++) g.pos[i * 3 + c] += (n[i * 3 + c] / l) * k;
+  }
+}
+
+function append(g: { pos: number[]; idx: number[] }, h: { pos: number[]; idx: number[] }) {
+  const base = g.pos.length / 3;
+  g.pos.push(...h.pos);
+  for (const i of h.idx) g.idx.push(base + i);
+}
+
+/** A tapering tube from inside the rump straight back (the bind pose), with a rounded tip. */
+function tailTube(): { pos: number[]; idx: number[] } {
+  const start = -0.19;
+  const len = 0.3;
+  const y0 = 0.298;
+  const n = 10;
+  const rings = 26;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1);
+    const r = (0.016 - 0.007 * t) * (i === rings - 1 ? 0.5 : i === rings - 2 ? 0.85 : 1);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      pos.push(Math.cos(a) * r, y0 + Math.sin(a) * r * 0.95, start - t * len);
+    }
+  }
+  for (let i = 0; i + 1 < rings; i++)
+    for (let k = 0; k < n; k++) {
+      const a = i * n + k;
+      const b = i * n + ((k + 1) % n);
+      const c = (i + 1) * n + k;
+      const d = (i + 1) * n + ((k + 1) % n);
+      // Outward-facing (counter-clockwise seen from outside, the tube running along -z).
+      idx.push(a, b, c, b, d, c);
+    }
+  const tip = pos.length / 3;
+  pos.push(0, y0, start - len - 0.004);
+  const cap = pos.length / 3;
+  pos.push(0, y0, start + 0.004);
+  for (let k = 0; k < n; k++) {
+    idx.push((rings - 1) * n + k, (rings - 1) * n + ((k + 1) % n), tip);
+    idx.push(((k + 1) % n), k, cap);
+  }
+  return { pos, idx };
+}

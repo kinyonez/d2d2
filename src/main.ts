@@ -1,4 +1,5 @@
 import { Sfx } from './game/audio';
+import { loadCatAsset } from './game/cat';
 import { loadDoorAssets } from './game/doorCatalog';
 import { Game } from './game/game';
 import { loadStatueAssets } from './game/statueCatalog';
@@ -19,7 +20,7 @@ startTitleSlides();
 
 // Door models and sound samples load before the first stage is built.
 const sfx = new Sfx();
-await Promise.all([loadDoorAssets(), loadStatueAssets(), sfx.load()]);
+await Promise.all([loadDoorAssets(), loadStatueAssets(), loadCatAsset(), sfx.load()]);
 
 new Game(document.getElementById('app')!, {
   runSeed,

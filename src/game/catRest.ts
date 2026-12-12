@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Vec2 } from '../gen/types';
-import { CAT_SCALE, cloneRig, copyRig, lerpRig, type CatModel, type CatRig } from './cat';
+import { CAT_SCALE, FRONT_X, SIT, STAND, cloneRig, copyRig, lerpRig, rigFrom, type CatModel, type CatRig } from './cat';
 import type { CatSpot } from './catSpot';
 
 /**
@@ -9,7 +9,7 @@ import type { CatSpot } from './catSpot';
  * - sleep: a loaf with its head down, breathing, an ear or the tail tip twitching;
  * - sit: upright, following the player with its head; past what the neck can turn it gets up and
  *   shuffles round to face them, front paws stepping, the hips staying where they are;
- * - groom: lying on its side, a hind leg up, licking it in bouts.
+ * - groom: sat back with a hind leg raised, licking it in bouts.
  * Touched (game.ts), it stops and looks at the player for a few seconds.
  */
 
@@ -33,101 +33,62 @@ function lookAt(r: CatRig, a: { yaw: number; pitch: number }) {
   r.headPitch = clamp(a.pitch - r.neckPitch, -0.9, 0.9);
 }
 
-/** Standing square, the reference every pose starts from. */
-const STAND: CatRig = {
-  lift: 0,
-  shift: 0,
-  roll: 0,
-  hipY: 0.205,
-  hipZ: -0.13,
-  pitch: 0,
-  spinePitch: 0,
-  spineYaw: 0,
-  neckPitch: 0,
-  neckYaw: 0,
-  headPitch: 0,
-  headYaw: 0,
-  headRoll: 0,
-  paws: [0.003, 0.15, 0.003, 0.15, 0.003, -0.12, 0.003, -0.12],
-  abduct: [0, 0, 0, 0],
-  tailPitch: -1.0,
-  tailYaw: 0,
-  tailBend: 0.18,
-  tailCurl: 0,
-  tailTip: 0,
-  eyes: 1,
-  tongue: 0,
-  earR: 0,
-  earL: 0,
-  breathe: 0,
-};
-
-function rig(over: Partial<CatRig>): CatRig {
-  return { ...cloneRig(STAND), ...over };
-}
-
+/**
+ * The resting poses, each after photographs of cats doing it (side and three-quarter views).
+ */
 export const POSES: Record<CatSpot['pose'], CatRig> = {
-  // Crouched: hind legs folded, elbows bent, the front of the back low, the neck stretched down.
-  drink: rig({
-    hipY: 0.15,
-    pitch: 0.12,
-    spinePitch: 0.22,
-    neckPitch: 0.95,
-    headPitch: -0.25,
-    paws: [0.003, 0.2, 0.003, 0.2, 0.003, -0.06, 0.003, -0.06],
-    tailPitch: -2.4,
-    tailBend: 0.1,
+  // Drinking at the edge: a crouch on folded hind legs (hocks low), the front legs bent at the
+  // elbows so the shoulder blades stand up above the back, the neck stretched down and forward.
+  drink: rigFrom({
+    hipY: 0.19,
+    hipZ: -0.18,
+    pitch: 0.22,
+    spinePitch: 0.12,
+    neckPitch: 0.78,
+    headPitch: 0.15,
+    paws: [0.015, 0.2, 0.015, 0.2, 0.018, -0.12, 0.018, -0.12],
+    pastern: [0.8, 0.8, 1.2, 1.2],
+    tailPitch: -0.35,
+    tailBend: 0.02,
   }),
-  // A loaf: legs tucked under, the chin down on the paws, eyes shut.
-  sleep: rig({
+  // A loaf: the belly down, front paws folded under the chest, hind feet tucked flat under the
+  // haunches, the chin sunk, eyes shut, the tail along the side.
+  sleep: rigFrom({
     hipY: 0.09,
-    pitch: 0.03,
-    spinePitch: 0.04,
-    neckPitch: 0.72,
-    headPitch: 0.05,
-    headRoll: 0.18,
-    neckYaw: 0.2,
-    paws: [0.008, 0.12, 0.008, 0.12, 0.008, 0.0, 0.008, 0.0],
-    tailPitch: -1.72,
-    tailBend: 0.0,
-    tailCurl: 0.42,
-    eyes: 0,
-    earR: 0.2,
-    earL: 0.2,
-  }),
-  // Upright on the haunches, front legs straight, the tail round the front paws.
-  sit: rig({
-    hipY: 0.062,
-    pitch: -0.62,
-    spinePitch: -0.05,
-    neckPitch: 0.25,
-    paws: [0.003, 0.15, 0.003, 0.15, 0.003, 0.03, 0.003, 0.03],
-    // Out behind along the desk (pitch -1.15 against the torso's -0.62), then curled round the paws.
-    tailPitch: -1.15,
-    tailYaw: 1.3,
-    tailBend: -0.04,
-    tailCurl: 0.55,
-  }),
-  // On its right side (rolled so the left side is up), the left hind leg raised, the head curled
-  // round to it.
-  groom: rig({
-    roll: Math.PI / 2,
-    lift: 0.1,
-    shift: 0.16,
-    hipY: 0.14,
-    pitch: 0,
-    spinePitch: 1.1,
-    spineYaw: 0.6,
-    neckPitch: 1.2,
-    neckYaw: 0.7,
-    headPitch: 0.2,
-    headRoll: -0.6,
-    paws: [0.06, 0.22, 0.07, 0.2, 0.0, -0.02, -0.047, -0.03],
-    abduct: [0, 0.1, 0, 1.57],
-    tailPitch: -1.6,
+    hipZ: -0.185,
+    pitch: -0.05,
+    spinePitch: 0.05,
+    neckPitch: 0.35,
+    headPitch: 0.35,
+    headRoll: 0.12,
+    neckYaw: 0.15,
+    paws: [0.012, 0.08, 0.012, 0.08, 0.012, -0.07, 0.012, -0.07],
+    abduct: [0.2, -0.2, -0.3, 0.3],
+    pastern: [-1.45, -1.45, 1.55, 1.55],
+    toes: [0.8, 0.8, 0, 0],
+    tailPitch: -0.6,
+    tailYaw: 0.5,
     tailBend: 0.05,
-    tailCurl: 0.1,
+    tailCurl: 0.3,
+    eyes: 0,
+    earR: 0.1,
+    earL: 0.1,
   }),
+  // Sitting up (SIT in cat.ts), the tail round the front paws.
+  sit: cloneRig(SIT),
+  // Washing: sitting up, the left front paw raised and curled to the mouth, the head bent and
+  // turned down to it.
+  groom: {
+    ...cloneRig(SIT),
+    neckPitch: 1.05,
+    headPitch: 0.45,
+    neckYaw: 0.3,
+    headRoll: -0.15,
+    paws: [SIT.paws[0], SIT.paws[1], 0.27, 0.2, ...SIT.paws.slice(4)],
+    abduct: [0, -0.15, SIT.abduct[2], SIT.abduct[3]],
+    pastern: [SIT.pastern[0], -1.4, SIT.pastern[2], SIT.pastern[3]],
+    toes: [0, 0.5, 0, 0],
+  },
 };
 
 export class CatResting {
@@ -224,9 +185,10 @@ export class CatResting {
       case 'sleep': {
         if (this.spot.narrow) {
           // On a narrow parapet the tail hangs down the side.
-          r.tailPitch = -2.75;
-          r.tailBend = -0.05;
-          r.tailCurl = 0.08;
+          r.tailPitch = -1.2;
+          r.tailYaw = 0.2;
+          r.tailBend = -0.1;
+          r.tailCurl = 0.05;
         }
         if (watching) {
           // Head up, eyes half open, a look at who woke it.
@@ -246,23 +208,19 @@ export class CatResting {
           const k = Math.sin(Math.PI * Math.min(1, this.turn.t / (this.turn.steps * STEP)));
           r.hipY += 0.035 * k;
           r.pitch += 0.12 * k;
-          r.tailPitch = -0.7;
+          r.tailPitch = 0.1;
+          r.tailYaw = 0.2;
           r.tailCurl = 0.05;
-          r.tailBend = 0.1;
+          r.tailBend = -0.05;
         }
         break;
       }
       case 'groom': {
-        if (this.boutTick(dt, watching, [2.5, 5], [1, 2.2]) || watching) {
-          // Head up from the leg, looking along the counter or at the player.
-          r.spinePitch = 0.1;
-          r.spineYaw = 0.2;
-          r.neckPitch = 0.1;
-          r.neckYaw = 0.2;
-          r.headRoll = -0.9;
+        if (this.boutTick(dt, watching, [2.5, 5], [1.5, 3]) || watching) {
+          // Between bouts: the paw back down, sitting up, looking round or at the player.
+          copyRig(r, SIT);
+          r.neckYaw = 0.25;
           if (watching) lookAt(r, this.aim(eye));
-          // The raised leg sinks a little while it waits.
-          r.abduct[3] = 1.1;
         }
         break;
       }
@@ -335,12 +293,13 @@ export class CatResting {
       }
       case 'groom': {
         if (busy) {
-          // Long licks along the leg: the head dips and comes back up, the tongue out on the way down.
-          const lick = Math.sin(t * 2 * Math.PI * 1.7);
-          o.neckPitch += lick * 0.16;
-          o.spinePitch += lick * 0.04;
-          o.tongue = Math.max(0, lick) * 0.9;
-          o.abduct[3] += Math.sin(t * 2 * Math.PI * 1.7 + 0.6) * 0.05;
+          // Licks across the paw, about three a second: the head dips and lifts, the tongue out on
+          // the way down, the paw turning a little against it.
+          const lick = Math.sin(t * 2 * Math.PI * 2.8);
+          o.neckPitch += lick * 0.06;
+          o.headPitch += lick * 0.1;
+          o.tongue = Math.max(0, lick) * 0.8;
+          o.pastern[1] += Math.sin(t * 2 * Math.PI * 2.8 + 0.8) * 0.08;
         }
         o.tailCurl += Math.sin(t * 0.7) * 0.3;
         break;
@@ -408,7 +367,7 @@ export class CatResting {
       const lag = (placed - bodyTurned) * each;
       // Rotate the paw about the hips in body space (planted paws swing back against the turn).
       const z = o.paws[i * 2 + 1] - o.hipZ;
-      const x = (i === 1 ? 1 : -1) * 0.045;
+      const x = (i === 1 ? 1 : -1) * FRONT_X;
       const nx = x * Math.cos(lag) + z * Math.sin(lag);
       const nz = -x * Math.sin(lag) + z * Math.cos(lag);
       o.paws[i * 2 + 1] = nz + o.hipZ + lifted * 0.03;
