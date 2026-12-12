@@ -57,6 +57,21 @@ export function patternAt(runSeed: number, index: number): Pattern {
   return order[index % n];
 }
 
+/**
+ * Background track of stage `index` out of `count`: every track once in a random order drawn from the
+ * run seed, then all of them again in a new order, never the same one twice in a row. -1 with no tracks.
+ */
+export function trackAt(runSeed: number, index: number, count: number): number {
+  if (count <= 0) return -1;
+  const order = (round: number) => new Rng(hashInts(runSeed, hashString('bgm-order'), round)).shuffle(Array.from({ length: count }, (_, i) => i));
+  // Two tracks just take turns.
+  if (count === 2) return order(0)[index % 2];
+  const round = Math.floor(index / count);
+  const o = order(round);
+  if (round > 0 && count > 1 && o[0] === order(round - 1)[count - 1]) [o[0], o[1]] = [o[1], o[0]];
+  return o[index % count];
+}
+
 /** Maps the black cat can be found on (game/catSpot.ts says where). */
 export function catPattern(p: Pattern): boolean {
   return ['palace', 'museum', 'islamic', 'canal', 'office'].includes(p.theme) || (p.theme === 'spaceport' && p.style === 'clean');

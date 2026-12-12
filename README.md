@@ -110,7 +110,7 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 - ローカル: `d2d2-assets` をこのリポジトリの隣に clone し、`npm run assets` で `public/audio/`(git 管理外)へコピーする。別の場所なら `ASSETS_DIR=<path> npm run assets`。
 - GitHub Actions: 読み取り専用の deploy key(シークレット `ASSETS_DEPLOY_KEY`)で取得し、ビルドにだけ組み込む。
 - 猫の鳴き声は `meow` の 2 テイク(効果音ラボ)。振り返るときは短い方のテイクを 0.45 秒でフェードアウトさせた短い声。距離で小さくなり、左右に定位する。音源がない環境では合成音で代用する。
-- 一覧: [`audio/manifest.json`](https://github.com/kinyonez/d2d2-assets/blob/main/audio/manifest.json)。効果音は複数テイクからランダムに鳴らし、登録がない音はゲーム内で合成する([`src/game/audio.ts`](src/game/audio.ts))。BGM は `bgm` の曲からステージごとに1曲を選んでループし、ステージの切り替わりでフェードする。継ぎ目のないループは [`tools/make-loops.py`](https://github.com/kinyonez/d2d2-assets/blob/main/tools/make-loops.py) で作る。
+- 一覧: [`audio/manifest.json`](https://github.com/kinyonez/d2d2-assets/blob/main/audio/manifest.json)。効果音は複数テイクからランダムに鳴らし、登録がない音はゲーム内で合成する([`src/game/audio.ts`](src/game/audio.ts))。BGM は `bgm` の曲を全曲一巡するまで重複なしのランダム順(一巡ごとに並べ直し、同じ曲は続かない)でステージに1曲ずつ割り当ててループし、ステージの切り替わりでフェードする。継ぎ目のないループは [`tools/make-loops.py`](https://github.com/kinyonez/d2d2-assets/blob/main/tools/make-loops.py) で作る。
 - 各ファイルは `credits` に出典とライセンスを書く(テストで確認。音源がない環境ではこのテストは飛ばされる)。
 
 ## 構成

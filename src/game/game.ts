@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
 import { generateRoom, ROOM_PLAYER_RADIUS, type RoomExtra } from '../gen/room';
-import { CATS_TO_FINAL, catOnStage, catPattern, patternAt, placeName, type RunMode } from '../gen/run';
+import { CATS_TO_FINAL, catOnStage, catPattern, patternAt, placeName, trackAt, type RunMode } from '../gen/run';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { Sfx, surfaceOf } from './audio';
 import { CatChase, CatModel, alongPath, findPath } from './cat';
@@ -438,11 +438,8 @@ export class Game {
     root.add(entranceDoor.root, exitDoor.root);
     this.scene.add(root);
 
-    // Music: a random track per stage, never the same one twice in a row.
-    const n = this.sfx.trackCount;
-    let track = n ? hashInts(plan.seed, hashString('bgm')) % n : 0;
-    if (n > 1 && this.stage && track === this.stage.track) track = (track + 1) % n;
-    if (kind === 'final') track = -1;
+    // Music: every track once in a random order, then again in a new one (gen/run.ts: trackAt).
+    const track = kind === 'final' ? -1 : trackAt(this.opts.runSeed, index, this.sfx.trackCount);
 
     const st = layout.extra.style;
     this.stage = {
