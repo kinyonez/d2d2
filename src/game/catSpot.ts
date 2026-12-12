@@ -147,8 +147,9 @@ function fountain(layout: StageLayout, rng: Rng): CatSpot[] {
   for (const { edge, outw, t: axis } of banks) {
     if (!open({ x: edge.x + outw.x * 0.5, z: edge.z + outw.z * 0.5 })) continue;
     if (layout.theme === 'museum') {
-      // A flush pool with a thin low kerb: on the paving, facing the water.
-      out.push({ pose: 'drink', pos: { x: edge.x + outw.x * 0.3, z: edge.z + outw.z * 0.3 }, y: 0, heading: yawTo({ x: -outw.x, z: -outw.z }), water: 0 });
+      // A flush pool with a thin low kerb: on the paving (laid 2 cm up, courtyardBuilder.ts, and
+      // drawn a little forward), facing the water.
+      out.push({ pose: 'drink', pos: { x: edge.x + outw.x * 0.3, z: edge.z + outw.z * 0.3 }, y: 0.03, heading: yawTo({ x: -outw.x, z: -outw.z }), water: 0 });
     } else {
       // Islamic: on the broad stone lip (0.3 m high, 0.25 m wide), along it, turned to the water.
       const side = rng.chance(0.5) ? 1 : -1;
