@@ -58,18 +58,57 @@ export function patternAt(runSeed: number, index: number): Pattern {
 }
 
 /**
- * Background track of stage `index` out of `count`: every track once in a random order drawn from the
- * run seed, then all of them again in a new order, never the same one twice in a row. -1 with no tracks.
+ * Background tracks that suit each kind of map (track numbers as in bgm_NN.mp3, from 1), keyed by
+ * theme or theme/style. Both deserts share one list.
  */
-export function trackAt(runSeed: number, index: number, count: number): number {
+export const BGM_FOR: Readonly<Record<string, readonly number[]>> = {
+  palace: [2, 6, 9],
+  islamic: [2, 3, 4, 5, 7],
+  museum: [1, 2, 3, 8, 9, 14],
+  desert: [3, 4],
+  'hotel/tokyo': [1, 2, 8, 10, 13, 14, 15, 17],
+  'hotel/miami': [1, 8, 14],
+  'canal/venice': [2, 3, 5],
+  'canal/chinese': [3, 4, 5, 9, 16],
+  'canal/levant': [2, 3, 4, 5, 6, 7, 9],
+  'spaceport/clean': [1, 4, 6, 8, 9, 14],
+  'spaceport/dirty': [2, 6, 10, 13, 15, 16, 17],
+  office: [2, 4, 8, 10, 11, 13, 15, 17],
+};
+
+/** Which list of BGM_FOR a map draws from. */
+export function musicKey(theme: string, style?: string): string {
+  if (theme === 'namib') return 'desert';
+  return style && BGM_FOR[`${theme}/${style}`] ? `${theme}/${style}` : theme;
+}
+
+/**
+ * Background track (index into the `count` tracks, i.e. bgm_NN.mp3 is NN - 1) for the `visit`-th map of
+ * kind `key` this run: drawn from that kind's list like cards from a shuffled pack, the pack shuffled
+ * anew once used up, never the same track twice running across the reshuffle. A kind with no list
+ * draws from all tracks. -1 with no tracks.
+ */
+export function trackFor(runSeed: number, key: string, visit: number, count: number): number {
   if (count <= 0) return -1;
-  const order = (round: number) => new Rng(hashInts(runSeed, hashString('bgm-order'), round)).shuffle(Array.from({ length: count }, (_, i) => i));
-  // Two tracks just take turns.
-  if (count === 2) return order(0)[index % 2];
-  const round = Math.floor(index / count);
+  const listed = (BGM_FOR[key] ?? []).map((n) => n - 1).filter((i) => i < count);
+  const pack = listed.length ? listed : Array.from({ length: count }, (_, i) => i);
+  const n = pack.length;
+  const order = (round: number) => new Rng(hashInts(runSeed, hashString('bgm-order'), hashString(key), round)).shuffle([...pack]);
+  if (n === 2) return order(0)[visit % 2];
+  const round = Math.floor(visit / n);
   const o = order(round);
-  if (round > 0 && count > 1 && o[0] === order(round - 1)[count - 1]) [o[0], o[1]] = [o[1], o[0]];
-  return o[index % count];
+  if (round > 0 && n > 1 && o[0] === order(round - 1)[n - 1]) [o[0], o[1]] = [o[1], o[0]];
+  return o[visit % n];
+}
+
+/** How many maps of music kind `key` come before stage `index` this run (normal mode). */
+export function visitsBefore(runSeed: number, index: number, key: string): number {
+  let k = 0;
+  for (let i = 0; i < index; i++) {
+    const p = patternAt(runSeed, i);
+    if (musicKey(p.theme, p.style) === key) k++;
+  }
+  return k;
 }
 
 /** Maps the black cat can be found on (game/catSpot.ts says where). */
