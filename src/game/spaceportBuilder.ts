@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
-import type { PortCircle, PortCorridor, PortItem, SpaceportExtra } from '../gen/spaceport';
+import type { PortCircle, PortCorridor, PortItem, RimRun, SpaceportExtra } from '../gen/spaceport';
 import type { StageLayout, Vec2 } from '../gen/types';
 import { Batch } from './batch';
 import { orientedBox } from './geom';
@@ -92,6 +92,48 @@ function heightAt(profile: [number, number][], r: number): number {
   return profile[profile.length - 1][1];
 }
 
+/** Height of a corridor's cross-section overhead at lateral offset x (the lowest face above it). */
+function ceilingAt(prof: [number, number][], x: number): number {
+  let y = Infinity;
+  for (let i = 0; i < prof.length - 1; i++) {
+    const [s0, y0] = prof[i];
+    const [s1, y1] = prof[i + 1];
+    if ((s0 - x) * (s1 - x) > 0 || s0 === s1 || Math.max(y0, y1) < 1) continue;
+    y = Math.min(y, y0 + ((y1 - y0) * (x - s0)) / (s1 - s0));
+  }
+  return y;
+}
+
+/**
+ * A circle's rim runs, the corridor openings moved from the rim's half-degree steps onto their exact
+ * edges (where the corridor's side walls meet the circle), the runs either side following.
+ */
+function rimRunsExact(c: PortCircle): RimRun[] {
+  const angleGap = (a: number, b: number) => {
+    const d = Math.abs((((a - b) % TAU) + TAU) % TAU);
+    return Math.min(d, TAU - d);
+  };
+  const runs = c.rim.map((r) => ({ ...r }));
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i];
+    if (r.kind !== 'open') continue;
+    const mid = (r.a0 + r.a1) / 2;
+    const o = c.openings.reduce((b, x) => (angleGap(mid, x.angle) < angleGap(mid, b.angle) ? x : b));
+    const centre = mid + ((((o.angle - mid + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+    const a0 = centre - o.half;
+    const a1 = centre + o.half;
+    const prev = runs[(i - 1 + runs.length) % runs.length];
+    const next = runs[(i + 1) % runs.length];
+    if (runs.length > 1) {
+      prev.a1 += a0 - r.a0;
+      next.a0 += a1 - r.a1;
+    }
+    r.a0 = a0;
+    r.a1 = a1;
+  }
+  return runs.filter((r) => r.a1 - r.a0 > 1e-4);
+}
+
 /** Rim kind at angle a. */
 function rimAt(c: PortCircle, a: number): 'wall' | 'window' | 'open' {
   const base = c.rim[0].a0;
@@ -111,8 +153,34 @@ function alongCorridor(g: THREE.BufferGeometry, e: PortCorridor, t0: number, sgn
     pos.setXYZ(i, e.p0.x + e.dir.x * t + n.x * s, y, e.p0.z + e.dir.z * t + n.z * s);
   }
   pos.needsUpdate = true;
+  // (s, y, t) -> (n, up, dir) is a mirror image (n x up = -dir), unless sgn turns t round: turn the
+  // triangles back so one-sided boxes and pipes keep their outsides out.
+  if (sgn > 0) flipWinding(g);
   g.computeVertexNormals();
   return g;
+}
+
+/** Reverse every triangle's winding. */
+function flipWinding(g: THREE.BufferGeometry): void {
+  const idx = g.index;
+  if (idx) {
+    for (let i = 0; i + 2 < idx.count; i += 3) {
+      const b = idx.getX(i + 1);
+      idx.setX(i + 1, idx.getX(i + 2));
+      idx.setX(i + 2, b);
+    }
+    idx.needsUpdate = true;
+    return;
+  }
+  for (const attr of Object.values(g.attributes) as THREE.BufferAttribute[]) {
+    for (let i = 0; i + 2 < attr.count; i += 3)
+      for (let c = 0; c < attr.itemSize; c++) {
+        const b = attr.getComponent(i + 1, c);
+        attr.setComponent(i + 1, c, attr.getComponent(i + 2, c));
+        attr.setComponent(i + 2, c, b);
+      }
+    attr.needsUpdate = true;
+  }
 }
 
 /** A tube of the given cross-section (s, y) along a corridor from tA to tB. */
@@ -121,7 +189,8 @@ function tube(e: PortCorridor, prof: [number, number][], tA: number, tB: number)
   for (let i = 0; i < prof.length - 1; i++) {
     const [s0, y0] = prof[i];
     const [s1, y1] = prof[i + 1];
-    v.push(s0, y0, 0, s1, y1, 0, s1, y1, 1, s0, y0, 0, s1, y1, 1, s0, y0, 1);
+    // (Wound so that, mirrored by alongCorridor's turn-back, the faces stay as they always were.)
+    v.push(s0, y0, 0, s1, y1, 1, s1, y1, 0, s0, y0, 0, s0, y0, 1, s1, y1, 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
@@ -419,9 +488,11 @@ function buildClean(ctx: Ctx) {
     batch.add(hull, new THREE.CylinderGeometry(c.R, c.R * 0.45, 3, 32, 1, true).translate(c.c.x, -1.5, c.c.z), 0xc8ccd2);
     batch.add(hull, new THREE.CircleGeometry(c.R * 0.45, 24).rotateX(Math.PI / 2).translate(c.c.x, -3, c.c.z), 0x9aa0a8);
     // A ring of light round the dome.
+    // (Lights hang 5 cm or more clear of the shell, below it wherever they reach, so they never
+    // flicker into it at a distance: the dome slopes under the ring, and falls away under the disc.)
     const rl = c.R - 3.4;
-    batch.add(glow, new THREE.TorusGeometry(rl, 0.07, 4, 64).rotateX(Math.PI / 2).translate(c.c.x, heightAt(profile, rl) - 0.08, c.c.z), 0xffffff);
-    batch.add(glow, new THREE.CircleGeometry(1.4, 24).rotateX(Math.PI / 2).translate(c.c.x, crown - 0.02, c.c.z), 0xf4f8ff);
+    batch.add(glow, new THREE.TorusGeometry(rl, 0.07, 4, 64).rotateX(Math.PI / 2).translate(c.c.x, heightAt(profile, rl + 0.07) - 0.13, c.c.z), 0xffffff);
+    batch.add(glow, new THREE.CircleGeometry(1.4, 24).rotateX(Math.PI / 2).translate(c.c.x, heightAt(profile, 1.4) - 0.05, c.c.z), 0xf4f8ff);
 
     hallCentre(ctx, c, profile, crown);
     gatesClean(ctx, c, profile);
@@ -449,7 +520,7 @@ function buildClean(ctx: Ctx) {
       if (g) batch.add(shellMat, g, WHITE);
     }
     group.add(new THREE.Mesh(track(new THREE.CircleGeometry(c.R, 24).rotateX(-Math.PI / 2).translate(c.c.x, 0, c.c.z)), floorMat));
-    batch.add(glow, new THREE.CircleGeometry(0.6, 16).rotateX(Math.PI / 2).translate(c.c.x, H - 0.02, c.c.z), 0xf4f8ff);
+    batch.add(glow, new THREE.CircleGeometry(0.6, 16).rotateX(Math.PI / 2).translate(c.c.x, H - 0.05, c.c.z), 0xf4f8ff);
     batch.add(hull, new THREE.CylinderGeometry(c.R, c.R * 0.6, 1.2, 16, 1, true).translate(c.c.x, -0.6, c.c.z), 0xc8ccd2);
   }
 
@@ -490,7 +561,8 @@ function buildClean(ctx: Ctx) {
       [h, 0],
     ], tA, tB), 0xc8ccd2);
     // A light strip down the ceiling, a blue line along each wall.
-    batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.34, 0.03, tB - tA - 0.8).translate(0, H - 0.03, (tA + tB) / 2), e, 0), 0xf6faff);
+    // (Its top 5 cm under the vault's facets where they come lowest, at its edges.)
+    batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.34, 0.03, tB - tA - 0.8).translate(0, ceilingAt(prof, 0.17) - 0.065, (tA + tB) / 2), e, 0), 0xf6faff);
     for (const s of [-1, 1]) batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.02, 0.05, tB - tA - 0.8).translate(s * (h - 0.03), 0.45, (tA + tB) / 2), e, 0), 0x4a8ae8);
     // Frames round the mouths.
     if (ca.hall) batch.add(shellMat, collar(e, prof, h + 0.7, H + 0.7, tA, 0.3, -1), WHITE);
@@ -766,14 +838,18 @@ function buildDirty(ctx: Ctx) {
     const top = c.hall ? p.dome : H;
     const wallTop = c.hall ? p.wallH : H - 0.35;
     const chamfer = top - wallTop;
-    const n = Math.max(8, Math.ceil((TAU * c.R) / 1.0));
-    const da = TAU / n;
     const gateNear = (a: number) => c.gates.some((g) => Math.abs(((a - g.angle + Math.PI * 3) % TAU) - Math.PI) * c.R < 1.4);
-    for (let k = 0; k < n; k++) {
-      const a0 = k * da;
-      const a1 = a0 + da;
+    // Panels about a metre wide, run by run of the rim, so that a corridor's opening is cut exactly
+    // where its side walls meet the circle: no wall across the mouth, no slot of void beside it.
+    const segs: { a0: number; a1: number; kind: RimRun['kind'] }[] = [];
+    for (const run of rimRunsExact(c)) {
+      const m = Math.max(1, Math.round(((run.a1 - run.a0) * c.R) / 1.0));
+      for (let i = 0; i < m; i++) segs.push({ a0: run.a0 + ((run.a1 - run.a0) * i) / m, a1: run.a0 + ((run.a1 - run.a0) * (i + 1)) / m, kind: run.kind });
+    }
+    for (let k = 0; k < segs.length; k++) {
+      const { a0, a1, kind } = segs[k];
+      const da = a1 - a0;
       const m = (a0 + a1) / 2;
-      const kind = rimAt(c, m);
       const P0 = polar(c.c, c.R, a0);
       const P1 = polar(c.c, c.R, a1);
       const Q0 = polar(c.c, c.R - chamfer, a0);
@@ -847,7 +923,7 @@ function buildDirty(ctx: Ctx) {
     const nl = c.hall ? 3 : 1;
     for (let k = 0; k < nl; k++) {
       const q = nl === 1 ? c.c : polar(c.c, c.R * 0.45, (k / nl) * TAU + c.id);
-      batch.add(glow, new THREE.BoxGeometry(0.8, 0.03, 0.2).translate(q.x, top - 0.02, q.z), 0xc8d8e8);
+      batch.add(glow, new THREE.BoxGeometry(0.8, 0.03, 0.2).translate(q.x, top - 0.06, q.z), 0xc8d8e8);
     }
     for (let k = 0; k < (c.hall ? 6 : 2); k++) {
       const q = polar(c.c, c.R - 0.1, rng.range(0, TAU));
@@ -952,7 +1028,7 @@ function buildDirty(ctx: Ctx) {
     }
     const cable = new THREE.BoxGeometry(0.18, 0.08, tB - tA).translate(-h + 0.25, 0.04, (tA + tB) / 2);
     batch.add(paint, alongCorridor(cable, e, 0), 0x141416);
-    for (let t = tA + 2; t < tB - 1; t += 4) batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.5, 0.03, 0.15).translate(0, H - 0.02, t), e, 0), rng.chance(0.2) ? 0xff5030 : 0xb8c8d8);
+    for (let t = tA + 2; t < tB - 1; t += 4) batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.5, 0.03, 0.15).translate(0, H - 0.06, t), e, 0), rng.chance(0.2) ? 0xff5030 : 0xb8c8d8);
     batch.add(paint, tube(e, [
       [-h, 0],
       [-h * 0.6, -0.4],
