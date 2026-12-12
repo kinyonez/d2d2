@@ -17,7 +17,7 @@ import { buildKey, buildPart, centred, designKey, type KeyDesign } from './keyPa
 import { Minimap } from './minimap';
 import { buildLevel, type BuiltLevel } from './level';
 import { EYE_HEIGHT, PLAYER_RADIUS, Player, RUN_SPEED, WALK_SPEED } from './player';
-import { DEFAULT_PS1, Ps1Pipeline, skyDome, type Ps1Options } from './ps1';
+import { DEFAULT_PS1, Ps1Pipeline, saveFxSetting, skyDome, type Ps1Options } from './ps1';
 import { SCREEN_H, SCREEN_W } from './roomBuilder';
 import { TouchControls } from './touch';
 
@@ -335,7 +335,7 @@ export class Game {
     return placeName(s.plan.theme, s.style);
   }
 
-  /** Volume sliders on the pause screen (clicks there don't resume the game). */
+  /** Volume sliders and the FX switch on the pause screen (clicks there don't resume the game). */
   private setupSettings() {
     const panel = document.getElementById('settings')!;
     for (const ev of ['click', 'pointerdown', 'mousedown'] as const) panel.addEventListener(ev, (e) => e.stopPropagation());
@@ -354,6 +354,19 @@ export class Game {
     };
     bind('music');
     bind('sfx');
+    // The PS1-style FX (low resolution, wobbling vertices, dither): saved for later visits.
+    const fx = document.getElementById('fx') as HTMLInputElement;
+    const fxOut = document.getElementById('fx-out')!;
+    const showFx = () => (fxOut.textContent = fx.checked ? 'On' : 'Off');
+    fx.checked = this.ps1.opts.enabled;
+    showFx();
+    fx.addEventListener('change', () => {
+      this.ps1.setEnabled(fx.checked);
+      saveFxSetting(fx.checked);
+      showFx();
+      // Redraw the frame behind the pause screen so the change shows at once.
+      this.ps1.render(this.scene, this.camera, this.time);
+    });
   }
 
   private resize() {

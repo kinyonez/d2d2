@@ -1,5 +1,7 @@
 import { Sfx } from './game/audio';
+import { loadCatAsset } from './game/cat';
 import { loadDoorAssets } from './game/doorCatalog';
+import { loadFxSetting } from './game/ps1';
 import { Game } from './game/game';
 import { loadStatueAssets } from './game/statueCatalog';
 import { isTouchDevice } from './game/touch';
@@ -19,7 +21,7 @@ startTitleSlides();
 
 // Door models and sound samples load before the first stage is built.
 const sfx = new Sfx();
-await Promise.all([loadDoorAssets(), loadStatueAssets(), sfx.load()]);
+await Promise.all([loadDoorAssets(), loadStatueAssets(), loadCatAsset(), sfx.load()]);
 
 new Game(document.getElementById('app')!, {
   runSeed,
@@ -33,7 +35,8 @@ new Game(document.getElementById('app')!, {
   cats: params.has('cats') ? Math.max(0, Number(params.get('cats')) || 0) : undefined,
   cat: params.has('cat') ? params.get('cat') !== '0' : undefined,
   ps1: {
-    enabled: params.get('fx') !== '0',
+    // ?fx=0 / ?fx=1 overrides the player's setting for this visit.
+    enabled: params.has('fx') ? params.get('fx') !== '0' : loadFxSetting(),
     ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),
     ...(params.has('lines') ? { height: Math.max(120, Number(params.get('lines')) || 240) } : {}),
   },

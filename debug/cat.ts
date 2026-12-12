@@ -2,12 +2,16 @@
 //   ?t=4            seconds of simulated time before the shot (default 3)
 //   ?seq=sit        one pose over time instead: frames every ?dt seconds, the player circling it
 //   ?notice=1       touched at the start (looks at the player)
+//   ?chase=3.1      the chase gait at that speed (m/s): frames every ?dt seconds, side view
+//                   (?chase=0&sitting=1: sitting while waiting)
+//   ?light=1        grey fur, to see the form
 import * as THREE from 'three';
-import { CatModel } from '../src/game/cat';
+import { CatModel, loadCatAsset } from '../src/game/cat';
 import { CatResting, POSES } from '../src/game/catRest';
 import type { CatRig } from '../src/game/cat';
 import type { CatPose, CatSpot } from '../src/game/catSpot';
 
+await loadCatAsset('/cat/');
 const q = new URLSearchParams(location.search);
 const T = Number(q.get('t') ?? 3);
 const seq = q.get('seq') as CatPose | null;
@@ -48,8 +52,18 @@ function makeScene(pose: CatPose) {
   scene.add(model.root);
   // Drinking: along the rim (+z), the water on its left (+x).
   const spot: CatSpot = { pose, pos: { x: 0, z: 0 }, y: s.y, heading: 0, water: pose === 'drink' ? Math.PI / 2 : undefined, narrow: pose === 'sleep', turn: pose === 'sit' ? 1.75 : undefined };
+  lighten(model.root);
   const cat = new CatResting(model, spot, seeded(7));
   return { scene, cat, model, y: s.y };
+}
+
+/** Grey fur instead of black, to judge the shape. */
+function lighten(o: THREE.Object3D) {
+  if (!q.get('light')) return;
+  o.traverse((m) => {
+    const mat = (m as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
+    if (mat?.color && mat.color.getHex() === 0x1a1a21) mat.color.setHex(0x9a9aa4);
+  });
 }
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -59,7 +73,8 @@ const variants: Partial<CatRig>[] | null = q.get('variants') ? JSON.parse(q.get(
 const poses: CatPose[] = only ? (variants ? variants.map(() => only) : [only, only]) : ['drink', 'sleep', 'sit', 'groom'];
 const basePoses = Object.fromEntries(Object.entries(POSES).map(([k, v]) => [k, { ...v, paws: [...v.paws], abduct: [...v.abduct] }]));
 const DIST = Number(q.get('dist') ?? 1.3);
-const rows = seq ? 2 : poses.length;
+const chase = q.get('chase');
+const rows = seq || chase ? 2 : poses.length;
 renderer.setSize(W, rows * cell);
 document.body.style.height = `${rows * cell}px`;
 renderer.setScissorTest(true);
@@ -67,7 +82,7 @@ document.body.appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 50);
 
 /** Views round the cat: [azimuth (0 = in front of it), elevation]. */
-const VIEWS: [number, number][] = [
+const VIEWS: [number, number][] = q.get('views') ? JSON.parse(q.get('views')!) : [
   [Math.PI / 2, 0.15],
   [0.6, 0.35],
   [1.2, 0.6],
@@ -77,8 +92,10 @@ const VIEWS: [number, number][] = [
 
 function shoot(scene: THREE.Scene, y: number, view: [number, number], col: number, row: number, dist = 1.3) {
   const [az, el] = view;
-  camera.position.set(Math.sin(az) * Math.cos(el) * dist, y + 0.25 + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
-  camera.lookAt(0, y + 0.22, 0);
+  const at = Number(q.get('at') ?? 0.22);
+  const ax = Number(q.get('atz') ?? 0);
+  camera.position.set(Math.sin(az) * Math.cos(el) * dist, y + at + 0.03 + Math.sin(el) * dist, ax + Math.cos(az) * Math.cos(el) * dist);
+  camera.lookAt(0, y + at, ax);
   const x = col * cell;
   const yy = (rows - 1 - row) * cell;
   renderer.setViewport(x, yy, cell, cell);
@@ -88,7 +105,27 @@ function shoot(scene: THREE.Scene, y: number, view: [number, number], col: numbe
 
 const eyeAt = (a: number, y: number) => new THREE.Vector3(Math.sin(a) * 1.6, y + 0.9, Math.cos(a) * 1.6);
 
-if (!seq) {
+if (chase !== null) {
+  // The chase cat on the floor, frames every dt seconds from the side (top row) and three-quarters.
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x6a7080);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x505060, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+  sun.position.set(2, 4, 3);
+  scene.add(sun);
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x505860 })));
+  const model = new CatModel();
+  lighten(model.root);
+  scene.add(model.root);
+  const dt = Number(q.get('dt') ?? 0.04);
+  const sitting = !!q.get('sitting');
+  const look = Number(q.get('look') ?? 0);
+  for (let t = 0; t < T; t += 1 / 60) model.animate(1 / 60, Number(chase), sitting, look);
+  for (let f = 0; f < 10; f++) {
+    for (let t = 0; t < dt; t += 1 / 60) model.animate(1 / 60, Number(chase), sitting, look);
+    shoot(scene, 0, f < 5 ? [Math.PI / 2, 0.05] : [0.7, 0.3], f % 5, Math.floor(f / 5), DIST);
+  }
+} else if (!seq) {
   poses.forEach((pose, row) => {
     if (variants) Object.assign(POSES[pose], basePoses[pose], variants[row]);
     const { scene, cat, y } = makeScene(pose);

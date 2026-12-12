@@ -25,6 +25,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 .settings h2 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 16px; font-weight: 600; letter-spacing: .1em; }
 .settings label { text-align: right; }
 .settings input[type=range] { width: 100%; accent-color: #9fe3ea; cursor: pointer; }
+.settings input[type=checkbox] { justify-self: start; width: 18px; height: 18px; margin: 0; accent-color: #9fe3ea; cursor: pointer; }
 .settings output { font-variant-numeric: tabular-nums; text-align: right; opacity: .85; }
 /* Title: door after door, cross-fading as if shot on vivid colour slide film. */
 #title { --ink: #f5f1e4; background: #17140f; color: var(--ink); font-family: 'VT323', 'Courier New', monospace; overflow: hidden; cursor: default; }

@@ -21,6 +21,25 @@ export interface Ps1Options {
 
 export const DEFAULT_PS1: Ps1Options = { enabled: true, height: 240, affine: 0.6 };
 
+const FX_KEY = 'd2d2.fx';
+
+/** The player's FX setting (Settings on the pause screen), kept in localStorage; on by default. */
+export function loadFxSetting(): boolean {
+  try {
+    return localStorage.getItem(FX_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function saveFxSetting(on: boolean) {
+  try {
+    localStorage.setItem(FX_KEY, on ? 'on' : 'off');
+  } catch {
+    // Private mode and the like: the setting lasts until the page closes.
+  }
+}
+
 /** Put on material.userData.ps1 to texture a material. */
 export interface Ps1Texture {
   map: THREE.Texture;
@@ -39,13 +58,15 @@ export class Ps1Pipeline {
     uPs1Res: { value: new THREE.Vector2(320, 240) },
     uPs1Affine: { value: 0.6 },
     uPs1Time: { value: 0 },
+    /** 1 = vertices snap to the low-res grid (FX on), 0 = not. */
+    uPs1Snap: { value: 1 },
   };
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     readonly opts: Ps1Options,
   ) {
-    this.shared.uPs1Affine.value = opts.affine;
+    this.setEnabled(opts.enabled);
     this.rt = new THREE.WebGLRenderTarget(320, 240, {
       type: THREE.HalfFloatType,
       minFilter: THREE.NearestFilter,
@@ -87,6 +108,16 @@ export class Ps1Pipeline {
     this.quadScene.add(this.quad);
   }
 
+  /**
+   * FX on or off, at any time: off draws the scene straight to the screen at full resolution, with
+   * no snapping, dither or affine warp (the textures stay, perspective-correct).
+   */
+  setEnabled(on: boolean) {
+    this.opts.enabled = on;
+    this.shared.uPs1Snap.value = on ? 1 : 0;
+    this.shared.uPs1Affine.value = on ? this.opts.affine : 0;
+  }
+
   setSize(w: number, h: number) {
     const lh = this.opts.height;
     const lw = Math.max(1, Math.round((lh * w) / h));
@@ -119,7 +150,6 @@ export class Ps1Pipeline {
 
   private patch(m: THREE.Material) {
     m.userData.ps1Patched = true;
-    if (!this.opts.enabled) return;
     const tex = m.userData.ps1 as Ps1Texture | undefined;
     const shared = this.shared;
     m.onBeforeCompile = (shader) => {
@@ -131,7 +161,7 @@ export class Ps1Pipeline {
       }
       const texDecl = tex ? 'uniform sampler2D uPs1Tex;\nuniform float uPs1Scale;\nuniform vec2 uPs1Flow;\nvarying vec2 vPs1Uv;\nvarying vec3 vPs1UvW;\n' : '';
       shader.vertexShader =
-        'uniform vec2 uPs1Res;\nuniform float uPs1Time;\n' +
+        'uniform vec2 uPs1Res;\nuniform float uPs1Time;\nuniform float uPs1Snap;\n' +
         texDecl +
         shader.vertexShader.replace(
           '#include <project_vertex>',
@@ -149,7 +179,7 @@ export class Ps1Pipeline {
           }`
               : ''
           }
-          {
+          if (uPs1Snap > 0.5) {
             // Snap to the low-res pixel grid.
             vec2 ps1Half = uPs1Res * 0.5;
             gl_Position.xy = floor(gl_Position.xy / gl_Position.w * ps1Half + 0.5) / ps1Half * gl_Position.w;
