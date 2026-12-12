@@ -9,6 +9,7 @@ import type { Rect, StageLayout } from '../gen/types';
 import { mergeAll } from './geom';
 import type { BuiltLevel } from './level';
 import { buildPalaceDecor } from './palaceDecor';
+import { buildFurniture } from './palaceFurniture';
 import { decal, makeTexture, type Ps1Texture } from './ps1';
 
 /**
@@ -16,7 +17,6 @@ import { decal, makeTexture, type Ps1Texture } from './ps1';
  * grid, merged greedily into boxes; rooms get high ceilings, corridors low ones, so stepping through
  * a door opens up the space. The museum reuses the shell with its own look (museumBuilder.ts).
  */
-
 
 // A baroque palace: cream stucco, checkered marble floors, silk-hung rooms, gilding, warm light.
 const WALL = 0xefe3c8;
@@ -63,7 +63,7 @@ export function buildShell(layout: StageLayout, group: THREE.Group, track: <T ex
   [...wallBoxes, ...lintelBoxes].forEach((g) => g.dispose());
   group.add(new THREE.Mesh(track(walls), wallMat));
 
-  // Floor.
+  // Floor (split into tiles when first drawn: Ps1Renderer).
   const b = layout.bounds;
   const floor = new THREE.Mesh(track(new THREE.PlaneGeometry(b.x1 - b.x0, b.z1 - b.z0)), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -186,6 +186,9 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   add(plinthTops, trimMat);
   const statueMat = textured(new THREE.MeshLambertMaterial({ color: 0xf3efe6 }), { map: marbleTex, size: 1 });
   add(statueGeos, statueMat);
+
+  // Furniture for each room's use (gen/furniture.ts).
+  buildFurniture((layout.extra as unknown as PalaceExtra).furniture ?? [], 'baroque', group, track, layout.seed);
 
   // Pedestals for the key parts: a marble column with a gilded top.
   for (const k of layout.markers.keys) {

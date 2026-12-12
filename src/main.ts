@@ -4,6 +4,7 @@ import { loadDoorAssets } from './game/doorCatalog';
 import { loadFxSetting } from './game/ps1';
 import { Game } from './game/game';
 import { loadStatueAssets } from './game/statueCatalog';
+import { loadFurnitureAssets } from './game/furnitureCatalog';
 import { isTouchDevice } from './game/touch';
 import { startTitleSlides } from './title';
 
@@ -21,23 +22,27 @@ startTitleSlides();
 
 // Door models and sound samples load before the first stage is built.
 const sfx = new Sfx();
-await Promise.all([loadDoorAssets(), loadStatueAssets(), loadCatAsset(), sfx.load()]);
+await Promise.all([loadDoorAssets(), loadStatueAssets(), loadFurnitureAssets(), loadCatAsset(), sfx.load()]);
 
-new Game(document.getElementById('app')!, {
-  runSeed,
-  startStage: Number(params.get('stage') ?? 0) || 0,
-  debug: params.has('debug'),
-  theme: (['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel', 'spaceport', 'office'] as const).find((t) => t === params.get('theme')),
-  door: params.get('door') ?? undefined,
-  style: params.get('style') ?? undefined,
-  room: params.has('room'),
-  touch: isTouchDevice(params),
-  cats: params.has('cats') ? Math.max(0, Number(params.get('cats')) || 0) : undefined,
-  cat: params.has('cat') ? params.get('cat') !== '0' : undefined,
-  ps1: {
-    // ?fx=0 / ?fx=1 overrides the player's setting for this visit.
-    enabled: params.has('fx') ? params.get('fx') !== '0' : loadFxSetting(),
-    ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),
-    ...(params.has('lines') ? { height: Math.max(120, Number(params.get('lines')) || 240) } : {}),
+new Game(
+  document.getElementById('app')!,
+  {
+    runSeed,
+    startStage: Number(params.get('stage') ?? 0) || 0,
+    debug: params.has('debug'),
+    theme: (['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel', 'spaceport', 'office'] as const).find((t) => t === params.get('theme')),
+    door: params.get('door') ?? undefined,
+    style: params.get('style') ?? undefined,
+    room: params.has('room'),
+    touch: isTouchDevice(params),
+    cats: params.has('cats') ? Math.max(0, Number(params.get('cats')) || 0) : undefined,
+    cat: params.has('cat') ? params.get('cat') !== '0' : undefined,
+    ps1: {
+      // ?fx=0 / ?fx=1 overrides the player's setting for this visit.
+      enabled: params.has('fx') ? params.get('fx') !== '0' : loadFxSetting(),
+      ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),
+      ...(params.has('lines') ? { height: Math.max(120, Number(params.get('lines')) || 240) } : {}),
+    },
   },
-}, sfx);
+  sfx,
+);

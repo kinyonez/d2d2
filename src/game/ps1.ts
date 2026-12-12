@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tessellate } from './tessellate';
 
 /**
  * PlayStation-style look (design memo: 見た目), done entirely at draw time:
@@ -18,6 +19,9 @@ export interface Ps1Options {
   /** 0 = perspective-correct textures, 1 = full affine warp (bounded, see shader). */
   affine: number;
 }
+
+/** Longest polygon edge (m) on a textured surface: past it the snapping and affine warp make the texture swim. */
+export const PS1_TILE = 2.5;
 
 export const DEFAULT_PS1: Ps1Options = { enabled: true, height: 240, affine: 0.6 };
 
@@ -138,13 +142,23 @@ export class Ps1Pipeline {
     this.renderer.render(this.quadScene, this.quadCamera);
   }
 
-  /** Give every not-yet-patched mesh material the snapping (and texture, if it asks for one). */
+  /**
+   * Give every not-yet-patched mesh material the snapping (and texture, if it asks for one), and
+   * split the big polygons of textured meshes (see tessellate.ts) the first time they are seen.
+   */
   private patchScene(scene: THREE.Object3D) {
     scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) if (!m.userData.ps1Patched && !(m as THREE.ShaderMaterial).isShaderMaterial) this.patch(m);
+      const g = mesh.geometry;
+      if (g.userData.ps1Tiled || (mesh as THREE.SkinnedMesh).isSkinnedMesh || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
+      g.userData.ps1Tiled = true;
+      // Textured meshes only; a material may opt out (userData.ps1Whole) where the old look is wanted.
+      if (!mats.some((m) => m.userData.ps1) || mats.some((m) => m.userData.ps1Whole)) return;
+      mesh.updateWorldMatrix(true, false);
+      tessellate(g, PS1_TILE / mesh.matrixWorld.getMaxScaleOnAxis());
     });
   }
 
@@ -224,8 +238,10 @@ export type TextureKind =
   | 'marble'
   | 'damask'
   | 'slabs'
+  | 'setts'
   | 'arabesque'
   | 'zellige'
+  | 'kilim'
   | 'clay';
 
 export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
@@ -239,6 +255,36 @@ export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const noise = new Float32Array(S * S).map(() => rnd());
   const at = (x: number, y: number) => noise[((y + S) % S) * S + ((x + S) % S)];
+  // 'setts': irregular stones, one jittered point per 8 px cell (wrapping, so the texture tiles),
+  // each pixel belonging to the nearest; a grout line where two stones meet; a shade per stone.
+  const G = 8;
+  const seeds =
+    kind === 'setts'
+      ? Array.from({ length: G * G }, (_, i) => ({ x: (i % G) * 8 + 1.5 + rnd() * 5, y: Math.floor(i / G) * 8 + 1.5 + rnd() * 5, v: 0.72 + rnd() * 0.24 }))
+      : [];
+  const nearest = (x: number, y: number) => {
+    let d1 = Infinity;
+    let d2 = Infinity;
+    let best = 0;
+    const cx = Math.floor(x / 8);
+    const cy = Math.floor(y / 8);
+    for (let oy = -1; oy <= 1; oy++)
+      for (let ox = -1; ox <= 1; ox++) {
+        const gx = cx + ox;
+        const gy = cy + oy;
+        const p = seeds[(((gy % G) + G) % G) * G + (((gx % G) + G) % G)];
+        // The cell's point, moved by whole tiles to sit beside (x, y).
+        const px = p.x + Math.floor(gx / G) * S;
+        const py = p.y + Math.floor(gy / G) * S;
+        const d = (px - x) ** 2 + (py - y) ** 2;
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+          best = (((gy % G) + G) % G) * G + (((gx % G) + G) % G);
+        } else if (d < d2) d2 = d;
+      }
+    return { stone: seeds[best], edge: Math.sqrt(d2) - Math.sqrt(d1) };
+  };
   const smooth = (x: number, y: number) => (at(x, y) * 4 + at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1)) / 8;
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
@@ -339,6 +385,18 @@ export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
           v = ring ? 0.8 : lattice ? 0.86 : 0.97;
           break;
         }
+        case 'kilim': {
+          // Flat-woven wool: a band of stepped lozenges between thin stripes, a little uneven.
+          const by = y % 32;
+          const cx = (x % 16) - 8;
+          const cy = by - 16;
+          const step = (Math.abs(cx) >> 1) + (Math.abs(cy) >> 1);
+          if (by < 2 || (by >= 4 && by < 5) || by >= 30) v = 0.55;
+          else if (by < 8 || by >= 25) v = (x >> 2) % 2 ? 0.95 : 0.78;
+          else v = step < 2 ? 0.6 : step < 4 ? 1 : step < 5 ? 0.62 : 0.85;
+          v += 0.05 * (at(x, y) - 0.5);
+          break;
+        }
         case 'zellige': {
           // Glazed tile mosaic: eight-point stars in alternating colours on white, black outlines.
           const tx = x >> 4;
@@ -381,6 +439,12 @@ export function makeTexture(kind: TextureKind, seed = 1): THREE.Texture {
               }
           }
           v = d2 - d1 < 1.3 ? 0.7 : 0.93 + 0.05 * smooth(x, y);
+          break;
+        }
+        case 'setts': {
+          // Small irregular stones, each its own shade, worn a little; dark grout between.
+          const n = nearest(x + 0.5, y + 0.5);
+          v = n.edge < 1.1 ? 0.6 : n.stone.v + 0.06 * (smooth(x, y) - 0.5);
           break;
         }
         case 'slabs': {

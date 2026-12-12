@@ -16,7 +16,8 @@
     "fetch:sketchfab": "tsx tools/fetch-sketchfab.ts",
     "assets": "tsx tools/assets.ts",
     "import:statue": "tsx tools/import-statue.ts",
-    "import:cat": "tsx tools/import-cat.ts"
+    "import:cat": "tsx tools/import-cat.ts",
+    "import:furniture": "tsx tools/import-furniture.ts"
   },
   "dependencies": {
     "polygon-clipping": "^0.15.7",

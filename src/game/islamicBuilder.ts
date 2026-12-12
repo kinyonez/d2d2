@@ -9,6 +9,7 @@ import { doorFaces, wallRuns } from './palaceDecor';
 import { decal, makeTexture, type Ps1Texture } from './ps1';
 import { buildMihrabs } from './mihrab3d';
 import { makeRugTexture } from './rugs';
+import { buildFurniture } from './palaceFurniture';
 
 /**
  * Islamic palace (a palace-plan variation, after the Nasrid palaces of the Alhambra): a dado of
@@ -114,8 +115,9 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
     tile.push(wallBox(f, len + 0.45 - b, len + 0.45, 0, top, 0, 0.06));
     tile.push(wallBox(f, -0.45, len + 0.45, top - b, top, 0, 0.06));
     stucco.push(wallBox(f, -0.45 + b, len + 0.45 - b, H, top - b, 0, 0.04));
-    gold.push(wallBox(f, -0.29, 0, 0, H, 0, 0.05));
-    gold.push(wallBox(f, len, len + 0.29, 0, H, 0, 0.05));
+    // Gilt jambs standing proud of the wall bands and lapping into the opening, over their ends.
+    gold.push(wallBox(f, -0.29, 0.03, 0, H, 0, 0.07));
+    gold.push(wallBox(f, len - 0.03, len + 0.29, 0, H, 0, 0.07));
   }
 
   // ---------- ceilings: cedar coffers with gilded bosses
@@ -166,8 +168,10 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
   add(glow, track(new THREE.MeshBasicMaterial({ color: 0xffd890 })));
 
   // Persian carpets on the floors of the larger rooms, the long side along the room's.
+  // (Not in a fountain hall, round its basin, nor in the oratory, laid with prayer rugs.)
+  const bare = new Set((extra.roomUses ?? []).filter((u) => u.use === 'fountainHall' || u.use === 'oratory').map((u) => u.region));
   for (const r of layout.regions) {
-    if (r.kind !== 'room' || r.id === court?.region) continue;
+    if (r.kind !== 'room' || r.id === court?.region || bare.has(r.id)) continue;
     const rect = regionRect(r.poly);
     const w = rect.x1 - rect.x0 - 2.6;
     const d = rect.z1 - rect.z0 - 2.6;
@@ -180,6 +184,9 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
     rug.translate((rect.x0 + rect.x1) / 2, 0.02, (rect.z0 + rect.z1) / 2);
     group.add(new THREE.Mesh(track(rug), decal(track(new THREE.MeshLambertMaterial({ map: tex })), 2)));
   }
+
+  // Furniture for each room's use (gen/furniture.ts).
+  buildFurniture(extra.furniture ?? [], 'islamic', group, track, layout.seed);
 
   // Mihrabs on the qibla-side walls.
   buildMihrabs(extra.mihrabs ?? [], group, track, layout.seed);

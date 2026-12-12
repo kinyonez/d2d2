@@ -58,7 +58,7 @@ export function buildCanal(layout: StageLayout): BuiltLevel {
 
   // Street level everywhere except the canals, carried out past the ring.
   const ground = P.difference(P.rect(b.x0 - FAR, b.z0 - FAR, b.x1 + FAR, b.z1 + FAR), canalUnion);
-  addMerged(ground.map((poly) => flatShape(poly, 0)), mat(look.paving, THREE.FrontSide, { map: paving, size: 2.4 }));
+  addMerged(ground.map((poly) => flatShape(poly, 0)), mat(look.paving, THREE.FrontSide, { map: paving, size: 1.6 }));
 
   // Canal walls down to below the water, and the water itself.
   const walls: THREE.BufferGeometry[] = [];

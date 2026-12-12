@@ -9,6 +9,7 @@ import { generateMuseum } from './museum';
 import { generateOffice } from './office';
 import { generateRoom } from './room';
 import { generateSpaceport, type SpaceportStyle } from './spaceport';
+import { addFurniture } from './furniture';
 import { GenerationError, generatePalace } from './palace';
 import type { StageLayout, ThemeId } from './types';
 import { validateLayout } from './validate';
@@ -57,6 +58,7 @@ export function generateLayout(theme: ThemeId, seed: number, style?: string): St
       const l = generatePalace(seed);
       addCourtyard(l, 'palace', seed);
       addStatues(l, seed);
+      addFurniture(l, 'baroque', seed);
       return l;
     }
     case 'islamic': {
@@ -65,6 +67,7 @@ export function generateLayout(theme: ThemeId, seed: number, style?: string): St
       l.theme = 'islamic';
       addCourtyard(l, 'islamic', seed);
       addMihrabs(l, seed);
+      addFurniture(l, 'islamic', seed);
       return l;
     }
     case 'desert':
