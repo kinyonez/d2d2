@@ -174,3 +174,129 @@ export function labelComponents(g: Grid<Uint8Array>): { labels: Int32Array; size
   }
   return { labels, sizes };
 }
+
+const SIDES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+/**
+ * Where a circle of radius r (< the cell size) can go on the passable cells of g (the player's
+ * collision): 4-connected from the point nearest `from`, over the centres that overlap no
+ * impassable cell. Cells with nothing blocked round them are taken whole; next to walls the centres
+ * are tried on a lattice `div` times finer than the cells (a diagonal street needs fine steps: its
+ * narrow band of centres falls between coarse points). Returns, per cell of g, whether the circle
+ * reaches a point inside or on the edge of it.
+ */
+export function reachableFor(g: Grid<Uint8Array>, r: number, from: { x: number; z: number }, div = 10): Uint8Array {
+  const step = g.cell / div;
+  const fw = g.w * div + 1;
+  const fh = g.h * div + 1;
+  const n = g.w * g.h;
+  const blocked = (cx: number, cz: number) => !g.inside(cx, cz) || !g.data[g.idx(cx, cz)];
+  // Cells with no blocked cell round them: every centre in them (edges included) fits.
+  const clear = new Uint8Array(n);
+  for (let cz = 0; cz < g.h; cz++)
+    for (let cx = 0; cx < g.w; cx++) {
+      let ok = true;
+      for (let z = cz - 1; ok && z <= cz + 1; z++) for (let x = cx - 1; ok && x <= cx + 1; x++) if (blocked(x, z)) ok = false;
+      if (ok) clear[g.idx(cx, cz)] = 1;
+    }
+  const fits = (i: number, j: number) => {
+    const x = i * step;
+    const z = j * step;
+    const ci = Math.floor(i / div);
+    const cj = Math.floor(j / div);
+    for (let cz = cj - 1; cz <= cj + 1; cz++)
+      for (let cx = ci - 1; cx <= ci + 1; cx++) {
+        if (!blocked(cx, cz)) continue;
+        const dx = x - Math.max(cx * g.cell, Math.min(x, (cx + 1) * g.cell));
+        const dz = z - Math.max(cz * g.cell, Math.min(z, (cz + 1) * g.cell));
+        if (dx * dx + dz * dz < r * r) return false;
+      }
+    return true;
+  };
+  /** A clear cell the lattice point lies in or on the edge of, else -1. */
+  const clearAt = (i: number, j: number) => {
+    const ci = Math.floor(i / div);
+    const cj = Math.floor(j / div);
+    const zs = j % div ? 0 : 1;
+    const xs = i % div ? 0 : 1;
+    for (let cz = cj - zs; cz <= cj; cz++)
+      for (let cx = ci - xs; cx <= ci; cx++) if (cx >= 0 && cz >= 0 && cx < g.w && cz < g.h && clear[cz * g.w + cx]) return cz * g.w + cx;
+    return -1;
+  };
+  // Nodes: a clear cell (id < n) or a lattice point (n + its index).
+  const seenCell = new Uint8Array(n);
+  const seenPoint = new Uint8Array(fw * fh);
+  const out = new Uint8Array(n);
+  const stack: number[] = [];
+  const visit = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= fw || j >= fh) return;
+    const c = clearAt(i, j);
+    if (c >= 0) {
+      if (!seenCell[c]) (seenCell[c] = 1), stack.push(c);
+      return;
+    }
+    const k = j * fw + i;
+    if (seenPoint[k]) return;
+    seenPoint[k] = 1;
+    if (fits(i, j)) stack.push(n + k);
+  };
+  // Start from the fitting point nearest `from`.
+  const si = Math.round((from.x - g.ox) / step);
+  const sj = Math.round((from.z - g.oz) / step);
+  let bi = -1;
+  let bj = -1;
+  let bd = Infinity;
+  for (let j = sj - 2 * div; j <= sj + 2 * div; j++)
+    for (let i = si - 2 * div; i <= si + 2 * div; i++) {
+      if (i < 0 || j < 0 || i >= fw || j >= fh) continue;
+      const d = (i - si) ** 2 + (j - sj) ** 2;
+      if (d < bd && (clearAt(i, j) >= 0 || fits(i, j))) (bd = d), (bi = i), (bj = j);
+    }
+  if (bi < 0) return out;
+  visit(bi, bj);
+  const around = (i: number, j: number) => {
+    visit(i + 1, j);
+    visit(i - 1, j);
+    visit(i, j + 1);
+    visit(i, j - 1);
+  };
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (id < n) {
+      // A clear cell: on into a clear neighbour whole, else out from each point of that side.
+      out[id] = 1;
+      const cx = id % g.w;
+      const cz = (id - cx) / g.w;
+      const i0 = cx * div;
+      const j0 = cz * div;
+      for (const [dx, dz] of SIDES) {
+        const nx = cx + dx;
+        const nz = cz + dz;
+        if (nx >= 0 && nz >= 0 && nx < g.w && nz < g.h && clear[nz * g.w + nx]) {
+          const c = nz * g.w + nx;
+          if (!seenCell[c]) (seenCell[c] = 1), stack.push(c);
+          continue;
+        }
+        for (let k = 0; k <= div; k++) {
+          if (dx) visit(dx > 0 ? i0 + div + 1 : i0 - 1, j0 + k);
+          else visit(i0 + k, dz > 0 ? j0 + div + 1 : j0 - 1);
+        }
+      }
+      continue;
+    }
+    const k = id - n;
+    const i = k % fw;
+    const j = (k - i) / fw;
+    const ci = Math.floor(i / div);
+    const cj = Math.floor(j / div);
+    for (let cz = cj - (j % div ? 0 : 1); cz <= cj; cz++)
+      for (let cx = ci - (i % div ? 0 : 1); cx <= ci; cx++) if (!blocked(cx, cz)) out[cz * g.w + cx] = 1;
+    around(i, j);
+  }
+  return out;
+}
