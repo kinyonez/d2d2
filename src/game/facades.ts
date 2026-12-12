@@ -4,7 +4,7 @@ import * as P from '../core/poly';
 import { Rng } from '../core/rng';
 import type { CanalStyle } from '../gen/canal';
 import { CANAL_LOOKS } from './canalStyles';
-import { wallArch, wallBox, wallFrame, type WallFrame } from './geom';
+import { wallArch, wallBox, wallFrame, wallPrism, type WallFrame } from './geom';
 
 /**
  * Facade detail for the canal city (design memo: 様式の割り当て / 3D化 — ファサード), built from the
@@ -89,7 +89,18 @@ export function buildFacades(
     );
     walls.forEach((w, i) => {
       const { f } = wallFrame(w.p, w.q, w.n);
-      dressWall(f, w.len, base, H, { gothic, shuttered, timber, onWater: w.water, doors: doorSides.has(i), flush: reach < 1 });
+      // Where the next dressed wall round a corner carries the same eaves, the two meet on the
+      // corner's bisector: per end of the frame (u = 0, u = len), how far u moves per metre out.
+      const mitre = [f.a, f.a === w.p ? w.q : w.p].map((v) => {
+        const other = walls.find((o, j) => j !== i && [o.p, o.q].some((e) => Math.hypot(e.x - v.x, e.z - v.z) < 1e-6));
+        if (!other) return null;
+        const m = { x: w.n.x + other.n.x, z: w.n.z + other.n.z };
+        const ml = Math.hypot(m.x, m.z);
+        if (ml < 0.2) return null;
+        const k = (m.x * f.t.x + m.z * f.t.z) / (m.x * w.n.x + m.z * w.n.z);
+        return Math.max(-2.5, Math.min(2.5, k));
+      }) as [number | null, number | null];
+      dressWall(f, w.len, base, H, { gothic, shuttered, timber, onWater: w.water, doors: doorSides.has(i), flush: reach < 1, mitre });
     });
     const dressed = walls.length;
     // Venetian funnel chimneys on some roofs.
@@ -115,7 +126,7 @@ export function buildFacades(
     len: number,
     base: number,
     H: number,
-    o: { gothic: boolean; shuttered: boolean; timber: boolean; onWater: boolean; doors: boolean; flush: boolean },
+    o: { gothic: boolean; shuttered: boolean; timber: boolean; onWater: boolean; doors: boolean; flush: boolean; mitre: [number | null, number | null] },
   ) {
     const { gothic, shuttered, onWater } = o;
     const { trim, plinth, glass, wood, shutters, accent, eaves, lantern, poles } = out;
@@ -140,14 +151,14 @@ export function buildFacades(
       for (let u = 0.3; u < len - 0.1; u += 0.6) wood.push(wallBox(f, u - 0.07, u + 0.07, base - 0.16, base, -0.4, 0.04));
     } else if (o.flush) {
       // A Jiangnan upper storey flush with the street wall: a small eave at the floor line.
-      tiledEave(f, len, base);
+      tiledEave(f, len, base, o.mitre);
     }
     // Floor lines.
     for (let k = k0 + 1; k < k1; k++) {
       const y = k * FLOOR;
       if (style === 'venice') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.1, y + 0.06, 0, 0.12));
       if (style === 'levant') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.06, y + 0.06, 0, 0.08));
-      if (style === 'chinese') tiledEave(f, len, y);
+      if (style === 'chinese') tiledEave(f, len, y, o.mitre);
     }
     if (style === 'chinese' && base > 0 && o.timber) {
       // A timber upper storey: plank wall, a continuous run of lattice windows, a rail below them.
@@ -168,10 +179,21 @@ export function buildFacades(
       }
       trim.push(wallBox(f, 0.05, len - 0.05, wy0 - 0.1, wy0, 0, 0.1));
       trim.push(wallBox(f, 0.05, len - 0.05, wy1, wy1 + 0.1, 0, 0.1));
-      // Rail of a little gallery under the windows.
-      trim.push(wallBox(f, 0.05, len - 0.05, wy0 - 0.55, wy0 - 0.48, 0.25, 0.32));
+      // Rail of a little gallery under the windows. Round a corner whose next wall has one too, rail
+      // and floor are mitred like the eaves, with a post on the corner (laid by the wall starting there).
+      const [m0, m1] = o.mitre;
+      const g0 = m0 === null ? 0.05 : 0;
+      const g1 = m1 === null ? len - 0.05 : len;
+      const box = (y0: number, y1: number, d0: number, d1: number): [number, number][] => [
+        [d0, y1],
+        [d1, y1],
+        [d1, y0],
+        [d0, y0],
+      ];
+      trim.push(wallPrism(f, g0, m0 ?? 0, g1, m1 ?? 0, box(wy0 - 0.55, wy0 - 0.48, 0.25, 0.32)));
       for (let u = 0.15; u < len - 0.1; u += 0.3) trim.push(wallBox(f, u - 0.02, u + 0.02, base + 0.2, wy0 - 0.5, 0.26, 0.3));
-      wood.push(wallBox(f, 0.05, len - 0.05, base + 0.15, base + 0.25, 0, 0.32));
+      if (m0 !== null) trim.push(wallBox(f, m0 * 0.285 - 0.035, m0 * 0.285 + 0.035, base + 0.2, wy0 - 0.48, 0.25, 0.32));
+      wood.push(wallPrism(f, g0, m0 ?? 0, g1, m1 ?? 0, box(base + 0.15, base + 0.25, 0, 0.32)));
       return;
     }
     // Roof line (pitched roofs are added over it by the builder).
@@ -256,16 +278,40 @@ export function buildFacades(
     });
     footing();
 
-    /** A small Jiangnan eave hung on the wall at y: a tiled slab with a body, a roll of tile ends at its lip. */
-    function tiledEave(f: WallFrame, len: number, y: number) {
+    /**
+     * A small Jiangnan eave hung on the wall at y: a tiled slab with a body, a bar of tile ends at
+     * its lip. An end with a mitre meets the next wall's eave on the corner's bisector (one hip line,
+     * the two lips ending at its outer point); a free end runs 0.3 past the wall.
+     */
+    function tiledEave(f: WallFrame, len: number, y: number, mitre: [number | null, number | null]) {
       const depth = 0.75;
       const tilt = 0.45;
       const thick = 0.14;
-      eaves.push(wallBox(f, -0.3, len + 0.3, y - thick, y, 0, depth, tilt));
-      // The lip: where the slab's outer edge hangs once tilted.
-      const ly = y - Math.sin(tilt) * depth - thick / 2;
-      const ld = Math.cos(tilt) * depth;
-      eaves.push(wallBox(f, -0.3, len + 0.3, ly - 0.08, ly + 0.06, ld - 0.13, ld + 0.02));
+      const c = Math.cos(tilt);
+      const sn = Math.sin(tilt);
+      const u0 = mitre[0] === null ? -0.3 : 0;
+      const u1 = mitre[1] === null ? len + 0.3 : len;
+      const k0 = mitre[0] ?? 0;
+      const k1 = mitre[1] ?? 0;
+      // The slab's section: hinged at the wall head, its outer edge dropped by the tilt.
+      const slab: [number, number][] = [
+        [0, y],
+        [depth * c, y - depth * sn],
+        [depth * c - thick * sn, y - depth * sn - thick * c],
+        [-thick * sn, y - thick * c],
+      ];
+      eaves.push(wallPrism(f, u0, k0, u1, k1, slab));
+      // The lip: where the slab's outer edge hangs.
+      const ly = y - sn * depth - thick / 2;
+      const ld = c * depth;
+      eaves.push(
+        wallPrism(f, u0, k0, u1, k1, [
+          [ld - 0.13, ly + 0.06],
+          [ld + 0.02, ly + 0.06],
+          [ld + 0.02, ly - 0.08],
+          [ld - 0.13, ly - 0.08],
+        ]),
+      );
     }
 
     function window(f: WallFrame, u: number, y0: number, w: number, h: number, pointedHead: boolean, withShutters: boolean) {

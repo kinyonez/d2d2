@@ -50,6 +50,26 @@ export function wallBox(f: WallFrame, u0: number, u1: number, y0: number, y1: nu
   return geo;
 }
 
+/**
+ * A prism along a wall: the section (four (d, y) points round it) swept from u0 to u1, its ends cut
+ * slanting: at depth d the start is at u0 + k0·d and the end at u1 + k1·d (mitres at corners).
+ */
+export function wallPrism(f: WallFrame, u0: number, k0: number, u1: number, k1: number, section: [number, number][]): THREE.BufferGeometry {
+  const a = section.map(([d, y]) => [u0 + k0 * d, y, d]);
+  const b = section.map(([d, y]) => [u1 + k1 * d, y, d]);
+  const pos: number[] = [];
+  const quad = (p: number[], q: number[], r: number[], s: number[]) => pos.push(...p, ...q, ...r, ...p, ...r, ...s);
+  const n = section.length;
+  for (let i = 0; i < n; i++) quad(a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]);
+  quad(a[0], a[3], a[2], a[1]);
+  quad(b[0], b[1], b[2], b[3]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.applyMatrix4(frameMatrix(f));
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /** A flat half-disc (arch head) standing on the wall at (u, y), facing out, `d` proud of it. */
 export function wallArch(f: WallFrame, u: number, y: number, d: number, radius: number, pointed = false): THREE.BufferGeometry {
   let geo: THREE.BufferGeometry;
