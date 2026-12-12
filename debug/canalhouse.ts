@@ -14,7 +14,8 @@ const seed = Number(q.get('seed') ?? 1);
 // &widths=a,b,c,d resizes the four lots (left to right from x = -14), for awkward wall lengths.
 const widths = (q.get('widths') ?? '8,6,7,9').split(',').map(Number);
 const lotHeights = [6.4, 6.4, 3.2, 9.6];
-const depths = [8, 4, 7, 9];
+// &depths=a,b,c,d sets their depths back from the street.
+const depths = (q.get('depths') ?? '8,4,7,9').split(',').map(Number);
 let x0 = -14;
 const lots: { poly: P.Polygon; height: number }[] = widths.map((w, i) => {
   const l = { poly: P.rect(x0, -depths[i % 4], x0 + w, 0), height: lotHeights[i % 4] };
