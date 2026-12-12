@@ -2,11 +2,23 @@
 // front and top views on a grid (minor lines every 0.01, major every 0.05 model units), with the
 // joints of tools/cat-joints.json drawn over it.
 //   ?m=/cat/cat-static.glb   model   ?zoom=x0,y0,x1,y1 (side-view window)   ?xray=1 see-through
+//   ?m=/cat/cat.glb&weights=1   skin weights, a colour per joint (weights=region: per body part)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import joints from '../tools/cat-joints.json';
 
 const q = new URLSearchParams(location.search);
+
+/** Body part of a bone, for ?weights=region: trunk grey, head yellow, tail purple, legs by side. */
+function regionColour(name: string): number {
+  if (/^(scapula|humerus|radius|carpus|toeF)L$/.test(name)) return 0xe04040;
+  if (/^(scapula|humerus|radius|carpus|toeF)R$/.test(name)) return 0x4060e0;
+  if (/^(femur|tibia|tarsus|toeH)L$/.test(name)) return 0xe0a020;
+  if (/^(femur|tibia|tarsus|toeH)R$/.test(name)) return 0x20b0a0;
+  if (name.startsWith('tail')) return 0x9040c0;
+  if (name === 'head' || name.startsWith('ear') || name.startsWith('eye')) return 0xe0e040;
+  return 0xb0b0b0;
+}
 const W = Number(q.get('w') ?? 1200);
 const H = Number(q.get('h') ?? 900);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -32,7 +44,8 @@ gltf.scene.traverse((o) => {
       for (let k = 0; k < 4; k++) {
         const j = si.getComponent(v, k);
         const w = sw.getComponent(v, k);
-        c.setHSL(((j * 0.618) % 1), 0.75, 0.5);
+        if (q.get('weights') === 'region') c.set(regionColour((m as THREE.SkinnedMesh).skeleton.bones[j].name));
+        else c.setHSL(((j * 0.618) % 1), 0.75, 0.5);
         col[v * 3] += c.r * w;
         col[v * 3 + 1] += c.g * w;
         col[v * 3 + 2] += c.b * w;

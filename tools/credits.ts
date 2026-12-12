@@ -39,7 +39,7 @@ const out = [
   '',
   '## Black cat',
   '',
-  'The cat is this model, reduced, given short fur and a new tail, rigged and animated for the game (tools/import-cat.ts).',
+  'The cat is this model, given eyes, short fur and a slender tail, rigged and animated for the game (tools/import-cat.ts).',
   '',
   ...(cat ? [line(cat.title, cat.author, cat.source, cat.license)] : ['(none yet)']),
   '',
@@ -68,7 +68,7 @@ writeFileSync(
 <p>Low-poly replicas made from these scans (reduced and drawn in plain marble).</p>
 <ul>${statues.map((d) => li(d.title, d.author, d.source, d.license)).join('\n')}</ul>
 <h2>Black cat</h2>
-<p>The cat is this model, reduced, given short fur and a new tail, rigged and animated for the game.</p>
+<p>The cat is this model, given eyes, short fur and a slender tail, rigged and animated for the game.</p>
 <ul>${cat ? li(cat.title, cat.author, cat.source, cat.license) : ''}</ul>
 <h2>Sound effects</h2>
 <ul>${sounds.length ? sounds.map((c) => li(c.title, c.author, c.source, c.license)).join('\n') : '<li>Synthesised in the game.</li>'}</ul>
