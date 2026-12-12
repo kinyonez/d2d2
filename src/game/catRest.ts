@@ -84,7 +84,8 @@ export const POSES: Record<CatSpot['pose'], CatRig> = {
     headPitch: 0.45,
     neckYaw: 0.3,
     headRoll: -0.15,
-    paws: [SIT.paws[0], SIT.paws[1], 0.27, 0.2, ...SIT.paws.slice(4)],
+    // The paw just under the chin, where the tongue reaches it.
+    paws: [SIT.paws[0], SIT.paws[1], 0.3, 0.2, ...SIT.paws.slice(4)],
     abduct: [0, -0.15, SIT.abduct[2], SIT.abduct[3]],
     pastern: [SIT.pastern[0], -1.4, SIT.pastern[2], SIT.pastern[3]],
     toes: [0, 0.5, 0, 0],
