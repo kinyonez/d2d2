@@ -18,7 +18,7 @@ describe('office generator', () => {
       expect(validateLayout(layout).ok, `stage ${i}`).toBe(true);
       expect(attempts).toBeLessThan(8);
     }
-  }, 60_000);
+  });
 
   it('puts both doors on the north wall at aisle ends, and keys low on desks in cubicles', () => {
     for (let i = 0; i < 40; i++) {

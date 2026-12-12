@@ -19,7 +19,7 @@ describe('canal city generator', () => {
       expect(validateLayout(layout).ok, `stage ${i}`).toBe(true);
       expect(attempts).toBeLessThan(16);
     }
-  }, 60_000);
+  });
 
   it('connects every street, keeps water unwalkable and the map edge closed', () => {
     for (let i = 0; i < 60; i++) {
@@ -33,14 +33,14 @@ describe('canal city generator', () => {
       for (let x = 0; x < w.w; x++) expect(w.get(x, 0) + w.get(x, w.h - 1)).toBe(0);
       for (let z = 0; z < w.h; z++) expect(w.get(0, z) + w.get(w.w - 1, z)).toBe(0);
     }
-  }, 60_000);
+  });
 
   it('leaves no house narrower than the narrowest lot', () => {
     for (let i = 0; i < 30; i++) {
       const extra = generateStage(23, i, 'canal').layout.extra as unknown as CanalExtra;
       for (const bd of extra.buildings) if (!bd.base) expect(lotWidth(bd.poly), `stage ${i}`).toBeGreaterThanOrEqual(DEFAULT_CANAL.minLotWidth);
     }
-  }, 60_000);
+  });
 
   it('puts the three key parts in different plazas and uses bridges', () => {
     for (let i = 0; i < 60; i++) {
@@ -51,7 +51,7 @@ describe('canal city generator', () => {
       expect(new Set(plazaOf).size).toBe(3);
       expect(extra.bridges.length).toBeGreaterThanOrEqual(extra.canals.length > 0 ? 1 : 0);
     }
-  }, 60_000);
+  });
 
   it('keeps Jiangnan towns to two floors and joins some Venetian and Levantine houses over the streets', () => {
     let passages = 0;
@@ -77,5 +77,5 @@ describe('canal city generator', () => {
       }
     }
     expect(passages).toBeGreaterThan(10);
-  }, 60_000);
+  });
 });
