@@ -49,6 +49,13 @@ export interface CanalParams {
   leafSize: [number, number];
   /** Buildings beside a street are at least this deep. */
   minBuilding: number;
+  /**
+   * A lot narrower than this (twice its inradius) is closed up with its neighbour across the
+   * street that makes it, or given to the street if that would cut the streets apart.
+   */
+  minLotWidth: number;
+  /** Only a street at most this wide is closed up to join a lot to its neighbour. */
+  mergeGap: number;
   /** Cuts run up to this far (radians) off square to the block's grid. */
   cutJitter: number;
   /** Chance a block gets a quay street along a canal (else buildings stand in the water). */
@@ -97,6 +104,8 @@ export const DEFAULT_CANAL: CanalParams = {
   roadWidth: [1.6, 2.6],
   leafSize: [6, 11],
   minBuilding: 3,
+  minLotWidth: 2.5,
+  mergeGap: 3.2,
   cutJitter: (12 * Math.PI) / 180,
   quayChance: 0.5,
   quayWidth: [2.5, 3.5],
@@ -701,6 +710,75 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}, f
       if (openRow(p0, dir, br.halfWidth * 2 - 0.4) < 0.8) throw new GenerationError('blocked bridge landing');
     }
 
+  // ---------- thin lots: a lot narrower than minLotWidth is joined to the house across the street
+  // that cuts it (the street between them built over) or to a house it touches; failing that, or
+  // if that would cut the streets apart, it is given to the street. Then the houses are final.
+  {
+    const decks = bridges.map((br) => P.orientedRect(br.centre.x, br.centre.z, br.dir.x, br.dir.z, br.halfLength + 0.5, br.halfWidth + 0.5));
+    const keep = [...canalUnion, ...plazas.map((pl) => pl.poly), ...decks];
+    /** The streets still join up: one street network, every plaza on it, every landing open. */
+    const sound = (opened?: P.Polygon) => {
+      raster();
+      const { labels, sizes } = labelComponents(walk);
+      const main = sizes.indexOf(Math.max(...sizes));
+      if (sizes.some((sz, l) => l !== main && sz >= MIN_PIECE)) return false;
+      if (opened) {
+        // An opened lot must become street people reach, not a closed-off gap between walls.
+        let all = 0;
+        let reached = 0;
+        P.rasterize(walk, opened, (i) => {
+          if (water.data[i]) return;
+          all++;
+          if (labels[i] === main) reached++;
+        });
+        if (reached < all * 0.9) return false;
+      }
+      for (const pl of plazas) {
+        let all = 0;
+        let reached = 0;
+        P.rasterize(walk, pl.poly, (i) => {
+          if (!walk.data[i]) return;
+          all++;
+          if (labels[i] === main) reached++;
+        });
+        if (reached * 2 < all) return false;
+      }
+      return bridges.every((br) =>
+        [-1, 1].every((sgn) => {
+          const dir = { x: br.dir.x * sgn, z: br.dir.z * sgn };
+          const p0 = { x: br.centre.x + dir.x * (br.halfLength + 0.4), z: br.centre.z + dir.z * (br.halfLength + 0.4) };
+          return openRow(p0, dir, br.halfWidth * 2 - 0.4) >= 0.8;
+        }),
+      );
+    };
+    // A plan already unsound here (it is thrown away below) is left as it is.
+    const before = sound();
+    const widths = new WeakMap<P.Polygon, number>();
+    const widthOf = (poly: P.Polygon) => widths.get(poly) ?? widths.set(poly, lotWidth(poly)).get(poly)!;
+    /** Thin lots that can be neither joined nor opened (they would leave a pocket of street). */
+    const stuck = new Set<P.Polygon>();
+    for (let guard = 0; guard < 200; guard++) {
+      const k = before ? buildings.findIndex((bd) => !bd.base && !stuck.has(bd.poly) && widthOf(bd.poly) < p.minLotWidth) : -1;
+      if (k < 0) break;
+      const thin = buildings[k];
+      const join = mergeLot(thin, buildings, p.mergeGap, keep);
+      const saved = buildings;
+      if (join) {
+        buildings = saved.filter((_, i) => i !== k && i !== join.with);
+        buildings.push({ poly: join.poly, height: Math.max(thin.height, saved[join.with].height) });
+        if (sound()) continue;
+      }
+      // No neighbour to join, or closing the street would cut the streets apart: the lot opens up,
+      // if that leaves no pocket of street nobody can reach.
+      buildings = saved.filter((_, i) => i !== k);
+      if (!sound(thin.poly)) {
+        buildings = saved;
+        stuck.add(thin.poly);
+      }
+    }
+    raster();
+  }
+
   // Small pockets nobody can reach (slivers between walls and water) are closed off.
   {
     const { labels, sizes } = labelComponents(walk);
@@ -850,6 +928,101 @@ export function generateCanal(seed: number, params: Partial<CanalParams> = {}, f
       waterDepth: p.waterDepth,
     } satisfies CanalExtra,
   };
+}
+
+/** How wide a lot is: twice the radius of the largest circle inside it (20 cm steps). */
+export function lotWidth(poly: P.Polygon): number {
+  const b = P.bounds(poly);
+  let best = 0;
+  for (let x = b.x0 + 0.1; x < b.x1; x += 0.2)
+    for (let z = b.z0 + 0.1; z < b.z1; z += 0.2) if (P.pointInPolygon(poly, x, z)) best = Math.max(best, P.edgeDist2(poly, x, z));
+  return 2 * Math.sqrt(best);
+}
+
+/**
+ * The lot `thin` joined to the building across the street that cuts it: across its narrow way (the
+ * normal of its own edges it is shortest along), the nearest building facing it over a street at
+ * most `gap` wide (or touching it); the street between them, as far as they face each other, is
+ * built over, but not `keep` (water, plazas, bridge landings).
+ */
+function mergeLot(thin: Building, buildings: Building[], gap: number, keep: P.Polygon[]): { poly: P.Polygon; with: number } | null {
+  const ring = thin.poly[0];
+  let n = { x: 1, z: 0 };
+  let narrow = Infinity;
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const dx = ring[i + 1][0] - ring[i][0];
+    const dz = ring[i + 1][1] - ring[i][1];
+    const l = Math.hypot(dx, dz);
+    if (l < 0.3) continue;
+    const m = { x: -dz / l, z: dx / l };
+    const [lo, hi] = P.project([thin.poly], m.x, m.z);
+    if (hi - lo < narrow) (narrow = hi - lo), (n = m);
+  }
+  const t = { x: -n.z, z: n.x };
+  const [tlo, thi] = P.project([thin.poly], t.x, t.z);
+  const [nlo, nhi] = P.project([thin.poly], n.x, n.z);
+  let best: { with: number; fill: P.Polygon | null; d: number } | null = null;
+  buildings.forEach((bd, i) => {
+    if (bd === thin || bd.base) return;
+    const d = polyDistance(thin.poly, bd.poly);
+    if (d > gap || (best && d >= best.d)) return;
+    // A house it touches joins as it is: the one along the longest shared side.
+    if (d < 0.05) {
+      const contact = contactLength(thin.poly, bd.poly);
+      if (contact > 0.5 && (!best || -contact < best.d)) best = { with: i, fill: null, d: -contact };
+      return;
+    }
+    const [blo, bhi] = P.project([bd.poly], t.x, t.z);
+    const a = Math.max(tlo, blo);
+    const c = Math.min(thi, bhi);
+    // Facing each other along most of the thin lot.
+    if (c - a < Math.min(thi - tlo, 2) * 0.6) return;
+    // Which way it lies, and a fill from the thin lot's middle across the street into it.
+    const [mlo, mhi] = P.project([bd.poly], n.x, n.z);
+    const side = mlo + mhi > nlo + nhi ? 1 : -1;
+    const n0 = side > 0 ? (nlo + nhi) / 2 : Math.min(mhi, nlo) - 1.2;
+    const n1 = side > 0 ? Math.max(mlo, nhi) + 1.2 : (nlo + nhi) / 2;
+    const tm = (a + c) / 2;
+    const nm = (n0 + n1) / 2;
+    const fill = P.orientedRect(t.x * tm + n.x * nm, t.z * tm + n.z * nm, t.x, t.z, (c - a) / 2, (n1 - n0) / 2);
+    best = { with: i, fill, d };
+  });
+  if (!best) return null;
+  const { with: j, fill } = best as { with: number; fill: P.Polygon | null };
+  // Nor over a third house.
+  if (fill && buildings.some((bd, i) => i !== j && bd !== thin && P.area(P.intersection(fill, bd.poly)) > 0.05)) return null;
+  const joined = fill ? P.difference(P.union(thin.poly, buildings[j].poly, fill), ...keep) : P.union(thin.poly, buildings[j].poly);
+  if (joined.length !== 1) return null;
+  return { poly: joined[0], with: j };
+}
+
+/** How much of a's outline runs along b's (20 cm samples within 5 cm). */
+function contactLength(a: P.Polygon, b: P.Polygon): number {
+  const r = a[0];
+  let len = 0;
+  for (let i = 0; i + 1 < r.length; i++) {
+    const l = Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]);
+    const steps = Math.max(1, Math.round(l / 0.2));
+    for (let k = 0; k < steps; k++) {
+      const f = (k + 0.5) / steps;
+      if (P.edgeDist2(b, r[i][0] + (r[i + 1][0] - r[i][0]) * f, r[i][1] + (r[i + 1][1] - r[i][1]) * f) < 0.0025) len += l / steps;
+    }
+  }
+  return len;
+}
+
+/** Distance between two outlines (0 where they touch or overlap). */
+function polyDistance(a: P.Polygon, b: P.Polygon): number {
+  let d2 = Infinity;
+  for (const [x, z] of a[0]) {
+    if (P.pointInPolygon(b, x, z)) return 0;
+    d2 = Math.min(d2, P.edgeDist2(b, x, z));
+  }
+  for (const [x, z] of b[0]) {
+    if (P.pointInPolygon(a, x, z)) return 0;
+    d2 = Math.min(d2, P.edgeDist2(a, x, z));
+  }
+  return Math.sqrt(d2);
 }
 
 /**

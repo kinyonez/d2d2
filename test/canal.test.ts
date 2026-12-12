@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bfsDistance } from '../src/core/grid';
-import type { CanalExtra } from '../src/gen/canal';
+import { DEFAULT_CANAL, lotWidth, type CanalExtra } from '../src/gen/canal';
 import { generateStage } from '../src/gen/stage';
 import { Ground } from '../src/gen/types';
 import { validateLayout } from '../src/gen/validate';
@@ -32,6 +32,13 @@ describe('canal city generator', () => {
       }
       for (let x = 0; x < w.w; x++) expect(w.get(x, 0) + w.get(x, w.h - 1)).toBe(0);
       for (let z = 0; z < w.h; z++) expect(w.get(0, z) + w.get(w.w - 1, z)).toBe(0);
+    }
+  }, 60_000);
+
+  it('leaves no house narrower than the narrowest lot', () => {
+    for (let i = 0; i < 30; i++) {
+      const extra = generateStage(23, i, 'canal').layout.extra as unknown as CanalExtra;
+      for (const bd of extra.buildings) if (!bd.base) expect(lotWidth(bd.poly), `stage ${i}`).toBeGreaterThanOrEqual(DEFAULT_CANAL.minLotWidth);
     }
   }, 60_000);
 
