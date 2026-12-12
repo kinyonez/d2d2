@@ -1,4 +1,4 @@
-import { bfsDistance } from '../core/grid';
+import { bfsDistance, reachableFor } from '../core/grid';
 import type { StageLayout, Vec2 } from './types';
 
 /** Design memo: 検証の条件 */
@@ -7,9 +7,14 @@ export interface ValidationOptions {
   minExitRatio: number;
   /** Minimum path distance between any two key parts, in metres. */
   minKeySpacing: number;
+  /**
+   * The player's collision radius: the exit and every key part must be reachable by a circle this
+   * size (a gap a cell or so wide joins the mask but lets nobody through).
+   */
+  playerRadius: number;
 }
 
-export const DEFAULT_VALIDATION: ValidationOptions = { minExitRatio: 0.8, minKeySpacing: 12 };
+export const DEFAULT_VALIDATION: ValidationOptions = { minExitRatio: 0.8, minKeySpacing: 12, playerRadius: 0.3 };
 
 export interface ValidationResult {
   ok: boolean;
@@ -32,6 +37,12 @@ export function validateLayout(layout: StageLayout, opts: ValidationOptions = DE
   if (exitCells < 0) reasons.push('exit unreachable');
   keys.forEach((k) => {
     if (fromSpawn[cellOf(k.pos)] < 0) reasons.push(`key ${k.part} unreachable`);
+  });
+  // The same for the player's body: the mask can join through gaps too narrow to pass.
+  const body = reachableFor(w, opts.playerRadius, spawn.pos);
+  if (exitCells >= 0 && !body[cellOf(exitApproach)]) reasons.push('exit too narrow to reach');
+  keys.forEach((k) => {
+    if (fromSpawn[cellOf(k.pos)] >= 0 && !body[cellOf(k.pos)]) reasons.push(`key ${k.part} too narrow to reach`);
   });
 
   const b = layout.bounds;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bfsDistance } from '../src/core/grid';
+import { Grid, bfsDistance, reachableFor } from '../src/core/grid';
 import { Rng } from '../src/core/rng';
 import { generateStage } from '../src/gen/stage';
 import { PLAYER_RADIUS, resolveCollision } from '../src/game/player';
@@ -25,5 +25,26 @@ describe('player collision', () => {
         expect(reach[c]).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+
+  it('knows a gap a cell wide lets nobody through, and a diagonal street does', () => {
+    // Two rooms joined by a corridor `width` cells wide.
+    const rooms = (width: number) => {
+      const g = Grid.u8(30, 12, 0.5);
+      for (let z = 1; z < 11; z++)
+        for (let x = 1; x < 29; x++) if (x < 10 || x > 19 || (z >= 5 && z < 5 + width)) g.data[g.idx(x, z)] = 1;
+      return g;
+    };
+    for (const [width, through] of [
+      [1, false],
+      [2, true],
+    ] as const) {
+      const g = rooms(width);
+      expect(reachableFor(g, PLAYER_RADIUS, { x: 2, z: 3 })[g.idx(25, 5)], `corridor ${width} cells`).toBe(through ? 1 : 0);
+    }
+    // A staircase street three cells wide, at 45°: the circle gets through.
+    const g = Grid.u8(40, 40, 0.5);
+    for (let k = 0; k < 36; k++) for (let o = 0; o < 3; o++) g.data[g.idx(k + o + 1, k + 2)] = 1;
+    expect(reachableFor(g, PLAYER_RADIUS, { x: 1.25, z: 1.25 })[g.idx(37, 37)]).toBe(1);
   });
 });
