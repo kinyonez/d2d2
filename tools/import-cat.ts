@@ -1,11 +1,13 @@
 /**
- * Cat importer: the black cat's model (cat.ts) from a realistic cat scan-like mesh.
+ * Cat importer: the black cat's model (cat.ts) from a realistic cat mesh ("3d modelling my cat:
+ * Fripouille", a full-bodied short-haired cat standing square).
  *
  *   npm run import:cat -- <model.gltf> [--tris 7000] [--smooth 8] [--static]
  *
- * 1. Static model: the body and the eyes are baked to world space, turned to face +z with the paws
- *    on y = 0, scaled to model units (ear tips at 0.41), welded and simplified. Textures, uvs and the
- *    mouth parts are dropped (the game draws it black).
+ * 1. Static model: the body in its bind pose (the mesh's own vertices: the source's skeleton and
+ *    node transforms disagree with it, see SOURCE), turned to face +z with the paws on y = 0, scaled
+ *    to model units (ear tips at 0.41), welded and simplified. Textures, uvs, the source's eyes and
+ *    whiskers are dropped (the game draws it black); eyes are made here, in the eye openings.
  * 2. Skeleton: joints placed on the model (JOINTS below, measured against it), an anatomical cat
  *    skeleton (spine, neck, head, ears, shoulder blades, three-segment legs, tail).
  * 3. Skin: every body vertex weighted to the bones of its region (limb, tail, head, trunk), by
@@ -45,14 +47,27 @@ type V3 = [number, number, number];
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(input);
 
-/** World-space triangles of the meshes whose material name matches. */
+/**
+ * Source mesh space → model space (the cat facing +z, paws on y = 0, ear tips at y = 0.41, its legs
+ * where the old model's stood: front toes z ≈ 0.166, hind z ≈ -0.176). The source is an FBX export
+ * whose skinned pose and node transforms do not match the mesh (posing it through them twists the
+ * legs), but the raw vertices are a clean bind pose, upside down; this was fitted to them once:
+ * y flipped, turned about y, scaled and centred. Row-major 3 × 4.
+ */
+const SOURCE = [
+  [0.000369038, 0, -0.000767945, -0.019407776],
+  [0, -0.000852014, 0, 0.012959985],
+  [-0.000767945, 0, -0.000369038, -0.032383751],
+];
+
+/** Model-space triangles of the meshes whose material name matches (raw vertices through SOURCE). */
 function part(match: RegExp): { pos: number[]; idx: number[] } {
   const pos: number[] = [];
   const idx: number[] = [];
+  const m = SOURCE;
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
-    const m = node.getWorldMatrix();
     for (const prim of mesh.listPrimitives()) {
       if (prim.getMode() !== 4 || !match.test(prim.getMaterial()?.getName() ?? '')) continue;
       const p = prim.getAttribute('POSITION')!;
@@ -60,15 +75,15 @@ function part(match: RegExp): { pos: number[]; idx: number[] } {
       const v: number[] = [0, 0, 0];
       for (let i = 0; i < p.getCount(); i++) {
         p.getElement(i, v);
-        pos.push(
-          m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12],
-          m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13],
-          m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14],
-        );
+        pos.push(...m.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2] + r[3]));
       }
       const ind = prim.getIndices();
-      if (ind) for (let i = 0; i < ind.getCount(); i++) idx.push(base + ind.getScalar(i));
-      else for (let i = 0; i < p.getCount(); i++) idx.push(base + i);
+      const n = ind ? ind.getCount() : p.getCount();
+      // The source's triangles wind inwards: reversed.
+      for (let i = 0; i < n; i += 3) {
+        const at = (k: number) => base + (ind ? ind.getScalar(i + k) : i + k);
+        idx.push(at(0), at(2), at(1));
+      }
     }
   }
   return { pos, idx };
@@ -121,44 +136,28 @@ async function reduce(g: { pos: number[]; idx: number[] }, tris: number) {
   return { pos, idx };
 }
 
-const body0 = weld(part(/^Body$/));
-const eyes0 = weld(part(/^Sclera$/));
-const pupils0 = weld(part(/^material$/));
-
-// Normalise: centred on x, paws on y = 0, ear tips at EAR_TOP; the source already faces +z.
-const EAR_TOP = 0.41;
-let minY = Infinity;
-let maxY = -Infinity;
-let minX = Infinity;
-let maxX = -Infinity;
-for (let i = 0; i < body0.pos.length; i += 3) {
-  minX = Math.min(minX, body0.pos[i]);
-  maxX = Math.max(maxX, body0.pos[i]);
-  minY = Math.min(minY, body0.pos[i + 1]);
-  maxY = Math.max(maxY, body0.pos[i + 1]);
-}
-const scale = EAR_TOP / (maxY - minY);
-const cx = (minX + maxX) / 2;
-for (const g of [body0, eyes0, pupils0])
-  for (let i = 0; i < g.pos.length; i += 3) {
-    g.pos[i] = (g.pos[i] - cx) * scale;
-    g.pos[i + 1] = (g.pos[i + 1] - minY) * scale;
-    g.pos[i + 2] = g.pos[i + 2] * scale;
-  }
-// The source's tail is a hairless whip with too few rings left after simplifying to bend; cut it
-// off behind the rump and loft a short-haired cat's tail in its place (tailTube below).
+const body0 = weld(part(/^SHD_frip$/));
+/** Centre of the left eye opening (+x; the right one mirrored), measured on the model. */
+const EYE: V3 = [0.0222, 0.341, 0.2875];
+const eyes0 = ellipsoid(EYE, [0.0095, 0.0085, 0.0095], 10, 14);
+const pupils0 = ellipsoid([EYE[0] + 0.001, EYE[1], EYE[2] + 0.0088], [0.0022, 0.0068, 0.0016], 6, 10);
+// The source's tail is thick and has too few rings to bend; cut it off behind the rump and loft
+// a slender tail in its place (tailTube below).
 const TAIL_CUT = -0.213;
-/** The tail leaves the rump at y ≈ 0.3; the heels behind the cut plane are below 0.12. */
-const TAIL_CUT_ABOVE = 0.2;
-/** Depth of the fur added over the hairless source. */
-const FUR_DEPTH = 0.0035;
+/** The tail leaves the rump between y ≈ 0.25 and 0.31; the thighs behind the cut are below that. */
+const TAIL_CUT_ABOVE = 0.252;
+/** Depth of the fur added over the source (a little: it is already full-bodied). */
+const FUR_DEPTH = 0.002;
 {
   const idx: number[] = [];
   for (let t = 0; t < body0.idx.length; t += 3) {
     const zs = [0, 1, 2].map((k) => body0.pos[body0.idx[t + k] * 3 + 2]);
     const ys = [0, 1, 2].map((k) => body0.pos[body0.idx[t + k] * 3 + 1]);
-    // Only the tail, high up: the heels reach back past the cut and must keep their backs.
-    const tail = (zs[0] + zs[1] + zs[2]) / 3 <= TAIL_CUT && (ys[0] + ys[1] + ys[2]) / 3 > TAIL_CUT_ABOVE;
+    // Only the tail: high up just behind the rump, lower further back as it droops (the heels reach
+    // back to z ≈ -0.225 below y = 0.13 and must keep their backs).
+    const z = (zs[0] + zs[1] + zs[2]) / 3;
+    const y = (ys[0] + ys[1] + ys[2]) / 3;
+    const tail = (z <= TAIL_CUT && y > TAIL_CUT_ABOVE) || (Math.min(...zs) < -0.226 && y > 0.16) || z < -0.3;
     if (!tail) idx.push(body0.idx[t], body0.idx[t + 1], body0.idx[t + 2]);
   }
   body0.idx = idx;
@@ -183,25 +182,19 @@ const body = await reduce(body0, targetTris);
     const c = [0, 0, 0];
     for (const [a] of rim) for (let k = 0; k < 3; k++) c[k] += body.pos[a * 3 + k] / rim.length;
     const ci = body.pos.length / 3;
-    body.pos.push(c[0], c[1], c[2] - 0.004);
+    // A shallow cone rather than a flat lid, so the stump tapers into the tail's root.
+    body.pos.push(c[0], c[1], c[2] - 0.016);
     for (const [a, b] of rim) body.idx.push(b, a, ci);
   }
 }
 {
-  // The left eye's centre, for keeping the fur off the eyes.
-  const c = [0, 0, 0];
-  let n = 0;
-  for (let i = 0; i < eyes0.pos.length; i += 3)
-    if (eyes0.pos[i] > 0) {
-      for (let k = 0; k < 3; k++) c[k] += eyes0.pos[i + k];
-      n++;
-    }
-  inflate(body, FUR_DEPTH, c.map((v) => v / n));
+  // Fur everywhere but round the eyes.
+  inflate(body, FUR_DEPTH, EYE);
 }
 append(body, tailTube());
-const eyes = await reduce(eyes0, 160);
-const pupils = await reduce(pupils0, 80);
-console.log(`body ${body0.idx.length / 3} → ${body.idx.length / 3} tris (${body.pos.length / 3} verts); eyes ${eyes.idx.length / 3}, pupils ${pupils.idx.length / 3}; scale ${scale.toFixed(4)}`);
+const eyes = eyes0;
+const pupils = pupils0;
+console.log(`body ${body0.idx.length / 3} → ${body.idx.length / 3} tris (${body.pos.length / 3} verts); eyes ${eyes.idx.length / 3}, pupils ${pupils.idx.length / 3}`);
 
 // ---------------------------------------------------------------- 2. skeleton
 
@@ -215,19 +208,8 @@ interface JointDef {
   at: V3;
 }
 const JOINTS: JointDef[] = JSON.parse(readFileSync(join('tools', 'cat-joints.json'), 'utf8'));
-// The eyes get a joint each at their centre (closing them is scaling it), from the eye geometry.
-{
-  let n = 0;
-  const c: V3 = [0, 0, 0];
-  for (let i = 0; i < eyes0.pos.length; i += 3)
-    if (eyes0.pos[i] > 0) {
-      c[0] += eyes0.pos[i];
-      c[1] += eyes0.pos[i + 1];
-      c[2] += eyes0.pos[i + 2];
-      n++;
-    }
-  JOINTS.push({ name: 'eyeL', parent: 'head', at: [c[0] / n, c[1] / n, c[2] / n] });
-}
+// The eyes get a joint each at their centre (closing them is scaling it).
+JOINTS.push({ name: 'eyeL', parent: 'head', at: EYE });
 const out = new Document();
 out.createBuffer();
 const scene = out.createScene('cat');
@@ -369,9 +351,20 @@ function skinWeights(pos: number[], idx: number[], js: JointDef[]): Map<number, 
   };
   /**
    * Distance to a bone segment as the region choice sees it: limbs are kept off the belly and chest
-   * near the midline (the flank fold would otherwise follow the knee and tear the belly).
+   * near the midline (the flank fold would otherwise follow the knee and tear the belly), and off
+   * the flanks between them.
    */
-  const pick = (p: V3, s: Seg) => dist(p, s) + (s.region.startsWith('hind') || s.region.startsWith('fore') ? Math.max(0, 0.04 - Math.abs(p[0])) * 2.5 : 0);
+  const elbowZ = byName.get('radiusL')!.at[2];
+  const kneeZ = byName.get('tibiaL')!.at[2];
+  const pick = (p: V3, s: Seg) => {
+    const fore = s.region.startsWith('fore');
+    const hind = s.region.startsWith('hind');
+    if (!fore && !hind) return dist(p, s);
+    // The flank behind the elbow and in front of the knee belongs to the trunk: the full body's
+    // sides would otherwise follow the upper limbs and fold in when the legs tuck under.
+    const flank = fore ? Math.max(0, elbowZ - 0.01 - p[2]) : Math.max(0, p[2] - kneeZ - 0.015);
+    return dist(p, s) + Math.max(0, 0.04 - Math.abs(p[0])) * 2.5 + flank * 1.5;
+  };
   const allowed = (p: V3, s: Seg) => {
     const side = s.region.endsWith('L') ? 1 : s.region.endsWith('R') ? -1 : 0;
     if (side && p[0] * side < -0.004) return false;
@@ -449,9 +442,38 @@ function inflate(g: { pos: number[]; idx: number[] }, d: number, eyeC: number[])
     const l = Math.hypot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]) || 1;
     // Ears stay thin (nothing above the crown), and the lids round the eyes stay where they are.
     const eye = Math.hypot(Math.abs(g.pos[i * 3]) - eyeC[0], g.pos[i * 3 + 1] - eyeC[1], g.pos[i * 3 + 2] - eyeC[2]);
-    const k = d * (1 - Math.max(0, Math.min(1, (g.pos[i * 3 + 1] - 0.355) / 0.01))) * Math.max(0, Math.min(1, (eye - 0.012) / 0.012));
+    const k = d * (1 - Math.max(0, Math.min(1, (g.pos[i * 3 + 1] - 0.37) / 0.01))) * Math.max(0, Math.min(1, (eye - 0.014) / 0.012));
     for (let c = 0; c < 3; c++) g.pos[i * 3 + c] += (n[i * 3 + c] / l) * k;
   }
+}
+
+/**
+ * A closed ellipsoid round `c` with semi-axes `r`, both eyes' worth: one at c, one mirrored to -x
+ * (the right eye is the left one mirrored, wound the other way round to face out).
+ */
+function ellipsoid(c: V3, r: V3, rings: number, segs: number): { pos: number[]; idx: number[] } {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const side of [1, -1]) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= rings; i++) {
+      const th = (i / rings) * Math.PI;
+      for (let k = 0; k < segs; k++) {
+        const ph = (k / segs) * Math.PI * 2;
+        pos.push(side * (c[0] + r[0] * Math.sin(th) * Math.cos(ph)), c[1] + r[1] * Math.cos(th), c[2] + r[2] * Math.sin(th) * Math.sin(ph));
+      }
+    }
+    for (let i = 0; i < rings; i++)
+      for (let k = 0; k < segs; k++) {
+        const a = base + i * segs + k;
+        const b = base + i * segs + ((k + 1) % segs);
+        const c2 = a + segs;
+        const d = b + segs;
+        if (side > 0) idx.push(a, b, c2, b, d, c2);
+        else idx.push(a, c2, b, b, c2, d);
+      }
+  }
+  return { pos, idx };
 }
 
 function append(g: { pos: number[]; idx: number[] }, h: { pos: number[]; idx: number[] }) {
@@ -464,14 +486,16 @@ function append(g: { pos: number[]; idx: number[] }, h: { pos: number[]; idx: nu
 function tailTube(): { pos: number[]; idx: number[] } {
   const start = -0.19;
   const len = 0.3;
-  const y0 = 0.298;
+  const y0 = 0.283;
   const n = 10;
   const rings = 26;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i < rings; i++) {
     const t = i / (rings - 1);
-    const r = (0.016 - 0.007 * t) * (i === rings - 1 ? 0.5 : i === rings - 2 ? 0.85 : 1);
+    // Slender (as before), widening at the root into the full-bodied rump's stump.
+    const root = Math.max(0, 1 - t / 0.3) ** 2;
+    const r = (0.016 - 0.007 * t + 0.012 * root) * (i === rings - 1 ? 0.5 : i === rings - 2 ? 0.85 : 1);
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
       pos.push(Math.cos(a) * r, y0 + Math.sin(a) * r * 0.95, start - t * len);

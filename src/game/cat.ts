@@ -80,8 +80,8 @@ export const STAND: CatRig = {
   lift: 0,
   shift: 0,
   roll: 0,
-  hipY: 0.275,
-  hipZ: -0.185,
+  hipY: 0.272,
+  hipZ: -0.178,
   pitch: 0,
   spinePitch: 0,
   spineYaw: 0,
@@ -90,9 +90,9 @@ export const STAND: CatRig = {
   headPitch: 0,
   headYaw: 0,
   headRoll: 0,
-  paws: [0.015, 0.165, 0.015, 0.165, 0.018, -0.175, 0.018, -0.175],
+  paws: [0.015, 0.165, 0.015, 0.165, 0.018, -0.174, 0.018, -0.174],
   abduct: [0, 0, 0, 0],
-  pastern: [0.69, 0.69, 0.47, 0.47],
+  pastern: [0.69, 0.69, 0.28, 0.28],
   toes: [0, 0, 0, 0],
   tailPitch: 0,
   tailYaw: 0,
@@ -200,7 +200,7 @@ interface Leg {
 }
 
 /** Body-space x of the front toes (for stepping round while sitting, catRest.ts). */
-export const FRONT_X = 0.045;
+export const FRONT_X = 0.03;
 
 /** Spine joints and the share of the back's bend each takes. */
 const SPINE: [string, number][] = [

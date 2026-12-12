@@ -4,7 +4,7 @@ import { canTouch, findCatSpot } from '../src/game/catSpot';
 import { PATTERNS, catPattern } from '../src/gen/run';
 import { generateStage } from '../src/gen/stage';
 
-const POSE: Record<string, string> = { palace: 'drink', museum: 'drink', islamic: 'drink', canal: 'sleep', office: 'sit', spaceport: 'groom' };
+const POSE: Record<string, string> = { palace: 'drink', museum: 'drink', islamic: 'drink', canal: 'groom', office: 'sit', spaceport: 'sleep' };
 
 describe('black cat spots', () => {
   for (const p of PATTERNS.filter(catPattern)) {

@@ -6,7 +6,7 @@ import type { CatSpot } from './catSpot';
 /**
  * The black cat of normal mode where it rests on a map (catSpot.ts), alive enough to be believed:
  * - drink: crouched at the water, lapping with its tongue, now and then lifting its head;
- * - sleep: a loaf with its head down, breathing, an ear or the tail tip twitching;
+ * - sleep: curled up on its side, breathing, an ear or the tail twitching;
  * - sit: upright, following the player with its head; past what the neck can turn it gets up and
  *   shuffles round to face them, front paws stepping, the hips staying where they are;
  * - groom: sat back with a hind leg raised, licking it in bouts.
@@ -51,25 +51,25 @@ export const POSES: Record<CatSpot['pose'], CatRig> = {
     tailPitch: -0.35,
     tailBend: 0.02,
   }),
-  // A loaf: the belly down, front paws folded under the chest, hind feet tucked flat under the
-  // haunches, the chin sunk, eyes shut, the tail along the side.
+  // Curled up asleep on its side: the body rolled onto its right flank and bent round so the head
+  // lies on the hind feet, the paws drawn in against the belly, the tail along the curve to the
+  // nose, eyes shut.
   sleep: rigFrom({
-    hipY: 0.09,
-    hipZ: -0.185,
-    pitch: -0.05,
-    spinePitch: 0.05,
-    neckPitch: 0.35,
-    headPitch: 0.35,
-    headRoll: 0.12,
-    neckYaw: 0.15,
-    paws: [0.012, 0.08, 0.012, 0.08, 0.012, -0.07, 0.012, -0.07],
-    abduct: [0.2, -0.2, -0.3, 0.3],
-    pastern: [-1.45, -1.45, 1.55, 1.55],
-    toes: [0.8, 0.8, 0, 0],
-    tailPitch: -0.6,
+    roll: 1.5,
+    lift: 0.075,
+    shift: 0.26,
+    hipY: 0.272,
+    hipZ: -0.178,
+    pitch: -0.8,
+    spinePitch: 2.0,
+    neckPitch: 1.2,
+    headPitch: 0.6,
+    paws: [0.15, 0.12, 0.15, 0.12, 0.14, 0.05, 0.14, 0.05],
+    pastern: [-1.5, -1.5, 1.5, 1.5],
+    toes: [0.6, 0.6, 0.3, 0.3],
+    tailPitch: -1.0,
     tailYaw: 0.5,
-    tailBend: 0.05,
-    tailCurl: 0.3,
+    tailBend: -0.3,
     eyes: 0,
     earR: 0.1,
     earL: 0.1,
@@ -183,13 +183,6 @@ export class CatResting {
         break;
       }
       case 'sleep': {
-        if (this.spot.narrow) {
-          // On a narrow parapet the tail hangs down the side.
-          r.tailPitch = -1.2;
-          r.tailYaw = 0.2;
-          r.tailBend = -0.1;
-          r.tailCurl = 0.05;
-        }
         if (watching) {
           // Head up, eyes half open, a look at who woke it.
           r.neckPitch = 0.05;
