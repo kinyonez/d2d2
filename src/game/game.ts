@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { hashInts, hashString } from '../core/rng';
 import { generateStage, type StagePlan } from '../gen/stage';
 import { generateRoom, ROOM_PLAYER_RADIUS, type RoomExtra } from '../gen/room';
-import { CATS_TO_FINAL, catOnStage, catPattern, patternAt, placeName, trackAt, type RunMode } from '../gen/run';
+import { CATS_TO_FINAL, catOnStage, catPattern, musicKey, patternAt, placeName, trackFor, visitsBefore, type RunMode } from '../gen/run';
 import type { KeyMarker, StageLayout, ThemeId, Vec2 } from '../gen/types';
 import { Sfx, surfaceOf } from './audio';
 import { CatChase, CatModel, alongPath, findPath } from './cat';
@@ -438,8 +438,13 @@ export class Game {
     root.add(entranceDoor.root, exitDoor.root);
     this.scene.add(root);
 
-    // Music: every track once in a random order, then again in a new one (gen/run.ts: trackAt).
-    const track = kind === 'final' ? -1 : trackAt(this.opts.runSeed, index, this.sfx.trackCount);
+    // Music: drawn from the tracks that suit this kind of map, each once before any again
+    // (gen/run.ts: trackFor). Outside the normal run's fixed order, the stage index stands in for
+    // the visit count.
+    const st0 = layout.extra.style;
+    const key = musicKey(layout.theme, typeof st0 === 'string' ? st0 : undefined);
+    const visit = this.mode === 'normal' && !this.opts.theme ? visitsBefore(this.opts.runSeed, index, key) : index;
+    const track = kind === 'final' ? -1 : trackFor(this.opts.runSeed, key, visit, this.sfx.trackCount);
 
     const st = layout.extra.style;
     this.stage = {

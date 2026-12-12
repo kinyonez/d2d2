@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PATTERNS, catOnStage, catPattern, patternAt, patternOrder, trackAt } from '../src/gen/run';
+import { BGM_FOR, PATTERNS, catOnStage, catPattern, musicKey, patternAt, patternOrder, trackFor, visitsBefore } from '../src/gen/run';
 import { generateStage } from '../src/gen/stage';
 
 const key = (p: { theme: string; style?: string }) => `${p.theme}/${p.style ?? ''}`;
@@ -52,20 +52,28 @@ describe('normal mode run, pass after pass', () => {
 });
 
 describe('background music', () => {
-  it('plays every track once per pass, in a new random order each pass, never one twice in a row', () => {
-    for (const seed of [1, 7, 4242]) {
-      for (const n of [2, 9, 17]) {
-        const tracks = Array.from({ length: n * 5 }, (_, i) => trackAt(seed, i, n));
-        for (let r = 0; r < 5; r++) expect(new Set(tracks.slice(r * n, (r + 1) * n))).toEqual(new Set(Array.from({ length: n }, (_, i) => i)));
-        for (let i = 1; i < tracks.length; i++) expect(tracks[i]).not.toBe(tracks[i - 1]);
-        if (n > 2) expect(tracks.slice(n, 2 * n)).not.toEqual(tracks.slice(0, n));
+  it('draws each kind of map from its own list, every track once before any again, never one twice in a row', () => {
+    for (const seed of [1, 7, 4242])
+      for (const [key, list] of Object.entries(BGM_FOR)) {
+        const n = list.length;
+        const tracks = Array.from({ length: n * 4 }, (_, v) => trackFor(seed, key, v, 17));
+        for (let r = 0; r < 4; r++) expect(new Set(tracks.slice(r * n, (r + 1) * n))).toEqual(new Set(list.map((t) => t - 1)));
+        if (n > 1) for (let i = 1; i < tracks.length; i++) expect(tracks[i]).not.toBe(tracks[i - 1]);
       }
-    }
-    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map((s) => trackAt(s, 0, 17))).size).toBeGreaterThan(1);
+    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map((s) => trackFor(s, 'office', 0, 17))).size).toBeGreaterThan(1);
   });
 
-  it('has nothing to play without tracks, and one track over and over', () => {
-    expect(trackAt(1, 0, 0)).toBe(-1);
-    expect([0, 1, 2].map((i) => trackAt(1, i, 1))).toEqual([0, 0, 0]);
+  it('knows each map of the run by its music kind', () => {
+    for (const p of PATTERNS) expect(BGM_FOR[musicKey(p.theme, p.style)]).toBeDefined();
+    expect(musicKey('namib')).toBe('desert');
+    // The visits counted over a run cover every stage once.
+    const keys = Array.from({ length: 40 }, (_, i) => patternAt(5, i)).map((p) => musicKey(p.theme, p.style));
+    keys.forEach((k, i) => expect(visitsBefore(5, i, k)).toBe(keys.slice(0, i).filter((x) => x === k).length));
+  });
+
+  it('has nothing to play without tracks, and plays all of them for a kind without a list', () => {
+    expect(trackFor(1, 'office', 0, 0)).toBe(-1);
+    const all = Array.from({ length: 5 }, (_, v) => trackFor(1, 'unknown', v, 5));
+    expect(new Set(all)).toEqual(new Set([0, 1, 2, 3, 4]));
   });
 });
