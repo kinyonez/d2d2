@@ -18,14 +18,14 @@ describe('desert generator', () => {
       expect(validateLayout(layout).ok).toBe(true);
       expect(attempts).toBeLessThan(16);
     }
-  }, 60_000);
+  });
 
   it('puts the three key parts in three different bands', () => {
     for (let i = 0; i < 50; i++) {
       const { layout } = generateStage(9, i, 'desert');
       expect(new Set(layout.markers.keys.map((k) => k.regionId)).size).toBe(3);
     }
-  }, 30_000);
+  });
 
   it('places entrance and exit in different bands', () => {
     for (let i = 0; i < 50; i++) {
@@ -34,7 +34,7 @@ describe('desert generator', () => {
       const x = layout.portals.find((p) => p.kind === 'exit')!;
       expect(e.b).not.toBe(x.a);
     }
-  }, 30_000);
+  });
 
   it('closes the stage edge with an invisible wall', () => {
     const { layout } = generateStage(4, 0, 'desert');
@@ -80,7 +80,7 @@ describe('desert variants and features', () => {
     }
     expect(walkN).toBeLessThan(walkD);
     expect(pans).toBeGreaterThan(15);
-  }, 120_000);
+  });
 
   it('desert: an oasis whose water blocks the way and keeps clear of the keys', () => {
     let oases = 0;
@@ -95,5 +95,5 @@ describe('desert variants and features', () => {
       for (const k of layout.markers.keys) expect(Math.hypot(k.pos.x - f.centre.x, k.pos.z - f.centre.z)).toBeGreaterThan(f.inner);
     }
     expect(oases).toBeGreaterThan(12);
-  }, 120_000);
+  });
 });
