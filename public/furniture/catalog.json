@@ -1,0 +1,164 @@
+{
+  "furniture": [
+    {
+      "id": "armchair-baroque",
+      "file": "armchair-baroque.glb",
+      "kind": "armchair",
+      "style": "baroque",
+      "size": {
+        "width": 0.667,
+        "height": 1.15,
+        "depth": 0.558
+      },
+      "title": "Baroque Chair",
+      "author": "Tiia Tuulia",
+      "source": "https://sketchfab.com/3d-models/baroque-chair-dc55c0b49a8c4951b7abc804978b06ab",
+      "license": "CC-BY-4.0",
+      "triangles": 3122
+    },
+    {
+      "id": "bookcase-drago",
+      "file": "bookcase-drago.glb",
+      "kind": "bookcase",
+      "style": "baroque",
+      "size": {
+        "width": 1.956,
+        "height": 2.3,
+        "depth": 0.346
+      },
+      "title": "Antique wooden bookcase - Game model",
+      "author": "Lorenzo Drago",
+      "source": "https://sketchfab.com/3d-models/antique-wooden-bookcase-game-model-75aa9519195647d99cf1e2d4863dbe87",
+      "license": "CC-BY-4.0",
+      "triangles": 2762
+    },
+    {
+      "id": "bookcase-egesjrcc",
+      "file": "bookcase-egesjrcc.glb",
+      "kind": "bookcase",
+      "style": "baroque",
+      "size": {
+        "width": 1.692,
+        "height": 2.2,
+        "depth": 0.725
+      },
+      "title": "Antique bookcase",
+      "author": "egesjrcc",
+      "source": "https://sketchfab.com/3d-models/antique-bookcase-f4dc37a15aa044e4b3df53f9a2ca276b",
+      "license": "CC-BY-4.0",
+      "triangles": 1972
+    },
+    {
+      "id": "cello-stylised",
+      "file": "cello-stylised.glb",
+      "kind": "cello",
+      "style": "baroque",
+      "size": {
+        "width": 0.474,
+        "height": 1.25,
+        "depth": 0.27
+      },
+      "title": "violocello 3d model styalised",
+      "author": "CharlieTemerald",
+      "source": "https://sketchfab.com/3d-models/violocello-3d-model-styalised-b415e556b44f48818dc616813b61cc38",
+      "license": "CC-BY-4.0",
+      "triangles": 3015
+    },
+    {
+      "id": "chaise-victorian",
+      "file": "chaise-victorian.glb",
+      "kind": "chaise",
+      "style": "baroque",
+      "size": {
+        "width": 1.889,
+        "height": 0.95,
+        "depth": 0.566
+      },
+      "title": "Victorian Lounge Sofa",
+      "author": "Jamie McFarlane",
+      "source": "https://sketchfab.com/3d-models/victorian-lounge-sofa-c7b7999b5c3d425bae23e74b669e97d6",
+      "license": "CC-BY-4.0",
+      "triangles": 2999
+    },
+    {
+      "id": "clock-evensson",
+      "file": "clock-evensson.glb",
+      "kind": "clock",
+      "style": "baroque",
+      "size": {
+        "width": 0.508,
+        "height": 2.1,
+        "depth": 0.455
+      },
+      "title": "Grandfather Clock",
+      "author": "Wille Evensson",
+      "source": "https://sketchfab.com/3d-models/grandfather-clock-5dfff9d9c87f44cba61fb83179b0e3e2",
+      "license": "CC-BY-4.0",
+      "triangles": 2988
+    },
+    {
+      "id": "clock-volkova",
+      "file": "clock-volkova.glb",
+      "kind": "clock",
+      "style": "baroque",
+      "size": {
+        "width": 0.814,
+        "height": 2.15,
+        "depth": 0.599
+      },
+      "title": "Clock",
+      "author": "Tatyana Volkova",
+      "source": "https://sketchfab.com/3d-models/clock-6ede129be11e43cea5c279e34a7eddaa",
+      "license": "CC-BY-4.0",
+      "triangles": 3000
+    },
+    {
+      "id": "desk-drago",
+      "file": "desk-drago.glb",
+      "kind": "desk",
+      "style": "baroque",
+      "size": {
+        "width": 2.149,
+        "height": 0.8,
+        "depth": 0.924
+      },
+      "title": "Antique wooden desk",
+      "author": "Lorenzo Drago",
+      "source": "https://sketchfab.com/3d-models/antique-wooden-desk-67cc4558a0e74bb6be61a1af1eb13b66",
+      "license": "CC-BY-4.0",
+      "triangles": 1668
+    },
+    {
+      "id": "desk-mcnerney",
+      "file": "desk-mcnerney.glb",
+      "kind": "desk",
+      "style": "baroque",
+      "size": {
+        "width": 0.993,
+        "height": 0.8,
+        "depth": 0.673
+      },
+      "title": "Antique Desk",
+      "author": "Darren McNerney 3D",
+      "source": "https://sketchfab.com/3d-models/antique-desk-6d826593c6a148c7bf80860fecfb6d95",
+      "license": "CC-BY-4.0",
+      "triangles": 1452
+    },
+    {
+      "id": "secretary-roentgen",
+      "file": "secretary-roentgen.glb",
+      "kind": "secretary",
+      "style": "baroque",
+      "size": {
+        "width": 1.118,
+        "height": 1.3,
+        "depth": 0.683
+      },
+      "title": "Roentgen Rolltop Desk v1.0",
+      "author": "Shika Hudson",
+      "source": "https://sketchfab.com/3d-models/roentgen-rolltop-desk-v10-54c6008aff164f14a31ab7296423ebca",
+      "license": "CC-BY-4.0",
+      "triangles": 2638
+    }
+  ]
+}

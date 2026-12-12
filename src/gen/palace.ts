@@ -65,6 +65,9 @@ export interface PalaceExtra {
   statues?: import('./statues').StatueSlot[];
   /** Mihrabs on the qibla-side walls (Islamic palace; mihrab.ts). */
   mihrabs?: import('./mihrab').Mihrab[];
+  /** Furniture, and what each room is for (palace and Islamic palace; furniture.ts). */
+  furniture?: import('./furniture').FurnitureItem[];
+  roomUses?: import('./furniture').FurnishedRoom[];
 }
 
 export class GenerationError extends Error {}

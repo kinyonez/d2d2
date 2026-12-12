@@ -40,6 +40,10 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
 
   const runs = wallRuns(layout);
   const c = wh.cell;
+  // Furniture standing with its back to a wall: no pilaster behind it.
+  const backs = (extra.furniture ?? [])
+    .filter((it) => it.blocks)
+    .map((it) => ({ back: { x: it.pos.x - (it.face.x * it.d) / 2, z: it.pos.z - (it.face.z * it.d) / 2 }, face: it.face, half: it.w / 2, pos: it.pos }));
 
   for (const run of runs) {
     const { f, len } = wallFrame(run.p, run.q, run.n);
@@ -50,7 +54,17 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
     out.gold.push(wallBox(f, 0, len, 0.94, 1.02, 0, 0.05));
     crown(f, 0, len, ceil);
     if (isRoom) {
-      const ps = len >= 2.4 ? pilasters(f, len, ceil) : [];
+      // Spans of this face with a piece of furniture against it.
+      const hidden: [number, number][] = [];
+      for (const b of backs) {
+        if (b.face.x !== run.n.x || b.face.z !== run.n.z) continue;
+        const off = (b.back.x - run.p.x) * run.n.x + (b.back.z - run.p.z) * run.n.z;
+        if (off < 0 || off > 0.15) continue;
+        const u = (b.pos.x - f.a.x) * f.t.x + (b.pos.z - f.a.z) * f.t.z;
+        if (u + b.half < 0 || u - b.half > len) continue;
+        hidden.push([u - b.half, u + b.half]);
+      }
+      const ps = len >= 2.4 ? pilasters(f, len, ceil, hidden) : [];
       silkPanels(f, len, ceil, ps, SILKS[(run.region * 5 + 3) % SILKS.length]);
     }
   }
@@ -61,9 +75,12 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
     // The wall runs stop at the opening; carry the crown moulding across above it, on the same
     // face and exactly as wide as the opening, so it meets the runs on either side.
     crown(f, 0, len, ceil);
-    out.trim.push(wallBox(f, -0.24, 0, 0, H + 0.24, 0, 0.1));
-    out.trim.push(wallBox(f, len, len + 0.24, 0, H + 0.24, 0, 0.1));
-    out.trim.push(wallBox(f, -0.24, len + 0.24, H, H + 0.24, 0, 0.1));
+    // The architrave laps a little into the opening, over the ends of the skirting and dado rail
+    // (flush ends would show through in slivers).
+    const lap = 0.03;
+    out.trim.push(wallBox(f, -0.24, lap, 0, H + 0.24, 0, 0.1));
+    out.trim.push(wallBox(f, len - lap, len + 0.24, 0, H + 0.24, 0, 0.1));
+    out.trim.push(wallBox(f, -0.24, len + 0.24, H - lap, H + 0.24, 0, 0.1));
     // A small cornice over the door, if the room is tall enough.
     if (ceil - H > 1.2) {
       out.gold.push(wallBox(f, -0.4, len + 0.4, H + 0.34, H + 0.46, 0, 0.2));
@@ -131,11 +148,12 @@ export function buildPalaceDecor(layout: StageLayout): PalaceDecor {
   }
 
   /** Pilasters with a marble base, fluted shaft and gilded capital; returns their positions. */
-  function pilasters(f: WallFrame, len: number, ceil: number): number[] {
+  function pilasters(f: WallFrame, len: number, ceil: number, hidden: [number, number][]): number[] {
     const count = Math.floor((len - 1.2) / 3.2) + 1;
     const at: number[] = [];
     for (let k = 0; k < count; k++) {
       const u = len / 2 + (k - (count - 1) / 2) * 3.2;
+      if (hidden.some(([a, b]) => u + 0.4 > a && u - 0.4 < b)) continue;
       at.push(u);
       out.skirting.push(wallBox(f, u - 0.34, u + 0.34, 0, 0.36, 0, 0.22));
       out.trim.push(wallBox(f, u - 0.25, u + 0.25, 0.36, ceil - 0.72, 0, 0.13));
@@ -189,7 +207,7 @@ export function wallRuns(layout: StageLayout): WallRun[] {
           });
           start = -1;
         }
-        if (on && start < 0) (start = b), (reg = r);
+        if (on && start < 0) ((start = b), (reg = r));
       }
     }
   }
