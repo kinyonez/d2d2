@@ -144,6 +144,9 @@ const pupils0 = ellipsoid([EYE[0] + 0.001, EYE[1], EYE[2] + 0.0088], [0.0022, 0.
 // The source's tail is thick and has too few rings to bend; cut it off behind the rump and loft
 // a slender tail in its place (tailTube below).
 const TAIL_CUT = -0.213;
+/** The new tail: segments round its rings, and the height of its axis. */
+const TAIL_RING = 10;
+const TAIL_Y = 0.283;
 /** The tail leaves the rump between y ≈ 0.25 and 0.31; the thighs behind the cut are below that. */
 const TAIL_CUT_ABOVE = 0.252;
 /** Depth of the fur added over the source (a little: it is already full-bodied). */
@@ -163,9 +166,12 @@ const FUR_DEPTH = 0.002;
   body0.idx = idx;
 }
 const body = await reduce(body0, targetTris);
+/** The open loop the tail cut leaves on the rump (body vertex indices). */
+let stump: number[] = [];
+/** The first vertex of the new tail. */
+let tailFrom = 0;
 {
-  // Close the stump the cut leaves, under the new tail's root: a fan from its centre over the open
-  // edges (each taken against its triangle's winding, so the cap faces out).
+  // The stump the cut leaves.
   const count = new Map<string, number>();
   const dir: [number, number][] = [];
   for (let t = 0; t < body.idx.length; t += 3)
@@ -176,22 +182,47 @@ const body = await reduce(body0, targetTris);
       count.set(key, (count.get(key) ?? 0) + 1);
       dir.push([a, b]);
     }
-  const atStump = (i: number) => body.pos[i * 3 + 1] > TAIL_CUT_ABOVE && body.pos[i * 3 + 2] < TAIL_CUT + 0.03;
-  const rim = dir.filter(([a, b]) => count.get(a < b ? `${a}_${b}` : `${b}_${a}`) === 1 && atStump(a) && atStump(b));
-  if (rim.length) {
-    const c = [0, 0, 0];
-    for (const [a] of rim) for (let k = 0; k < 3; k++) c[k] += body.pos[a * 3 + k] / rim.length;
-    const ci = body.pos.length / 3;
-    // A shallow cone rather than a flat lid, so the stump tapers into the tail's root.
-    body.pos.push(c[0], c[1], c[2] - 0.016);
-    for (const [a, b] of rim) body.idx.push(b, a, ci);
-  }
+  // Every open edge is the cut's (the source is closed): walked into a loop, joined to the tail.
+  const next = new Map<number, number>();
+  for (const [a, b] of dir) if (count.get(a < b ? `${a}_${b}` : `${b}_${a}`) === 1) next.set(b, a);
+  const loop: number[] = [];
+  for (let v = next.keys().next().value; v !== undefined && !loop.includes(v); v = next.get(v)) loop.push(v);
+  if (loop.length !== next.size) throw new Error(`the tail cut left ${next.size} open edges, not one loop`);
+  stump = loop;
 }
 {
   // Fur everywhere but round the eyes.
   inflate(body, FUR_DEPTH, EYE);
 }
-append(body, tailTube());
+{
+  // The tail, its root a little behind the stump, joined to it so the root bends with the tail.
+  let back = 0;
+  for (const v of stump) back = Math.min(back, body.pos[v * 3 + 2]);
+  tailFrom = body.pos.length / 3;
+  const ring = tailFrom;
+  append(body, tailTube(back - 0.012));
+  stitch(body, stump, ring);
+  // The fur must come out closed and facing out.
+  const n = new Map<string, number>();
+  let vol = 0;
+  for (let t = 0; t < body.idx.length; t += 3) {
+    const [i, j, k] = [body.idx[t], body.idx[t + 1], body.idx[t + 2]];
+    for (const [a, b] of [[i, j], [j, k], [k, i]]) n.set(a < b ? `${a}_${b}` : `${b}_${a}`, (n.get(a < b ? `${a}_${b}` : `${b}_${a}`) ?? 0) + 1);
+    const [p, q, r] = [i, j, k].map((v) => body.pos.slice(v * 3, v * 3 + 3));
+    vol += (p[0] * (q[1] * r[2] - q[2] * r[1]) + p[1] * (q[2] * r[0] - q[0] * r[2]) + p[2] * (q[0] * r[1] - q[1] * r[0])) / 6;
+  }
+  const open = [...n.values()].filter((c) => c !== 2).length;
+  // Consistently wound: every edge used once each way.
+  const directed = new Set<string>();
+  let twisted = 0;
+  for (let t = 0; t < body.idx.length; t += 3)
+    for (let e = 0; e < 3; e++) {
+      const key = `${body.idx[t + e]}_${body.idx[t + ((e + 1) % 3)]}`;
+      if (directed.has(key)) twisted++;
+      directed.add(key);
+    }
+  console.log(`fur: ${open} open or shared edges, ${twisted} wound the wrong way, volume ${vol.toFixed(5)}`);
+}
 const eyes = eyes0;
 const pupils = pupils0;
 console.log(`body ${body0.idx.length / 3} → ${body.idx.length / 3} tris (${body.pos.length / 3} verts); eyes ${eyes.idx.length / 3}, pupils ${pupils.idx.length / 3}`);
@@ -256,7 +287,7 @@ for (const j of joints) {
 
 // ---------------------------------------------------------------- 3. skin
 
-const weights = skinWeights(body.pos, body.idx, joints);
+const weights = skinWeights(body.pos, body.idx, joints, tailFrom);
 const N = body.pos.length / 3;
 const jIdx = new Uint16Array(N * 4);
 const jW = new Float32Array(N * 4);
@@ -319,7 +350,7 @@ console.log(`→ ${join(OUT_DIR, 'cat.glb')}: ${joints.length} joints`);
  * pelvis...), gets weights from its distance to that region's bone segments, and the weights are
  * then smoothed over the mesh's edges so they blend across joints.
  */
-function skinWeights(pos: number[], idx: number[], js: JointDef[]): Map<number, number>[] {
+function skinWeights(pos: number[], idx: number[], js: JointDef[], tailFrom: number): Map<number, number>[] {
   const n = pos.length / 3;
   // Bone segments: from a joint to each child (a leaf joint gets a short stub along its parent's direction).
   interface Seg {
@@ -365,7 +396,10 @@ function skinWeights(pos: number[], idx: number[], js: JointDef[]): Map<number, 
     const flank = fore ? Math.max(0, elbowZ - 0.01 - p[2]) : Math.max(0, p[2] - kneeZ - 0.015);
     return dist(p, s) + Math.max(0, 0.04 - Math.abs(p[0])) * 2.5 + flank * 1.5;
   };
-  const allowed = (p: V3, s: Seg) => {
+  const allowed = (p: V3, s: Seg, v: number) => {
+    // Only the new tail goes with the tail bones; the rump stays on the trunk (the smoothing below
+    // blends the join), or it would turn with the tail and tear open round its root.
+    if (s.region === 'tail' && v < tailFrom) return false;
     const side = s.region.endsWith('L') ? 1 : s.region.endsWith('R') ? -1 : 0;
     if (side && p[0] * side < -0.004) return false;
     return true;
@@ -376,14 +410,14 @@ function skinWeights(pos: number[], idx: number[], js: JointDef[]): Map<number, 
     let best: Seg | null = null;
     let bd = Infinity;
     for (const s of segs) {
-      if (!allowed(p, s)) continue;
+      if (!allowed(p, s, v)) continue;
       const d = pick(p, s);
       if (d < bd) (bd = d), (best = s);
     }
     const m = new Map<number, number>();
     // Within the region: inverse-distance weights over its bones (near bones dominate).
     for (const s of segs) {
-      if (s.region !== best!.region || !allowed(p, s)) continue;
+      if (s.region !== best!.region || !allowed(p, s, v)) continue;
       const d = pick(p, s);
       const x = 1 / Math.max(1e-4, d - bd + 0.004) ** 3;
       m.set(s.joint, Math.max(m.get(s.joint) ?? 0, x));
@@ -483,19 +517,22 @@ function append(g: { pos: number[]; idx: number[] }, h: { pos: number[]; idx: nu
 }
 
 /** A tapering tube from inside the rump straight back (the bind pose), with a rounded tip. */
-function tailTube(): { pos: number[]; idx: number[] } {
-  const start = -0.19;
-  const len = 0.3;
-  const y0 = 0.283;
-  const n = 10;
-  const rings = 26;
+/**
+ * A tapering tube from the rump straight back (the bind pose), with a rounded tip and its root ring
+ * left open, to be stitched to the stump (stitch below). Its tip stays at z ≈ -0.49.
+ */
+function tailTube(start: number): { pos: number[]; idx: number[] } {
+  const len = 0.49 + start;
+  const y0 = TAIL_Y;
+  const n = TAIL_RING;
+  const rings = 24;
   const pos: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i < rings; i++) {
     const t = i / (rings - 1);
     // Slender (as before), widening at the root into the full-bodied rump's stump.
     const root = Math.max(0, 1 - t / 0.3) ** 2;
-    const r = (0.016 - 0.007 * t + 0.012 * root) * (i === rings - 1 ? 0.5 : i === rings - 2 ? 0.85 : 1);
+    const r = (0.016 - 0.007 * t + 0.01 * root) * (i === rings - 1 ? 0.5 : i === rings - 2 ? 0.85 : 1);
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
       pos.push(Math.cos(a) * r, y0 + Math.sin(a) * r * 0.95, start - t * len);
@@ -508,15 +545,60 @@ function tailTube(): { pos: number[]; idx: number[] } {
       const c = (i + 1) * n + k;
       const d = (i + 1) * n + ((k + 1) % n);
       // Outward-facing (counter-clockwise seen from outside, the tube running along -z).
-      idx.push(a, b, c, b, d, c);
+      idx.push(a, c, b, b, c, d);
     }
   const tip = pos.length / 3;
   pos.push(0, y0, start - len - 0.004);
-  const cap = pos.length / 3;
-  pos.push(0, y0, start + 0.004);
-  for (let k = 0; k < n; k++) {
-    idx.push((rings - 1) * n + k, (rings - 1) * n + ((k + 1) % n), tip);
-    idx.push(((k + 1) % n), k, cap);
-  }
+  for (let k = 0; k < n; k++) idx.push((rings - 1) * n + ((k + 1) % n), (rings - 1) * n + k, tip);
   return { pos, idx };
+}
+
+/**
+ * Join the stump's open loop to the tail's root ring (vertex `ring` onwards, TAIL_RING of them) with
+ * a band of triangles, both walked round the tail's axis by angle.
+ */
+function stitch(g: { pos: number[]; idx: number[] }, loop: number[], ring: number) {
+  const ang = (i: number) => {
+    const a = Math.atan2(g.pos[i * 3 + 1] - TAIL_Y, g.pos[i * 3]);
+    return a < 0 ? a + Math.PI * 2 : a;
+  };
+  // The stump's loop in its own order (it need not be star-shaped round the axis), turned to run
+  // anticlockwise and to start at its smallest angle, like the ring.
+  let area = 0;
+  for (let k = 0; k < loop.length; k++) {
+    const [p, q] = [loop[k], loop[(k + 1) % loop.length]];
+    area += g.pos[p * 3] * (g.pos[q * 3 + 1] - TAIL_Y) - g.pos[q * 3] * (g.pos[p * 3 + 1] - TAIL_Y);
+  }
+  const ordered = area < 0 ? [...loop].reverse() : [...loop];
+  const first = ordered.reduce((m, v, k) => (ang(v) < ang(ordered[m]) ? k : m), 0);
+  const A = [...ordered.slice(first), ...ordered.slice(0, first)];
+  const B = Array.from({ length: TAIL_RING }, (_, k) => ring + k);
+  // The loop runs against its triangles' edges, so a band triangle taking a loop edge in the loop's
+  // direction faces the same way as the surface it joins; reversed above, every triangle is flipped.
+  const flip = area < 0;
+  const tri = (a: number, b: number, c: number) => (flip ? g.idx.push(b, a, c) : g.idx.push(a, b, c));
+  // Angles along A, unwrapped so they keep rising.
+  const angA: number[] = [];
+  for (const v of A) {
+    let x = ang(v);
+    while (angA.length && x < angA[angA.length - 1] - Math.PI) x += Math.PI * 2;
+    angA.push(x);
+  }
+  const angB = B.map(ang);
+  // Zip the two rings, always advancing the one whose next vertex comes first.
+  let i = 0;
+  let j = 0;
+  while (i < A.length || j < B.length) {
+    const ai = A[i % A.length];
+    const bj = B[j % B.length];
+    const na = i < A.length ? (i + 1 < A.length ? angA[i + 1] : angA[0] + Math.PI * 2) : Infinity;
+    const nb = j < B.length ? (j + 1 < B.length ? angB[j + 1] : angB[0] + Math.PI * 2) : Infinity;
+    if (na <= nb) {
+      tri(ai, A[(i + 1) % A.length], bj);
+      i++;
+    } else {
+      tri(ai, B[(j + 1) % B.length], bj);
+      j++;
+    }
+  }
 }
