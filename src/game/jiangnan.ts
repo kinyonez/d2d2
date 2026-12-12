@@ -17,6 +17,9 @@ export const FLOOR = 3.2;
 const SETBACK = 0.7;
 const OVER = 0.45;
 const PITCH = 0.55;
+/** Pent roofs: fall per metre out from the wall, and the tiles' thickness. */
+const PENT_PITCH = 0.5;
+const PENT_THICK = 0.12;
 /** A band is at most this deep across the ridge. */
 const MAX_BAND = 8.5;
 
@@ -89,6 +92,31 @@ function strip(ax: Vec2, n: Vec2, c0: number, c1: number, mid: number, half: num
 function grow(poly: P.Polygon, d: number): P.MultiPolygon {
   const rings = poly.map((r) => P.bufferPolyline(r.map(([x, z]) => ({ x, z })), 2 * d));
   return P.union(poly, ...rings);
+}
+
+/**
+ * A tiled sheet with a body: the multipolygon lifted by y(x, z) on top, again `t` below it, and
+ * its edges closed between the two (the tiles' thickness seen at the eaves and the ends).
+ */
+function slab(mp: P.MultiPolygon, y: (x: number, z: number) => number, t: number): THREE.BufferGeometry[] {
+  const out = [...lifted(mp, y), ...lifted(mp, (x, z) => y(x, z) - t)];
+  const pos: number[] = [];
+  for (const poly of mp)
+    for (const ring of poly)
+      for (let i = 0; i + 1 < ring.length; i++) {
+        const [ax, az] = ring[i];
+        const [bx, bz] = ring[i + 1];
+        const ya = y(ax, az);
+        const yb = y(bx, bz);
+        pos.push(ax, ya, az, bx, ya - t + (yb - ya), bz, bx, yb, bz, ax, ya, az, ax, ya - t, az, bx, yb - t, bz);
+      }
+  if (pos.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    out.push(g);
+  }
+  return out;
 }
 
 /** A flat multipolygon triangulated, every vertex lifted by y(x, z). */
@@ -253,12 +281,43 @@ export function buildHouse(house: number, poly: P.Polygon, height: number, color
           }
         }
       }
-      // Pent roof along each eaves side where the upper storey stands back.
+      // Pent roof along each eaves side where the upper storey stands back: a tiled slab with a roll
+      // of tile ends along its eave, the ground-floor walls carried up to meet its underside.
       if (s > 0) {
         const reach = grow(piece, OVER);
         const yTop = FLOOR + 0.55;
-        out.roof.push(...lifted(P.intersection(reach, strip(ax, n, c0 - OVER, e0, mid, halfLen)), (x, z) => yTop - (e0 - (x * n.x + z * n.z)) * 0.5));
-        out.roof.push(...lifted(P.intersection(reach, strip(ax, n, e1, c1 + OVER, mid, halfLen)), (x, z) => yTop - (x * n.x + z * n.z - e1) * 0.5));
+        for (const side of [-1, 1]) {
+          // Distance out from the upper wall, and the slope falling away from it.
+          const wall = side < 0 ? e0 : e1;
+          const out1 = (x: number, z: number) => (wall - (x * n.x + z * n.z)) * -side;
+          const y = (x: number, z: number) => yTop - out1(x, z) * PENT_PITCH;
+          const sheet = P.intersection(reach, side < 0 ? strip(ax, n, c0 - OVER, e0, mid, halfLen) : strip(ax, n, e1, c1 + OVER, mid, halfLen));
+          out.roof.push(...slab(sheet, y, PENT_THICK));
+          // Tile ends: a roll along the eave line, as long as the sheet is there.
+          const eave = side < 0 ? c0 - OVER : c1 + OVER;
+          const lip = P.intersection(sheet, strip(ax, n, eave - 0.06 * side - 0.03, eave - 0.06 * side + 0.03, mid, halfLen));
+          for (const seg of lip) {
+            const [r0, r1] = P.project([seg], ax.x, ax.z);
+            if (r1 - r0 < 0.3) continue;
+            const c = { x: ax.x * ((r0 + r1) / 2) + n.x * eave, z: ax.z * ((r0 + r1) / 2) + n.z * eave };
+            const yl = yTop - (s + OVER) * PENT_PITCH - PENT_THICK / 2;
+            const roll = new THREE.CylinderGeometry(0.075, 0.075, r1 - r0, 6);
+            roll.rotateZ(Math.PI / 2);
+            roll.rotateY(-Math.atan2(ax.z, ax.x));
+            roll.translate(c.x, yl, c.z);
+            out.roof.push(roll);
+          }
+          // The ground floor's walls under the slab, up to its underside (no gap at the wall head).
+          for (const under of P.intersection(piece, side < 0 ? strip(ax, n, c0 - 1, e0, mid, halfLen) : strip(ax, n, e1, c1 + 1, mid, halfLen))) {
+            const ring = under[0];
+            for (let i = 0; i + 1 < ring.length; i++) {
+              const p = { x: ring[i][0], z: ring[i][1] };
+              const q = { x: ring[i + 1][0], z: ring[i + 1][1] };
+              const g = infill(p, q, FLOOR, (v) => y(v.x, v.z) - PENT_THICK + 0.01, []);
+              if (g) out.gables.push({ geo: g, color });
+            }
+          }
+        }
       }
     }
   }

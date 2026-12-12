@@ -128,14 +128,14 @@ export function buildFacades(
       for (let u = 0.3; u < len - 0.1; u += 0.6) wood.push(wallBox(f, u - 0.07, u + 0.07, base - 0.16, base, -0.4, 0.04));
     } else if (o.flush) {
       // A Jiangnan upper storey flush with the street wall: a small eave at the floor line.
-      eaves.push(wallBox(f, -0.3, len + 0.3, base - 0.1, base, 0, 0.75, 0.45));
+      tiledEave(f, len, base);
     }
     // Floor lines.
     for (let k = k0 + 1; k < k1; k++) {
       const y = k * FLOOR;
       if (style === 'venice') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.1, y + 0.06, 0, 0.12));
       if (style === 'levant') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.06, y + 0.06, 0, 0.08));
-      if (style === 'chinese') eaves.push(wallBox(f, -0.3, len + 0.3, y - 0.1, y, 0, 0.75, 0.45));
+      if (style === 'chinese') tiledEave(f, len, y);
     }
     if (style === 'chinese' && base > 0 && o.timber) {
       // A timber upper storey: plank wall, a continuous run of lattice windows, a rail below them.
@@ -221,9 +221,28 @@ export function buildFacades(
           trim.push(wallBox(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 - 0.3, y0 - 0.12, 0, 0.7));
           for (let x = u - w / 2 - 0.42; x <= u + w / 2 + 0.42; x += 0.16) trim.push(wallBox(f, x - 0.03, x + 0.03, y0 - 0.12, y0 + 0.62, 0.58, 0.64));
           trim.push(wallBox(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 + 0.62, y0 + 0.72, 0.52, 0.7));
+          // Its two ends, back to the wall: balusters, a corner post and a rail each side.
+          for (const e of [-1, 1]) {
+            const x = u + e * (w / 2 + 0.44);
+            for (let d = 0.1; d < 0.5; d += 0.16) trim.push(wallBox(f, x - 0.03, x + 0.03, y0 - 0.12, y0 + 0.62, d - 0.03, d + 0.03));
+            trim.push(wallBox(f, x - 0.06, x + 0.06, y0 - 0.12, y0 + 0.72, 0.52, 0.66));
+            trim.push(wallBox(f, x - 0.06, x + 0.06, y0 + 0.62, y0 + 0.72, 0, 0.6));
+          }
         }
       }
     });
+
+    /** A small Jiangnan eave hung on the wall at y: a tiled slab with a body, a roll of tile ends at its lip. */
+    function tiledEave(f: WallFrame, len: number, y: number) {
+      const depth = 0.75;
+      const tilt = 0.45;
+      const thick = 0.14;
+      eaves.push(wallBox(f, -0.3, len + 0.3, y - thick, y, 0, depth, tilt));
+      // The lip: where the slab's outer edge hangs once tilted.
+      const ly = y - Math.sin(tilt) * depth - thick / 2;
+      const ld = Math.cos(tilt) * depth;
+      eaves.push(wallBox(f, -0.3, len + 0.3, ly - 0.08, ly + 0.06, ld - 0.13, ld + 0.02));
+    }
 
     function window(f: WallFrame, u: number, y0: number, w: number, h: number, pointedHead: boolean, withShutters: boolean) {
       if (style === 'venice') {
