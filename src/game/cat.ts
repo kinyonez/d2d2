@@ -279,11 +279,12 @@ export class CatModel {
     for (const s of ['R', 'L']) this.legs.push(chain(['femur', 'tibia', 'tarsus', 'toeH'].map((n) => n + s), false));
     for (let i = 1; i <= 6; i++) this.tail.push(this.bone[`tail${i}`]);
 
-    // The tongue, out of the mouth when lapping.
+    // The tongue, out of the mouth when lapping: rooted just inside the lips, between the nose
+    // (head space y -0.010, z 0.080) and the chin (y -0.026, z 0.072).
     const tg = new THREE.BoxGeometry(0.012, 0.003, 0.024).translate(0, 0, 0.012);
     this.geometries.push(tg);
     this.tongue = new THREE.Mesh(tg, this.mat(new THREE.MeshLambertMaterial({ color: 0xc06a78 })));
-    this.tongue.position.set(0, -0.04, 0.072);
+    this.tongue.position.set(0, -0.019, 0.066);
     this.tongue.visible = false;
     this.bone.head.add(this.tongue);
     this.pose(STAND);

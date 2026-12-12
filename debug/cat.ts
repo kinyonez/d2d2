@@ -5,6 +5,7 @@
 //   ?chase=3.1      the chase gait at that speed (m/s): frames every ?dt seconds, side view
 //                   (?chase=0&sitting=1: sitting while waiting)
 //   ?light=1        grey fur, to see the form
+//   ?head=1         aim at the head; ?head=mouth at the mouth (with a small ?dist for a close-up)
 import * as THREE from 'three';
 import { CatModel, loadCatAsset } from '../src/game/cat';
 import { CatResting, POSES } from '../src/game/catRest';
@@ -54,6 +55,7 @@ function makeScene(pose: CatPose) {
   const spot: CatSpot = { pose, pos: { x: 0, z: 0 }, y: s.y, heading: 0, water: pose === 'drink' ? Math.PI / 2 : undefined, turn: pose === 'sit' ? 1.75 : undefined };
   lighten(model.root);
   const cat = new CatResting(model, spot, seeded(7));
+  if (q.get('head')) head = (model as unknown as { bone: Record<string, THREE.Bone> }).bone.head;
   return { scene, cat, model, y: s.y };
 }
 
@@ -90,12 +92,19 @@ const VIEWS: [number, number][] = q.get('views') ? JSON.parse(q.get('views')!) :
   [Math.PI / 2, 1.3],
 ];
 
+let head: THREE.Object3D | null = null;
 function shoot(scene: THREE.Scene, y: number, view: [number, number], col: number, row: number, dist = 1.3) {
   const [az, el] = view;
   const at = Number(q.get('at') ?? 0.22);
   const ax = Number(q.get('atz') ?? 0);
-  camera.position.set(Math.sin(az) * Math.cos(el) * dist, y + at + 0.03 + Math.sin(el) * dist, ax + Math.cos(az) * Math.cos(el) * dist);
-  camera.lookAt(0, y + at, ax);
+  const target = new THREE.Vector3(0, y + at, ax);
+  if (head) {
+    scene.updateMatrixWorld(true);
+    if (q.get('head') === 'mouth') target.copy(head.localToWorld(new THREE.Vector3(0, -0.02, 0.07)));
+    else head.getWorldPosition(target);
+  }
+  camera.position.set(target.x + Math.sin(az) * Math.cos(el) * dist, target.y + 0.03 + Math.sin(el) * dist, target.z + Math.cos(az) * Math.cos(el) * dist);
+  camera.lookAt(target);
   const x = col * cell;
   const yy = (rows - 1 - row) * cell;
   renderer.setViewport(x, yy, cell, cell);
