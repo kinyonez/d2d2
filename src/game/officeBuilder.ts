@@ -181,6 +181,8 @@ export function buildOffice(layout: StageLayout): BuiltLevel {
   const carpet = textured(new THREE.MeshLambertMaterial({ color: pal.carpet }), { map: track(carpetTex(layout.seed)), size: 0.8 });
   batch.add(carpet, new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(W / 2, 0, D / 2));
   const ceil = textured(new THREE.MeshLambertMaterial({ color: 0xf0eee8, emissive: 0x8c8c88 }), { map: track(ceilingTex()), size: 2.4 });
+  // Left as one polygon: split into tiles, the affine warp bends the grid lines into waves.
+  ceil.userData.ps1Whole = true;
   batch.add(ceil, new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2).translate(W / 2, H, D / 2));
   // Fluorescent troffers: 1.2 × 0.6 m on a 2.4 m grid, over the aisles and the cubicles alike.
   for (let x = OFFICE_WALL + 1.2; x < W - OFFICE_WALL - 0.6; x += 2.4)
