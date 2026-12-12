@@ -192,30 +192,43 @@ const SIDES = [
  */
 export function reachableFor(g: Grid<Uint8Array>, r: number, from: { x: number; z: number }, div = 10): Uint8Array {
   const step = g.cell / div;
-  const fw = g.w * div + 1;
-  const fh = g.h * div + 1;
-  const n = g.w * g.h;
-  const blocked = (cx: number, cz: number) => !g.inside(cx, cz) || !g.data[g.idx(cx, cz)];
+  const W = g.w;
+  const Hh = g.h;
+  const fw = W * div + 1;
+  const fh = Hh * div + 1;
+  const n = W * Hh;
+  const cell = g.cell;
+  const r2 = r * r;
+  // Blocked cells with a one-cell border of blocked round the grid (outside counts as wall).
+  const PW = W + 2;
+  const B = new Uint8Array(PW * (Hh + 2)).fill(1);
+  for (let cz = 0; cz < Hh; cz++) for (let cx = 0; cx < W; cx++) if (g.data[cz * W + cx]) B[(cz + 1) * PW + cx + 1] = 0;
   // Cells with no blocked cell round them: every centre in them (edges included) fits.
   const clear = new Uint8Array(n);
-  for (let cz = 0; cz < g.h; cz++)
-    for (let cx = 0; cx < g.w; cx++) {
-      let ok = true;
-      for (let z = cz - 1; ok && z <= cz + 1; z++) for (let x = cx - 1; ok && x <= cx + 1; x++) if (blocked(x, z)) ok = false;
-      if (ok) clear[g.idx(cx, cz)] = 1;
+  for (let cz = 0; cz < Hh; cz++)
+    for (let cx = 0; cx < W; cx++) {
+      const b = (cz + 1) * PW + cx + 1;
+      if (B[b - PW - 1] | B[b - PW] | B[b - PW + 1] | B[b - 1] | B[b] | B[b + 1] | B[b + PW - 1] | B[b + PW] | B[b + PW + 1]) continue;
+      clear[cz * W + cx] = 1;
     }
   const fits = (i: number, j: number) => {
     const x = i * step;
     const z = j * step;
     const ci = Math.floor(i / div);
     const cj = Math.floor(j / div);
-    for (let cz = cj - 1; cz <= cj + 1; cz++)
+    for (let cz = cj - 1; cz <= cj + 1; cz++) {
+      if (cz < -1 || cz > Hh) continue;
+      const row = (cz + 1) * PW + 1;
+      const z0 = cz * cell;
+      const dz = z < z0 ? z - z0 : z > z0 + cell ? z - z0 - cell : 0;
+      if (dz * dz >= r2) continue;
       for (let cx = ci - 1; cx <= ci + 1; cx++) {
-        if (!blocked(cx, cz)) continue;
-        const dx = x - Math.max(cx * g.cell, Math.min(x, (cx + 1) * g.cell));
-        const dz = z - Math.max(cz * g.cell, Math.min(z, (cz + 1) * g.cell));
-        if (dx * dx + dz * dz < r * r) return false;
+        if (cx < -1 || cx > W || !B[row + cx]) continue;
+        const x0 = cx * cell;
+        const dx = x < x0 ? x - x0 : x > x0 + cell ? x - x0 - cell : 0;
+        if (dx * dx + dz * dz < r2) return false;
       }
+    }
     return true;
   };
   /** A clear cell the lattice point lies in or on the edge of, else -1. */
@@ -225,12 +238,16 @@ export function reachableFor(g: Grid<Uint8Array>, r: number, from: { x: number; 
     const zs = j % div ? 0 : 1;
     const xs = i % div ? 0 : 1;
     for (let cz = cj - zs; cz <= cj; cz++)
-      for (let cx = ci - xs; cx <= ci; cx++) if (cx >= 0 && cz >= 0 && cx < g.w && cz < g.h && clear[cz * g.w + cx]) return cz * g.w + cx;
+      for (let cx = ci - xs; cx <= ci; cx++) if (cx >= 0 && cz >= 0 && cx < W && cz < Hh && clear[cz * W + cx]) return cz * W + cx;
     return -1;
   };
-  // Nodes: a clear cell (id < n) or a lattice point (n + its index).
+  // Nodes: a clear cell (id < n) or a lattice point (n + its index). Lattice points seen are stamped
+  // in a buffer kept between calls (the lattice is large, and only its points near walls are used).
   const seenCell = new Uint8Array(n);
-  const seenPoint = new Uint8Array(fw * fh);
+  if (latticeSeen.length < fw * fh) latticeSeen = new Uint32Array(fw * fh);
+  if (++latticeStamp === 0xffffffff) (latticeSeen.fill(0), (latticeStamp = 1));
+  const seenPoint = latticeSeen;
+  const stamp = latticeStamp;
   const out = new Uint8Array(n);
   const stack: number[] = [];
   const visit = (i: number, j: number) => {
@@ -241,8 +258,8 @@ export function reachableFor(g: Grid<Uint8Array>, r: number, from: { x: number; 
       return;
     }
     const k = j * fw + i;
-    if (seenPoint[k]) return;
-    seenPoint[k] = 1;
+    if (seenPoint[k] === stamp) return;
+    seenPoint[k] = stamp;
     if (fits(i, j)) stack.push(n + k);
   };
   // Start from the fitting point nearest `from`.
@@ -259,26 +276,20 @@ export function reachableFor(g: Grid<Uint8Array>, r: number, from: { x: number; 
     }
   if (bi < 0) return out;
   visit(bi, bj);
-  const around = (i: number, j: number) => {
-    visit(i + 1, j);
-    visit(i - 1, j);
-    visit(i, j + 1);
-    visit(i, j - 1);
-  };
   while (stack.length) {
     const id = stack.pop()!;
     if (id < n) {
       // A clear cell: on into a clear neighbour whole, else out from each point of that side.
       out[id] = 1;
-      const cx = id % g.w;
-      const cz = (id - cx) / g.w;
+      const cx = id % W;
+      const cz = (id - cx) / W;
       const i0 = cx * div;
       const j0 = cz * div;
       for (const [dx, dz] of SIDES) {
         const nx = cx + dx;
         const nz = cz + dz;
-        if (nx >= 0 && nz >= 0 && nx < g.w && nz < g.h && clear[nz * g.w + nx]) {
-          const c = nz * g.w + nx;
+        if (nx >= 0 && nz >= 0 && nx < W && nz < Hh && clear[nz * W + nx]) {
+          const c = nz * W + nx;
           if (!seenCell[c]) (seenCell[c] = 1), stack.push(c);
           continue;
         }
@@ -295,8 +306,15 @@ export function reachableFor(g: Grid<Uint8Array>, r: number, from: { x: number; 
     const ci = Math.floor(i / div);
     const cj = Math.floor(j / div);
     for (let cz = cj - (j % div ? 0 : 1); cz <= cj; cz++)
-      for (let cx = ci - (i % div ? 0 : 1); cx <= ci; cx++) if (!blocked(cx, cz)) out[cz * g.w + cx] = 1;
-    around(i, j);
+      for (let cx = ci - (i % div ? 0 : 1); cx <= ci; cx++) if (cx >= 0 && cz >= 0 && cx < W && cz < Hh && g.data[cz * W + cx]) out[cz * W + cx] = 1;
+    visit(i + 1, j);
+    visit(i - 1, j);
+    visit(i, j + 1);
+    visit(i, j - 1);
   }
   return out;
 }
+
+/** reachableFor's record of lattice points seen, by stamp (one per call), kept between calls. */
+let latticeSeen = new Uint32Array(0);
+let latticeStamp = 0;
