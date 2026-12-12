@@ -123,7 +123,7 @@ if (chase !== null) {
   for (let t = 0; t < T; t += 1 / 60) model.animate(1 / 60, Number(chase), sitting, look);
   for (let f = 0; f < 10; f++) {
     for (let t = 0; t < dt; t += 1 / 60) model.animate(1 / 60, Number(chase), sitting, look);
-    shoot(scene, 0, f < 5 ? [Math.PI / 2, 0.05] : [0.7, 0.3], f % 5, Math.floor(f / 5), DIST);
+    shoot(scene, 0, f < 5 ? [Math.PI / 2, 0.05] : q.get('views') ? VIEWS[0] : [0.7, 0.3], f % 5, Math.floor(f / 5), DIST);
   }
 } else if (!seq) {
   poses.forEach((pose, row) => {
