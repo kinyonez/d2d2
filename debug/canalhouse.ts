@@ -11,12 +11,16 @@ const q = new URLSearchParams(location.search);
 const style = (q.get('style') ?? 'chinese') as CanalStyle;
 const seed = Number(q.get('seed') ?? 1);
 // A row of houses along z = 0, the street on +z: Jiangnan two-storey (setback and flush), one storey, Venetian three-storey.
-const lots: { poly: P.Polygon; height: number }[] = [
-  { poly: P.rect(-14, -8, -6, 0), height: 6.4 },
-  { poly: P.rect(-6, -4, 0, 0), height: 6.4 },
-  { poly: P.rect(0, -7, 7, 0), height: 3.2 },
-  { poly: P.rect(7, -9, 16, 0), height: 9.6 },
-];
+// &widths=a,b,c,d resizes the four lots (left to right from x = -14), for awkward wall lengths.
+const widths = (q.get('widths') ?? '8,6,7,9').split(',').map(Number);
+const lotHeights = [6.4, 6.4, 3.2, 9.6];
+const depths = [8, 4, 7, 9];
+let x0 = -14;
+const lots: { poly: P.Polygon; height: number }[] = widths.map((w, i) => {
+  const l = { poly: P.rect(x0, -depths[i % 4], x0 + w, 0), height: lotHeights[i % 4] };
+  x0 += w;
+  return l;
+});
 const heights = new Grid(80, 60, 0.5, -20, -20, new Float32Array(80 * 60));
 for (let cz = 0; cz < heights.h; cz++)
   for (let cx = 0; cx < heights.w; cx++) {
