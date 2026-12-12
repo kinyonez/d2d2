@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- The door of the title screen's ENTER.EXE icon, outlined for dark tabs. -->
+  <rect x="2" y="0" width="12" height="16" fill="#202020" />
+  <rect x="3" y="1" width="10" height="15" fill="#808080" />
+  <rect x="4" y="2" width="8" height="14" fill="#c08040" />
+  <rect x="5" y="3" width="6" height="5" fill="#a06030" />
+  <rect x="5" y="9" width="6" height="6" fill="#a06030" />
+  <rect x="10" y="9" width="1" height="1" fill="#ffff00" />
+  <rect x="1" y="15" width="14" height="1" fill="#404040" />
+</svg>
