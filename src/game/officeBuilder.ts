@@ -226,8 +226,13 @@ export function buildOffice(layout: StageLayout): BuiltLevel {
   for (const { a, b: e } of extra.partitions) {
     const r = { x0: Math.min(a.x, e.x) - T, z0: Math.min(a.z, e.z) - T, x1: Math.max(a.x, e.x) + T, z1: Math.max(a.z, e.z) + T };
     // Fabric panel on a dark base rail, a capped top; posts at the ends.
-    batch.add(fabric, box(r, 0.08, PH - 0.05), pal.panel);
-    if (pal.band !== null) batch.add(fabric, box({ x0: r.x0 - 0.004, z0: r.z0 - 0.004, x1: r.x1 + 0.004, z1: r.z1 + 0.004 }, 0.5, 0.95), pal.band);
+    // A band is its own slice of the panel, flush with it: laid 4 mm proud it z-fought the panel under the vertex snap.
+    if (pal.band === null) batch.add(fabric, box(r, 0.08, PH - 0.05), pal.panel);
+    else {
+      batch.add(fabric, box(r, 0.08, 0.5), pal.panel);
+      batch.add(fabric, box(r, 0.5, 0.95), pal.band);
+      batch.add(fabric, box(r, 0.95, PH - 0.05), pal.panel);
+    }
     batch.add(paint, box({ x0: r.x0 - 0.005, z0: r.z0 - 0.005, x1: r.x1 + 0.005, z1: r.z1 + 0.005 }, 0, 0.08), pal.trim);
     batch.add(paint, box({ x0: r.x0 - 0.012, z0: r.z0 - 0.012, x1: r.x1 + 0.012, z1: r.z1 + 0.012 }, PH - 0.05, PH), pal.trim);
     for (const q of [a, e]) batch.add(paint, box({ x0: q.x - 0.04, z0: q.z - 0.04, x1: q.x + 0.04, z1: q.z + 0.04 }, 0, PH + 0.01), pal.trim);

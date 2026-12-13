@@ -61,7 +61,7 @@ URL パラメータ(デバッグ用):
 - `?style=venice|chinese|levant`: 水路都市の様式を固定 / `?style=tokyo|miami`: ホテルの様式を固定 / `?style=clean|dirty`: スペースポートの様式を固定
 - `?door=<id>`: ドアを固定(例 `ph-large-castle-door`)
 - `?fx=0`: 初代 PS 風の描画(低解像度・頂点スナップ・減色)を切る
-- `?affine=0..1`: テクスチャの歪みの強さ(既定 0.6、酔う場合は下げる)
+- `?affine=0..1`: テクスチャの歪みの強さ(既定 0.2、酔う場合は下げる)
 - `?lines=240`: 低解像度描画の行数
 - `?debug`: シード・座標・fps を表示し、`window.__game` を公開
 
