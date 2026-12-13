@@ -597,11 +597,22 @@ function hallCentre(ctx: Ctx, c: PortCircle, profile: [number, number][], crown:
   const sign = new THREE.Mesh(track(new THREE.CylinderGeometry(signR, signR, y1 - y0, 48, 1, true)), track(new THREE.MeshBasicMaterial({ map: led })));
   sign.position.set(c.c.x, (y0 + y1) / 2, c.c.z);
   group.add(sign);
+  // The inside face shows the same lettering, scrolling the same way: seen from within, the band
+  // runs the other way round, so its texture is mirrored (u -> -u) to read the right way round.
+  const ledInside = track(led.clone());
+  ledInside.repeat.x = -1;
+  ledInside.needsUpdate = true;
+  const inside = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(signR - 0.01, signR - 0.01, y1 - y0, 48, 1, true)),
+    track(new THREE.MeshBasicMaterial({ map: ledInside, side: THREE.BackSide })),
+  );
+  inside.position.copy(sign.position);
+  group.add(inside);
   const speed = 0.012 + (c.id % 3) * 0.004;
   ctx.animated.push((t) => {
     led.offset.x = (t * speed) % 1;
+    ledInside.offset.x = led.offset.x;
   });
-  batch.add(paint, new THREE.CylinderGeometry(signR - 0.05, signR - 0.05, y1 - y0, 32, 1, true).translate(c.c.x, (y0 + y1) / 2, c.c.z), 0x1a1c20);
   for (const y of [y0 - 0.04, y1 + 0.04]) batch.add(paint, new THREE.TorusGeometry(signR + 0.02, 0.06, 4, 48).rotateX(Math.PI / 2).translate(c.c.x, y, c.c.z), 0xf6f7f8);
   const top = heightAt(profile, signR);
   for (let k = 0; k < 3; k++) {
