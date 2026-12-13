@@ -65,6 +65,7 @@ export interface KeySpot {
   pos: Vec2;
   show?: Vec2;
   on: number;
+  headroom?: number;
 }
 
 /**
@@ -106,7 +107,7 @@ export function placeKeysOnSpots(
     }
     if (!ok) continue;
     const parts = rng.shuffle([...KEY_PARTS]);
-    return chosen.map((k, n) => ({ pos: k.pos, ...(k.show ? { show: k.show } : {}), on: k.on, angle: 0, part: parts[n], regionId: k.region }));
+    return chosen.map((k, n) => ({ pos: k.pos, ...(k.show ? { show: k.show } : {}), on: k.on, ...(k.headroom ? { headroom: k.headroom } : {}), angle: 0, part: parts[n], regionId: k.region }));
   }
   throw new GenerationError('keys too close together');
 }

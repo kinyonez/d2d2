@@ -25,6 +25,8 @@ export interface BuiltLevel {
   maxDoorHeight?: number;
   /** The room at the end: the displays' canvases, drawn by the game. */
   screens?: RoomScreens;
+  /** Key parts look lit from below in this colour (hex), so they show in a dark room. */
+  keyUnderlight?: number;
   /** Floor height under a point, matching the drawn ground. */
   groundAt(x: number, z: number): number;
   dispose(): void;

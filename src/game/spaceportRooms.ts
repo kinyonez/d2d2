@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
-import { BAR_R, HELM_R, POD_TIERS, SOFA_R, SOFA_SET, podSpans, sofaCentres, type PortCircle, type PortItem, type SpaceportParams } from '../gen/spaceport';
+import { BAR_LAMP_Y, BAR_R, HELM_R, POD_TIERS, SOFA_R, SOFA_SET, podSpans, sofaCentres, type PortCircle, type PortItem, type SpaceportParams } from '../gen/spaceport';
 import type { Vec2 } from '../gen/types';
 import type { Batch } from './batch';
 
@@ -130,6 +130,9 @@ export function helm(kit: RoomKit, c: PortCircle, it: PortItem) {
   const o = it.c;
   const top = params.dome;
   const PR = 0.42;
+  /** A key part on the consoles within `span` radians of angle a. */
+  const overKey = (a: number, span: number) =>
+    kit.keys.some((k) => Math.hypot(k.x - o.x, k.z - o.z) < HELM_R && angDist(Math.atan2(k.z - o.z, k.x - o.x), a) < span);
   // The column, banded, a blue lit ring near the top.
   batch.add(paint, cyl(o, PR, 0, top, 12), 0x2e3034);
   for (const y of [1.22, 2.85]) batch.add(paint, cyl(o, PR + 0.04, y, y + 0.08, 12), 0x4a4c50);
@@ -195,6 +198,8 @@ export function helm(kit: RoomKit, c: PortCircle, it: PortItem) {
     const a = rng.range(0, TAU);
     const half = (w / 2 + 0.02) / rb;
     if (placed.some((q) => q.layer === layer && angDist(a, q.a) < half + q.half && y0 < q.y1 + 0.03 && y0 + h > q.y0 - 0.03)) continue;
+    // Nothing hung over a key part lying on the consoles (a long one stands a metre tall).
+    if (overKey(a, half + 0.5 / (HELM_R - 0.3))) continue;
     placed.push({ layer, a, half, y0, y1: y0 + h });
     const yaw = a + rng.range(-0.1, 0.1);
     const f = out(yaw);
@@ -206,6 +211,7 @@ export function helm(kit: RoomKit, c: PortCircle, it: PortItem) {
   for (let k = 0; k < 10; k++) {
     const q = rng.pick(placed);
     if (!q) break;
+    if (overKey(q.a, 0.6)) continue;
     const r = q.layer ? 0.95 : PR + 0.1;
     let prev = V(polar(o, r, q.a), q.y0);
     const end = V(polar(o, ri + 0.08, q.a + rng.range(-0.2, 0.2)), 1.2);
@@ -527,7 +533,7 @@ export function bar(kit: RoomKit, c: PortCircle, it: PortItem) {
     }
   }
   // The ring of tubes, hung on rods.
-  const LY = 1.88;
+  const LY = BAR_LAMP_Y;
   const LR = BAR_R - 0.25;
   batch.add(paint, lathe([
     [LR - 0.07, LY],

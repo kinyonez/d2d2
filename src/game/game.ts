@@ -419,13 +419,21 @@ export class Game {
       kind === 'final'
         ? []
         : layout.markers.keys.map((marker) => {
-            const obj = centred(buildPart(design, marker.part));
+            let obj: THREE.Object3D = centred(buildPart(design, marker.part));
             obj.scale.setScalar(2.4);
             const at = marker.show ?? marker.pos;
             // On furniture: its lowest point clear of the top as it bobs (and turns: only about y).
-            const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+            let size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+            // Too tall for the space over it: laid on its side (whichever side is lowest), turning flat.
+            if (marker.headroom !== undefined && size.y + 0.2 > marker.headroom) {
+              if (size.x < size.z) obj.rotation.z = Math.PI / 2;
+              else obj.rotation.x = Math.PI / 2;
+              obj = new THREE.Group().add(obj);
+              size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+            }
             const y = marker.on !== undefined ? marker.on + size.y / 2 + 0.09 : (marker.y ?? KEY_HEIGHT);
             obj.position.set(at.x, level.groundAt(at.x, at.z) + y, at.z);
+            if (level.keyUnderlight !== undefined) underlight(obj, level.keyUnderlight);
             root.add(obj);
             return { marker, obj, collected: false, baseY: obj.position.y };
           });
@@ -977,4 +985,37 @@ export class Game {
 
 function dist(a: Vec2, b: Vec2): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+/**
+ * A key part as if lit from below: over each of its meshes an additive copy, coloured `hex` at the
+ * part's foot and fading to nothing a little over halfway up. (The same vertices, so the copy lies
+ * exactly on the part and turns and bobs with it.)
+ */
+function underlight(part: THREE.Object3D, hex: number) {
+  part.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(part);
+  const y0 = box.min.y;
+  const h = Math.max(1e-3, box.max.y - box.min.y);
+  const c = new THREE.Color(hex);
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const meshes: THREE.Mesh[] = [];
+  part.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  const v = new THREE.Vector3();
+  for (const m of meshes) {
+    const g = m.geometry.clone();
+    const p = g.getAttribute('position');
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const t = Math.max(0, 1 - (v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y - y0) / (h * 0.6));
+      const k = t * t * 0.85;
+      col.set([c.r * k, c.g * k, c.b * k], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const glow = new THREE.Mesh(g, mat);
+    glow.renderOrder = 1;
+    m.add(glow);
+  }
 }

@@ -347,6 +347,7 @@ export function buildSpaceport(layout: StageLayout): BuiltLevel {
     backdrop,
     maxDoorHeight: dirty ? 2.25 : 3.3,
     groundAt: () => 0,
+    ...(dirty ? { keyUnderlight: 0xffb860 } : {}),
     update(time: number) {
       for (const f of ctx.animated) f(time);
     },
