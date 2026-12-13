@@ -1,8 +1,8 @@
-import { Grid, labelComponents } from '../core/grid';
+import { Grid, bfsDistance, labelComponents, reachableFor } from '../core/grid';
 import { Rng } from '../core/rng';
 import { placeKeysInRooms } from './keys';
 import { GenerationError } from './palace';
-import { Ground, buildGraph, dirToAngle, type Portal, type Region, type StageLayout, type Vec2 } from './types';
+import { Ground, KEY_PARTS, buildGraph, dirToAngle, type KeyMarker, type Portal, type Region, type StageLayout, type Vec2 } from './types';
 
 /**
  * Space port generator: a station in orbit, made of round rooms joined by straight tubes.
@@ -21,10 +21,17 @@ import { Ground, buildGraph, dirToAngle, type Portal, type Region, type StageLay
  *
  * Two styles: clean (a white, quiet, 1960s-film vision of space travel: large domed halls, long
  * glazing, sofas facing the windows) and dirty (a dark, cramped ship's interior, crowded with
- * cables and equipment, small portholes).
+ * cables and equipment, small portholes). A dirty hall is a control room (a ring of consoles and a
+ * thicket of screens round a central column), a mess (half-round sofas built into the wall, a ring
+ * counter round a column hung with screens) or a sleeping quarter (two tiers of pods along the
+ * wall); it has one airlock at most, so the wall is left for its furniture, and messes and
+ * sleeping quarters only keep theirs if it is the way in or out.
  */
 
 export type SpaceportStyle = 'clean' | 'dirty';
+
+/** What a dirty hall is for. */
+export type PortRole = 'control' | 'mess' | 'sleep';
 
 export interface SpaceportParams {
   width: number;
@@ -134,6 +141,8 @@ export interface PortCircle {
   gates: Gate[];
   /** Furniture colour index for this hall. */
   palette: number;
+  /** Dirty halls: what the room is for. */
+  role?: PortRole;
 }
 
 export interface PortCorridor {
@@ -152,9 +161,20 @@ export interface PortCorridor {
   t1: number;
 }
 
-export type PortItemKind = 'counter' | 'kiosk' | 'seat' | 'table' | 'rack' | 'console' | 'core';
+export type PortItemKind = 'counter' | 'kiosk' | 'seat' | 'table' | 'rack' | 'console' | 'helm' | 'bar' | 'sofas' | 'pods' | 'lockers';
 
-/** Furniture: a footprint w (across) × d (along `face`) centred on c; round ones use w as diameter. */
+/** A ring sector round a circle's centre: radii r0..r1, angles a0..a1 (radians, a0 < a1). */
+export interface Sector {
+  r0: number;
+  r1: number;
+  a0: number;
+  a1: number;
+}
+
+/**
+ * Furniture: a footprint w (across) × d (along `face`) centred on c; round ones use w as diameter;
+ * a run along the wall (booths, pods) covers a `sector` of its circle instead.
+ */
 export interface PortItem {
   kind: PortItemKind;
   c: Vec2;
@@ -162,6 +182,9 @@ export interface PortItem {
   w: number;
   d: number;
   round?: boolean;
+  sector?: Sector;
+  /** Mess counter: with stools round it. */
+  stools?: boolean;
   circle: number;
 }
 
@@ -420,11 +443,15 @@ export function generateSpaceport(seed: number, style?: SpaceportStyle): StageLa
     }
     c.alpha = best.alpha;
     c.rim = rimOf(c, c.alpha);
+    let gates: Gate[] = [];
     for (let g = 0; g < 6; g++) {
       const angle = c.alpha + g * SECTOR;
-      if (!gateFree(c, angle)) continue;
-      c.gates.push({ angle, jetway: jetwayClear(c, angle), role: 'gate', number: gateNo++ });
+      if (gateFree(c, angle)) gates.push({ angle, jetway: jetwayClear(c, angle), role: 'gate', number: 0 });
     }
+    // A dirty hall keeps one airlock, one with a docked ship if it can: the rest of the wall is
+    // the room's furniture.
+    if (st === 'dirty' && gates.length > 1) gates = grng.shuffle(gates).sort((x, y) => Number(y.jetway) - Number(x.jetway)).slice(0, 1);
+    for (const g of gates) c.gates.push({ ...g, number: gateNo++ });
     c.palette = grng.int(0, 7);
   }
   /** The boarding bridge and its ship keep clear of every other circle and corridor. */
@@ -466,6 +493,11 @@ export function generateSpaceport(seed: number, style?: SpaceportStyle): StageLa
   // ---------- furniture
   const items: PortItem[] = [];
   const frng = rng.fork('furniture');
+  if (st === 'dirty') {
+    assignRoles(circles, rng.fork('roles'));
+    // Messes and sleeping quarters keep an airlock only as the way in or out.
+    for (const c of circles) if (c.role === 'mess' || c.role === 'sleep') c.gates = c.gates.filter((g) => g.role !== 'gate');
+  }
   for (let ci = 0; ci < circles.length; ci++) {
     const c = circles[ci];
     if (!c.hall) continue;
@@ -506,9 +538,12 @@ export function generateSpaceport(seed: number, style?: SpaceportStyle): StageLa
   for (const it of items) {
     const right = { x: -it.face.z, z: it.face.x };
     const pad = 0.15;
+    const sc = it.sector;
     cellsNear(it.c, Math.max(it.w, it.d) / 2 + 1, (x, z, q) => {
       const r = sub(q, it.c);
-      const inside = it.round
+      const inside = sc
+        ? inSector(sc, len(r), Math.atan2(r.z, r.x), pad)
+        : it.round
         ? len(r) <= it.w / 2 + pad
         : Math.abs(r.x * right.x + r.z * right.z) <= it.w / 2 + pad && Math.abs(r.x * it.face.x + r.z * it.face.z) <= it.d / 2 + pad;
       if (inside) walkable.set(x, z, 0);
@@ -553,11 +588,12 @@ export function generateSpaceport(seed: number, style?: SpaceportStyle): StageLa
 
   // ---------- key parts: three random halls
   const gateSpots = circles.flatMap((c) => c.gates.map((g) => ({ p: polar(c.c, panelR(c), g.angle), r: 2.2 })));
-  const keys = placeKeysInRooms(walkable, label, circles.filter((c) => c.hall).map((c) => c.id), spawnPos, rng.fork('keys'), [
-    ...gateSpots,
-    { p: spawnPos, r: 3 },
-    { p: exitApproach, r: 3 },
-  ]);
+  const avoidKeys = [...gateSpots, { p: spawnPos, r: 3 }, { p: exitApproach, r: 3 }];
+  // The dirty rooms keep their key parts on the furniture: tables, consoles, in the pods.
+  const keys =
+    st === 'dirty'
+      ? keysOnFurniture(circles, items, walkable, spawnPos, rng.fork('keys'), avoidKeys)
+      : placeKeysInRooms(walkable, label, circles.filter((c) => c.hall).map((c) => c.id), spawnPos, rng.fork('keys'), avoidKeys);
 
   return {
     theme: 'spaceport',
@@ -698,16 +734,200 @@ function bench(items: PortItem[], ci: number, o: Vec2, r: number, a0: number, a1
   }
 }
 
-function furnishDirty(c: PortCircle, ci: number, p: SpaceportParams, items: PortItem[], rng: Rng) {
-  const ais = aisles(c, p);
-  // Racks of equipment round the wall, broken at the corridors and the airlocks.
-  const rr = c.R - p.inset - 0.4;
-  const step = 1.15 / rr;
-  for (let a = rng.range(0, step); a < TAU; a += step) {
-    if (ais.some((x) => angleGap(a, x.angle) * rr < x.halfW + 0.3)) continue;
-    if (!rng.chance(0.75)) continue;
-    items.push({ kind: rng.chance(0.3) ? 'console' : 'rack', c: polar(c.c, rr, a), face: { x: -Math.cos(a), z: -Math.sin(a) }, w: 1.0, d: 0.7, circle: ci });
+/** Whether a point at radius r, angle a (round the sector's centre) is in the sector, grown by pad metres. */
+export function inSector(s: Sector, r: number, a: number, pad = 0): boolean {
+  if (r < s.r0 - pad || r > s.r1 + pad) return false;
+  const da = pad / Math.max(r, 0.5);
+  const x = s.a0 - da + ((((a - (s.a0 - da)) % TAU) + TAU) % TAU);
+  return x <= s.a1 + da;
+}
+
+/**
+ * One of each kind of room first (the largest hall the control room), then any kind, sleeping
+ * quarters and messes a little more often.
+ */
+function assignRoles(circles: PortCircle[], rng: Rng) {
+  const halls = rng.shuffle(circles.filter((c) => c.hall));
+  const big = halls.reduce((b, c) => (c.R > b.R ? c : b), halls[0]);
+  big.role = 'control';
+  const rest = halls.filter((c) => c !== big);
+  rest.forEach((c, i) => (c.role = i === 0 ? 'mess' : i === 1 ? 'sleep' : rng.pick(['control', 'mess', 'mess', 'sleep', 'sleep'] as const)));
+}
+
+/**
+ * Angles to keep the dirty rooms' furniture off: corridor mouths and airlocks, half-widths in metres
+ * (a way in as wide as the corridor or the airlock's frame, a little to spare).
+ */
+function dirtyAisles(c: PortCircle, p: SpaceportParams): { angle: number; halfW: number }[] {
+  return [...c.openings.map((o) => ({ angle: o.angle, halfW: p.corridorW / 2 + 0.2 })), ...c.gates.map((g) => ({ angle: g.angle, halfW: 1.25 }))];
+}
+
+/** Runs of the rim (angles, a0 < a1) where an arc of radius r keeps clear of every aisle. */
+export function freeArcs(ais: { angle: number; halfW: number }[], r: number): [number, number][] {
+  const N = 720;
+  const free: boolean[] = [];
+  for (let s = 0; s < N; s++) {
+    const a = ((s + 0.5) / N) * TAU;
+    free.push(ais.every((x) => angleGap(a, x.angle) * r >= x.halfW));
   }
-  // A machine core in the middle.
-  items.push({ kind: 'core', c: c.c, face: { x: 0, z: 1 }, w: 1.2, d: 1.2, round: true, circle: ci });
+  if (free.every((f) => f)) return [[0, TAU]];
+  // Start just after a blocked step, so no run wraps unseen.
+  let start = free.findIndex((f, i) => !f && free[(i + 1) % N]);
+  if (start < 0) return [];
+  start++;
+  const out: [number, number][] = [];
+  let run = -1;
+  for (let i = 0; i <= N; i++) {
+    const s = start + i;
+    const f = i < N && free[s % N];
+    if (f && run < 0) run = s;
+    if (!f && run >= 0) {
+      out.push([(run / N) * TAU, (s / N) * TAU]);
+      run = -1;
+    }
+  }
+  return out;
+}
+
+function furnishDirty(c: PortCircle, ci: number, p: SpaceportParams, items: PortItem[], rng: Rng) {
+  const ais = dirtyAisles(c, p);
+  const centre = (kind: PortItemKind, diameter: number, extra: Partial<PortItem> = {}) =>
+    items.push({ kind, c: c.c, face: { x: 0, z: 1 }, w: diameter, d: diameter, round: true, circle: ci, ...extra });
+  const sectors = (kind: PortItemKind, r0: number, r1: number, minLen: number) => {
+    for (const [a0, a1] of freeArcs(ais, r0)) if ((a1 - a0) * r0 >= minLen) items.push({ kind, c: c.c, face: { x: 0, z: 1 }, w: 2 * r1, d: 2 * r1, sector: { r0, r1, a0, a1 }, circle: ci });
+  };
+  if (c.role === 'mess') {
+    // Half-round sofas round the wall, each round a table; the ring counter round the column,
+    // stools if there is room.
+    sectors('sofas', c.R - SOFA_SET - SOFA_REACH, c.R, 2 * SOFA_R + 0.3);
+    const stools = c.R >= 5.3;
+    centre('bar', 2 * (stools ? BAR_STOOLS : BAR_R), { stools });
+  } else if (c.role === 'sleep') {
+    // Two tiers of pods along the wall; lockers round a column in the middle.
+    sectors('pods', c.R - POD_DEPTH, c.R, 2.5);
+    centre('lockers', 1.1);
+  } else {
+    // Racks and consoles round the wall, broken at the corridors and the airlocks; the ring of
+    // consoles round the screen column in the middle.
+    const rr = c.R - p.inset - 0.4;
+    const step = 1.05 / rr;
+    for (let a = rng.range(0, step); a < TAU; a += step) {
+      if (ais.some((x) => angleGap(a, x.angle) * rr < x.halfW + 0.3)) continue;
+      if (!rng.chance(0.9)) continue;
+      items.push({ kind: rng.chance(0.45) ? 'console' : 'rack', c: polar(c.c, rr, a), face: { x: -Math.cos(a), z: -Math.sin(a) }, w: 1.0, d: 0.7, circle: ci });
+    }
+    centre('helm', 2 * HELM_R);
+  }
+}
+
+/**
+ * Dirty rooms: the sofas' centres stand SOFA_SET in from the wall, their backs SOFA_R round them,
+ * their tables reach SOFA_REACH further in; how deep the pods are; the console ring's radius.
+ */
+export const SOFA_SET = 1.3;
+/** The mess counter's outer radius, and its reach with the stools round it. */
+export const BAR_R = 1.2;
+export const BAR_STOOLS = 1.7;
+export const SOFA_R = 1.15;
+export const SOFA_REACH = 0.6;
+export const POD_DEPTH = 1.15;
+export const HELM_R = 1.35;
+
+/** Angles of the sofas' centres along a mess sector (they stand SOFA_SET in from the wall R). */
+export function sofaCentres(R: number, s: Sector): number[] {
+  const rs = R - SOFA_SET;
+  const P = 2 * SOFA_R + 0.3;
+  const Ls = (s.a1 - s.a0) * rs;
+  const n = Math.floor((Ls - 0.2) / P);
+  const pad = (Ls - n * P) / 2;
+  return Array.from({ length: Math.max(0, n) }, (_, k) => s.a0 + (pad + P / 2 + k * P) / rs);
+}
+
+/** Pod length along the wall (at the face), and the tiers' floor and ceiling heights. */
+export const POD_LENGTH = 2.1;
+export const POD_TIERS: [number, number][] = [
+  [0.18, 0.98],
+  [1.18, 1.98],
+];
+
+/** The pods along a sleeping-quarters sector: their angle spans, pillars between and at the ends. */
+export function podSpans(s: Sector): { pillar: number; pods: [number, number][] } {
+  const rf = s.r0;
+  const L = (s.a1 - s.a0) * rf;
+  const n = Math.max(1, Math.floor((L - 0.2) / (POD_LENGTH + 0.2)));
+  const pillar = (L - n * POD_LENGTH) / (n + 1);
+  const pods: [number, number][] = [];
+  let a = s.a0 + pillar / rf;
+  for (let k = 0; k < n; k++) {
+    pods.push([a, a + POD_LENGTH / rf]);
+    a += (POD_LENGTH + pillar) / rf;
+  }
+  return { pillar, pods };
+}
+
+/**
+ * Key parts in three dirty halls, each on a piece of furniture: a sofa table or the counter in a
+ * mess, a console in a control room, the lower pod of a sleeping quarter. `show` is where it lies,
+ * `pos` the floor in front, where the player stands to take it.
+ */
+function keysOnFurniture(
+  circles: PortCircle[],
+  items: PortItem[],
+  walkable: Grid<Uint8Array>,
+  spawn: Vec2,
+  rng: Rng,
+  avoid: { p: Vec2; r: number }[],
+): KeyMarker[] {
+  const body = reachableFor(walkable, 0.3, spawn);
+  const w = walkable;
+  const spots = new Map<number, { pos: Vec2; show: Vec2; y: number }[]>();
+  const add = (c: PortCircle, show: Vec2, y: number, pos: Vec2) => {
+    const i = w.idx(w.cx(pos.x), w.cz(pos.z));
+    if (!w.inside(w.cx(pos.x), w.cz(pos.z)) || !w.data[i] || !body[i]) return;
+    if (avoid.some((a) => dist(a.p, pos) < a.r)) return;
+    let l = spots.get(c.id);
+    if (!l) spots.set(c.id, (l = []));
+    l.push({ pos, show, y });
+  };
+  for (const it of items) {
+    const c = circles[it.circle];
+    if (it.kind === 'helm')
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU + 0.2;
+        add(c, polar(c.c, 1.0, a), 1.1, polar(c.c, HELM_R + 0.55, a));
+      }
+    else if (it.kind === 'console') {
+      const f = it.face;
+      add(c, { x: it.c.x + f.x * 0.08, z: it.c.z + f.z * 0.08 }, 1.06, { x: it.c.x + f.x * (it.d / 2 + 0.55), z: it.c.z + f.z * (it.d / 2 + 0.55) });
+    } else if (it.kind === 'bar')
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * TAU + 0.4;
+        add(c, polar(c.c, BAR_R - 0.25, a), 1.22, polar(c.c, it.w / 2 + 0.45, a));
+      }
+    else if (it.kind === 'sofas')
+      for (const a of sofaCentres(c.R, it.sector!)) add(c, polar(c.c, c.R - SOFA_SET, a), 0.9, polar(c.c, it.sector!.r0 - 0.4, a));
+    else if (it.kind === 'pods')
+      for (const [b0, b1] of podSpans(it.sector!).pods) {
+        const m = (b0 + b1) / 2;
+        add(c, polar(c.c, (it.sector!.r0 + c.R - 0.12) / 2, m), POD_TIERS[0][0] + 0.3, polar(c.c, it.sector!.r0 - 0.45, m));
+      }
+  }
+  const halls = [...spots.keys()];
+  if (halls.length < 3) throw new GenerationError('too few rooms for keys');
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const picked = rng.shuffle([...halls]).slice(0, 3);
+    const chosen = picked.map((h) => rng.pick(spots.get(h)!));
+    let ok = true;
+    for (let a = 0; a < 3 && ok; a++) {
+      const d = bfsDistance(w, w.cx(chosen[a].pos.x), w.cz(chosen[a].pos.z));
+      for (let b = a + 1; b < 3 && ok; b++) {
+        const c = d[w.idx(w.cx(chosen[b].pos.x), w.cz(chosen[b].pos.z))];
+        if (c < 0 || c * w.cell < 13) ok = false;
+      }
+    }
+    if (!ok) continue;
+    const parts = rng.shuffle([...KEY_PARTS]);
+    return chosen.map((k, n) => ({ pos: k.pos, show: k.show, y: k.y, angle: 0, part: parts[n], regionId: picked[n] }));
+  }
+  throw new GenerationError('keys too close together');
 }

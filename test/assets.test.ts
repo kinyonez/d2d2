@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { TV_VIEWS } from '../src/game/spaceportTextures';
 import { describe, expect, it } from 'vitest';
 import type { SfxManifest } from '../src/game/audio';
 import type { DoorCatalog } from '../src/game/doorCatalog';
@@ -61,5 +62,11 @@ describe('statue catalogue', () => {
       expect(s.triangles, s.id).toBeLessThanOrEqual(4000);
       expect(Math.max(s.size.width, s.size.height, s.size.depth), s.id).toBeLessThan(2.6);
     }
+  });
+});
+
+describe('space port screens', () => {
+  it('has a picture for every view', () => {
+    for (const v of TV_VIEWS) expect(existsSync(`public/tv/${v}.png`), v).toBe(true);
   });
 });

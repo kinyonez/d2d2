@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateSpaceport, type SpaceportExtra } from '../src/gen/spaceport';
+import { reachableFor } from '../src/core/grid';
+import { BAR_R, BAR_STOOLS, SOFA_REACH, SOFA_SET, generateSpaceport, type SpaceportExtra } from '../src/gen/spaceport';
 import { generateStage } from '../src/gen/stage';
 import { validateLayout } from '../src/gen/validate';
 
@@ -61,6 +62,61 @@ describe('space port', () => {
         const exit = layout.portals.find((p) => p.kind === 'exit')!;
         expect(halls.has(exit.a)).toBe(true);
       }
+  });
+
+  it('gives every dirty hall a role, one of each kind at least, one airlock at most (messes and sleeping quarters only the way in or out), and furniture clear of the ways in', () => {
+    for (let s = 1; s < 12; s++) {
+      let layout;
+      try {
+        layout = generateSpaceport(s * 104729, 'dirty');
+      } catch {
+        continue;
+      }
+      const x = layout.extra as unknown as SpaceportExtra;
+      const halls = x.circles.filter((c) => c.hall);
+      expect(new Set(halls.map((c) => c.role))).toEqual(new Set(['control', 'mess', 'sleep']));
+      for (const c of halls) {
+        expect(c.gates.length).toBeLessThanOrEqual(1);
+        if (c.role !== 'control') for (const g of c.gates) expect(g.role).not.toBe('gate');
+        // Floor in front of every corridor mouth and airlock, a step inside the room.
+        const w = layout.walkable;
+        for (const a of [...c.openings.map((o) => o.angle), ...c.gates.map((g) => g.angle)]) {
+          const q = { x: c.c.x + Math.cos(a) * (c.R - 2.6), z: c.c.z + Math.sin(a) * (c.R - 2.6) };
+          expect(w.get(w.cx(q.x), w.cz(q.z)), `hall ${c.id} at ${a.toFixed(2)}`).toBe(1);
+        }
+      }
+    }
+  });
+
+  it('leaves a way round every mess, between the counter and the sofas, and lays the keys on furniture', () => {
+    let messes = 0;
+    for (let s = 1; s < 40; s++) {
+      let layout;
+      try {
+        layout = generateSpaceport(s * 7919, 'dirty');
+      } catch {
+        continue;
+      }
+      const x = layout.extra as unknown as SpaceportExtra;
+      const body = reachableFor(layout.walkable, 0.3, layout.markers.spawn.pos);
+      const w = layout.walkable;
+      for (const c of x.circles.filter((q) => q.role === 'mess')) {
+        messes++;
+        const bar = x.items.find((it) => it.kind === 'bar' && it.circle === x.circles.indexOf(c))!;
+        const r = ((bar.stools ? BAR_STOOLS : BAR_R) + c.R - SOFA_SET - SOFA_REACH) / 2;
+        for (let k = 0; k < 48; k++) {
+          const a = (k / 48) * Math.PI * 2;
+          const q = { x: c.c.x + Math.cos(a) * r, z: c.c.z + Math.sin(a) * r };
+          expect(body[w.idx(w.cx(q.x), w.cz(q.z))], `seed ${s} hall ${c.id} at ${a.toFixed(2)}`).toBe(1);
+        }
+      }
+      for (const k of layout.markers.keys) {
+        expect(k.show).toBeDefined();
+        expect(k.y).toBeGreaterThan(0.3);
+        expect(Math.hypot(k.show!.x - k.pos.x, k.show!.z - k.pos.z)).toBeLessThanOrEqual(1.25);
+      }
+    }
+    expect(messes).toBeGreaterThan(20);
   });
 
   it('splits each clean hall rim into six walls and six window bays, windows about 70%', () => {

@@ -6,16 +6,23 @@ import { Batch } from './batch';
 import { orientedBox } from './geom';
 import type { BuiltLevel } from './level';
 import { decal, makeTexture } from './ps1';
+import { bar, equipment, floorRuns, helm, lockers, pods, sofas, type RoomKit } from './spaceportRooms';
 import {
+  controlPanel,
+  cushionTex,
   departureBoard,
   floorArrow,
   floorGlyphs,
   gatePlate,
+  gaugePanel,
   grating,
   kioskScreen,
   ledBand,
   metalPanel,
+  stickerTex,
+  switchPanel,
   terminalScreen,
+  tvScreen,
 } from './spaceportTextures';
 
 /**
@@ -28,8 +35,9 @@ import {
  * windows in one colour per hall, lounges of sofas and tulip tables, thin guide lines and arrows on
  * the floor. Rounded white tubes between.
  *
- * Dirty: dark and cramped, more ship than port: low polygonal rooms crowded with racks, consoles and
- * screens, pipes and hanging cables, a few small portholes; ribbed tubes with grated floors.
+ * Dirty: dark and cramped, more ship than port: low polygonal rooms, pipes and hanging cables, a
+ * few small portholes; ribbed tubes with grated floors. The rooms are control rooms, messes and
+ * sleeping quarters, furnished in spaceportRooms.ts.
  */
 
 type Track = <T extends { dispose(): void }>(x: T) => T;
@@ -832,6 +840,47 @@ function buildDirty(ctx: Ctx) {
   );
   const DARK = 0x5a5d64;
   const PIPE = [0x5a5048, 0x44484e, 0x6a5a3a, 0x3a4a5a];
+  // Two of the terminal screens scroll.
+  for (const m of screens.slice(0, 2)) {
+    const tex = (m as THREE.MeshBasicMaterial).map!;
+    tex.wrapT = THREE.RepeatWrapping;
+    const speed = m === screens[0] ? 0.25 : 0.6;
+    ctx.animated.push((t) => (tex.offset.y = Math.floor(t * speed * 24) / 24));
+  }
+  const mappedMat = (tex: THREE.Texture, opts: THREE.MeshBasicMaterialParameters = {}) =>
+    decal(track(new THREE.MeshBasicMaterial({ map: track(tex), side: THREE.DoubleSide, ...opts })));
+  const kit: RoomKit = {
+    batch,
+    group,
+    track,
+    animated: ctx.animated,
+    seed: layout.seed,
+    params: p,
+    paint,
+    glow,
+    screens,
+    panels: Array.from({ length: 6 }, (_, i) => mappedMat(controlPanel(layout.seed, i), { color: 0xc8c8c8 })),
+    gauges: Array.from({ length: 4 }, (_, i) => mappedMat(gaugePanel(layout.seed, i), { color: 0xc8c8c8 })),
+    stickers: Array.from({ length: 6 }, (_, i) => mappedMat(stickerTex(layout.seed * 3 + i), { color: 0xb0b0b0 })),
+    pool: decal(track(new THREE.MeshBasicMaterial({ color: 0x2a3a32, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), 2),
+    wash: track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+    wall: wallMat,
+    wallColour: DARK,
+    switches: {
+      mess: Array.from({ length: 3 }, (_, i) => mappedMat(switchPanel(layout.seed + i, 'mess'), { color: 0xd0d0d0 })),
+      pod: Array.from({ length: 3 }, (_, i) => mappedMat(switchPanel(layout.seed + i, 'pod'), { color: 0xd0d0d0 })),
+    },
+    keys: layout.markers.keys.map((k) => k.show ?? k.pos),
+    cushion: (() => {
+      const m = track(new THREE.MeshLambertMaterial({ map: track(cushionTex(layout.seed)), side: THREE.DoubleSide }));
+      return m;
+    })(),
+    tv: (seed) => {
+      const screen = tvScreen(seed);
+      ctx.animated.push(screen.update);
+      return mappedMat(screen.tex);
+    },
+  };
 
   // ---------- rooms (halls and junctions alike, junctions smaller and bare)
   for (const c of extra.circles) {
@@ -839,6 +888,10 @@ function buildDirty(ctx: Ctx) {
     const wallTop = c.hall ? p.wallH : H - 0.35;
     const chamfer = top - wallTop;
     const gateNear = (a: number) => c.gates.some((g) => Math.abs(((a - g.angle + Math.PI * 3) % TAU) - Math.PI) * c.R < 1.4);
+    // Pods hide the sleeping quarters' wall; sofas stand against the mess's.
+    const role = c.hall ? c.role : undefined;
+    const hidden = role === 'sleep';
+    const lowClear = role === 'sleep' || role === 'mess';
     // Panels about a metre wide, run by run of the rim, so that a corridor's opening is cut exactly
     // where its side walls meet the circle: no wall across the mouth, no slot of void beside it.
     const segs: { a0: number; a1: number; kind: RimRun['kind'] }[] = [];
@@ -861,7 +914,7 @@ function buildDirty(ctx: Ctx) {
         return g;
       };
       const y0 = kind === 'open' ? Math.min(H, wallTop) : 0;
-      const porthole = c.hall && kind === 'wall' && !gateNear(m) && rng.chance(0.14);
+      const porthole = c.hall && !hidden && kind === 'wall' && !gateNear(m) && rng.chance(0.14);
       if (porthole) {
         // A panel with a round port in it, a heavy ring and glass.
         const w = 2 * c.R * Math.sin(da / 2);
@@ -889,7 +942,7 @@ function buildDirty(ctx: Ctx) {
         const rc = polar(c.c, c.R - 0.08, a0);
         batch.add(paint, orientedBox(rc.x, rc.z, -Math.sin(a0), Math.cos(a0), 0.07, 0.08, 0, wallTop), 0x25272b);
       }
-      if (c.hall && kind === 'wall' && !porthole && !gateNear(m) && rng.chance(0.12)) {
+      if (c.hall && !hidden && kind === 'wall' && !porthole && !gateNear(m) && rng.chance(role === 'control' ? 0.4 : 0.12)) {
         const sc = polar(c.c, c.R * Math.cos(da / 2) - 0.02, m);
         batch.add(paint, plane(polar(c.c, c.R * Math.cos(da / 2) - 0.01, m), 1.6, { x: -Math.cos(m), z: -Math.sin(m) }, 0.7, 0.52), 0x1a1a1c);
         group.add(new THREE.Mesh(track(plane(sc, 1.6, { x: -Math.cos(m), z: -Math.sin(m) }, 0.6, 0.44)), rng.pick(screens)));
@@ -904,12 +957,12 @@ function buildDirty(ctx: Ctx) {
           [0.55, 0.22, 0.04],
         ];
         levels.forEach(([y, inset, r], i) => {
-          if (!c.hall && i > 2) return;
+          if ((!c.hall || lowClear) && i > 2) return;
           const a = polar(c.c, c.R - inset, a0);
           const b = polar(c.c, c.R - inset, a1);
           batch.add(paint, rod(new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(b.x, y, b.z), r, 6), PIPE[(c.id + i) % PIPE.length]);
         });
-        if (!gateNear(m) && rng.chance(c.hall ? 0.35 : 0.5)) {
+        if (!gateNear(m) && !lowClear && rng.chance(c.hall ? 0.35 : 0.5)) {
           const q = polar(c.c, c.R - 0.16, a0 + da * rng.range(0.2, 0.8));
           batch.add(paint, new THREE.CylinderGeometry(0.06, 0.06, top, 6, 1, true).translate(q.x, top / 2, q.z), rng.pick(PIPE));
           for (const y of [0.4, top - 0.4]) batch.add(paint, new THREE.CylinderGeometry(0.085, 0.085, 0.1, 6).translate(q.x, y, q.z), 0x2a2a2e);
@@ -934,7 +987,9 @@ function buildDirty(ctx: Ctx) {
     const ducts = c.hall ? rng.int(2, 4) : 1;
     for (let k = 0; k < ducts; k++) {
       const ang = rng.range(0, Math.PI);
-      const off = rng.range(-0.5, 0.5) * (c.R - chamfer);
+      // (Clear of the screens on the column in the middle of control rooms and messes.)
+      const mid0 = role === 'mess' || role === 'control' ? 1.3 : 0;
+      const off = (rng.chance(0.5) ? 1 : -1) * (mid0 + rng.range(0, Math.max(0.1, 0.5 * (c.R - chamfer) - mid0)));
       const half = Math.sqrt(Math.max(0.1, (c.R - chamfer - 0.1) ** 2 - off * off));
       const dir = { x: Math.cos(ang), z: Math.sin(ang) };
       const nrm = { x: -dir.z, z: dir.x };
@@ -956,9 +1011,13 @@ function buildDirty(ctx: Ctx) {
     }
     // Cables hanging from the ceiling in loose loops.
     for (let k = 0; k < (c.hall ? 5 : 1); k++) {
-      const a = polar(c.c, rng.range(0.5, c.R - 1), rng.range(0, TAU));
+      // (Over the floor: clear of the pods, the screens and the tubes in the middle.)
+      const rIn = role === 'mess' || role === 'control' ? 1.8 : role === 'sleep' ? 0.8 : 0.5;
+      const rOut = role === 'sleep' ? c.R - 2.5 : role === 'mess' ? c.R - 1.5 : c.R - 0.8;
+      const a = polar(c.c, rng.range(rIn, Math.max(rIn, rOut - 0.2)), rng.range(0, TAU));
       const b = { x: a.x + rng.range(-2, 2), z: a.z + rng.range(-2, 2) };
-      if (Math.hypot(b.x - c.c.x, b.z - c.c.z) > c.R - 0.8) continue;
+      const rb = Math.hypot(b.x - c.c.x, b.z - c.c.z);
+      if (rb > rOut || rb < rIn) continue;
       const sag = rng.range(0.4, 0.9);
       let prev = new THREE.Vector3(a.x, top - 0.05, a.z);
       for (let s = 1; s <= 6; s++) {
@@ -969,6 +1028,7 @@ function buildDirty(ctx: Ctx) {
       }
     }
     if (c.hall) gatesDirty(ctx, c, paint, glow);
+    if (c.hall && c.role) floorRuns(kit, c);
   }
 
   // ---------- corridors
@@ -1041,38 +1101,16 @@ function buildDirty(ctx: Ctx) {
 
   // ---------- equipment
   for (const it of extra.items) {
-    const B = (u0: number, u1: number, v0: number, v1: number, y0: number, y1: number) => itemBox(it, u0, u1, v0, v1, y0, y1);
-    const w = it.w / 2;
-    const d = it.d / 2;
-    const rr = new Rng(Math.round(it.c.x * 131 + it.c.z * 17));
-    if (it.kind === 'rack') {
-      const ht = rr.range(1.6, 2.1);
-      batch.add(paint, B(-w, w, -d, d, 0, ht), rr.pick([0x2a2c30, 0x34363a, 0x2e3236]));
-      // Rows of blinking lights and vents on the front.
-      for (let row = 0; row < 5; row++) {
-        const y = 0.5 + row * 0.25;
-        if (y > ht - 0.2) break;
-        batch.add(paint, B(-w + 0.08, w - 0.08, d, d + 0.01, y, y + 0.14), 0x1a1b1e);
-        for (let k = 0; k < 6; k++) if (rr.chance(0.5)) batch.add(glow, B(-w + 0.12 + k * 0.13, -w + 0.16 + k * 0.13, d + 0.01, d + 0.02, y + 0.05, y + 0.09), rr.pick([0x30ff60, 0xff3020, 0xffa020, 0x40a0ff]));
-      }
-    } else if (it.kind === 'console') {
-      batch.add(paint, B(-w, w, -d, d, 0, 0.85), 0x34363a);
-      batch.add(paint, B(-w, w, -d, -d + 0.3, 0.85, 1.5), 0x2a2c30);
-      batch.add(paint, B(-w + 0.1, w - 0.1, -d + 0.35, d - 0.1, 0.85, 0.88), 0x18181a);
-      const sc = { x: it.c.x + it.face.x * (-d + 0.305), z: it.c.z + it.face.z * (-d + 0.305) };
-      group.add(new THREE.Mesh(track(plane(sc, 1.18, it.face, 0.6, 0.45)), rr.pick(screens)));
-    } else if (it.kind === 'core') {
-      batch.add(paint, new THREE.CylinderGeometry(0.55, 0.6, p.dome, 12).translate(it.c.x, p.dome / 2, it.c.z), 0x2e3034);
-      for (const y of [0.4, 1.2, 2.0, 2.7]) batch.add(paint, new THREE.CylinderGeometry(0.66, 0.66, 0.12, 12).translate(it.c.x, y, it.c.z), 0x4a4c50);
-      batch.add(glow, new THREE.CylinderGeometry(0.565, 0.565, 0.5, 12, 1, true).translate(it.c.x, 1.6, it.c.z), 0x3080ff);
-    }
+    const c = extra.circles[it.circle];
+    if (it.kind === 'rack' || it.kind === 'console') equipment(kit, it);
+    else if (it.kind === 'helm') helm(kit, c, it);
+    else if (it.kind === 'sofas') sofas(kit, c, it);
+    else if (it.kind === 'bar') bar(kit, c, it);
+    else if (it.kind === 'pods') pods(kit, c, it);
+    else if (it.kind === 'lockers') lockers(kit, c, it);
   }
 
-  // Key parts on crates.
-  for (const k of layout.markers.keys) {
-    batch.add(paint, new THREE.BoxGeometry(0.6, 0.8, 0.6).translate(k.pos.x, 0.4, k.pos.z), 0x4a4030);
-    batch.add(paint, new THREE.BoxGeometry(0.64, 0.06, 0.64).translate(k.pos.x, 0.82, k.pos.z), 0x2a2a2a);
-  }
+  // (The key parts lie on the furniture: no stands.)
 }
 
 function gatesDirty(ctx: Ctx, c: PortCircle, paint: THREE.Material, glow: THREE.Material) {
@@ -1087,11 +1125,14 @@ function gatesDirty(ctx: Ctx, c: PortCircle, paint: THREE.Material, glow: THREE.
     const mc = polar(c.c, (r0 + c.R + 0.1) / 2, g.angle);
     // Airlock: a heavy frame, a door drawn with a seam and a lit edge, a hazard plate above.
     batch.add(paint, orientedBox(mc.x, mc.z, tan.x, tan.z, 1.1, (c.R + 0.1 - r0) / 2, 0, 2.45), 0x2a2c30);
-    const face = polar(c.c, r0 - 0.012, g.angle);
-    batch.add(paint, plane(face, 1.05, inward, 1.3, 2.1), 0x44464c);
-    batch.add(glow, plane(polar(c.c, r0 - 0.02, g.angle), 1.05, inward, 0.03, 2.1), 0xffa020);
-    const plate = decal(track(new THREE.MeshBasicMaterial({ map: track(gatePlate(g.number, '#000', true)) })));
-    group.add(new THREE.Mesh(track(plane(polar(c.c, r0 - 0.02, g.angle), 2.25, inward, 1.2, 0.3)), plate));
+    // (Messes and sleeping quarters keep only the frame, round the way in or out.)
+    if (c.role !== 'mess' && c.role !== 'sleep') {
+      const face = polar(c.c, r0 - 0.012, g.angle);
+      batch.add(paint, plane(face, 1.05, inward, 1.3, 2.1), 0x44464c);
+      batch.add(glow, plane(polar(c.c, r0 - 0.02, g.angle), 1.05, inward, 0.03, 2.1), 0xffa020);
+      const plate = decal(track(new THREE.MeshBasicMaterial({ map: track(gatePlate(g.number, '#000', true)) })));
+      group.add(new THREE.Mesh(track(plane(polar(c.c, r0 - 0.02, g.angle), 2.25, inward, 1.2, 0.3)), plate));
+    }
     if (!g.jetway) continue;
     // Docking tube to a dark ship.
     const L = p.jetway;
