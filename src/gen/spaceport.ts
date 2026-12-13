@@ -1,8 +1,8 @@
-import { Grid, bfsDistance, labelComponents, reachableFor } from '../core/grid';
+import { Grid, labelComponents } from '../core/grid';
 import { Rng } from '../core/rng';
-import { placeKeysInRooms } from './keys';
+import { placeKeysOnSpots, type KeySpot } from './keys';
 import { GenerationError } from './palace';
-import { Ground, KEY_PARTS, buildGraph, dirToAngle, type KeyMarker, type Portal, type Region, type StageLayout, type Vec2 } from './types';
+import { Ground, buildGraph, dirToAngle, type Portal, type Region, type StageLayout, type Vec2 } from './types';
 
 /**
  * Space port generator: a station in orbit, made of round rooms joined by straight tubes.
@@ -589,11 +589,8 @@ export function generateSpaceport(seed: number, style?: SpaceportStyle): StageLa
   // ---------- key parts: three random halls
   const gateSpots = circles.flatMap((c) => c.gates.map((g) => ({ p: polar(c.c, panelR(c), g.angle), r: 2.2 })));
   const avoidKeys = [...gateSpots, { p: spawnPos, r: 3 }, { p: exitApproach, r: 3 }];
-  // The dirty rooms keep their key parts on the furniture: tables, consoles, in the pods.
-  const keys =
-    st === 'dirty'
-      ? keysOnFurniture(circles, items, walkable, spawnPos, rng.fork('keys'), avoidKeys)
-      : placeKeysInRooms(walkable, label, circles.filter((c) => c.hall).map((c) => c.id), spawnPos, rng.fork('keys'), avoidKeys);
+  // On the furniture: the counter and tables, the consoles, in the pods.
+  const keys = placeKeysOnSpots(walkable, keySpots(circles, items), spawnPos, rng.fork('keys'), avoidKeys);
 
   return {
     theme: 'spaceport',
@@ -866,68 +863,46 @@ export function podSpans(s: Sector): { pillar: number; pods: [number, number][] 
 }
 
 /**
- * Key parts in three dirty halls, each on a piece of furniture: a sofa table or the counter in a
- * mess, a console in a control room, the lower pod of a sleeping quarter. `show` is where it lies,
- * `pos` the floor in front, where the player stands to take it.
+ * Where the key parts may lie in a room of either style, each with the floor in front of it to
+ * stand on. Clean: on the information counter and the lounges' low tables. Dirty: on the helm's and
+ * the wall consoles' desks, the mess tables and counter, in the lower pods.
  */
-function keysOnFurniture(
-  circles: PortCircle[],
-  items: PortItem[],
-  walkable: Grid<Uint8Array>,
-  spawn: Vec2,
-  rng: Rng,
-  avoid: { p: Vec2; r: number }[],
-): KeyMarker[] {
-  const body = reachableFor(walkable, 0.3, spawn);
-  const w = walkable;
-  const spots = new Map<number, { pos: Vec2; show: Vec2; y: number }[]>();
-  const add = (c: PortCircle, show: Vec2, y: number, pos: Vec2) => {
-    const i = w.idx(w.cx(pos.x), w.cz(pos.z));
-    if (!w.inside(w.cx(pos.x), w.cz(pos.z)) || !w.data[i] || !body[i]) return;
-    if (avoid.some((a) => dist(a.p, pos) < a.r)) return;
-    let l = spots.get(c.id);
-    if (!l) spots.set(c.id, (l = []));
-    l.push({ pos, show, y });
-  };
+function keySpots(circles: PortCircle[], items: PortItem[]): KeySpot[] {
+  const out: KeySpot[] = [];
+  const add = (c: PortCircle, show: Vec2, on: number, pos: Vec2) => out.push({ region: c.id, pos, show, on });
   for (const it of items) {
     const c = circles[it.circle];
-    if (it.kind === 'helm')
+    if (it.kind === 'counter')
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU + 0.3;
+        add(c, polar(c.c, 1.92, a), 1.08, polar(c.c, 2.85, a));
+      }
+    else if (it.kind === 'table')
+      // On the low table, from wherever there is a way in between the benches round it.
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * TAU;
+        add(c, it.c, 0.5, polar(it.c, 1.05, a));
+      }
+    else if (it.kind === 'helm')
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * TAU + 0.2;
-        add(c, polar(c.c, 1.0, a), 1.1, polar(c.c, HELM_R + 0.55, a));
+        add(c, polar(c.c, 1.0, a), 0.94, polar(c.c, HELM_R + 0.55, a));
       }
     else if (it.kind === 'console') {
       const f = it.face;
-      add(c, { x: it.c.x + f.x * 0.08, z: it.c.z + f.z * 0.08 }, 1.06, { x: it.c.x + f.x * (it.d / 2 + 0.55), z: it.c.z + f.z * (it.d / 2 + 0.55) });
+      add(c, { x: it.c.x + f.x * 0.08, z: it.c.z + f.z * 0.08 }, 0.9, { x: it.c.x + f.x * (it.d / 2 + 0.55), z: it.c.z + f.z * (it.d / 2 + 0.55) });
     } else if (it.kind === 'bar')
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * TAU + 0.4;
-        add(c, polar(c.c, BAR_R - 0.25, a), 1.22, polar(c.c, it.w / 2 + 0.45, a));
+        add(c, polar(c.c, BAR_R - 0.25, a), 1.06, polar(c.c, it.w / 2 + 0.45, a));
       }
     else if (it.kind === 'sofas')
-      for (const a of sofaCentres(c.R, it.sector!)) add(c, polar(c.c, c.R - SOFA_SET, a), 0.9, polar(c.c, it.sector!.r0 - 0.4, a));
+      for (const a of sofaCentres(c.R, it.sector!)) add(c, polar(c.c, c.R - SOFA_SET, a), 0.745, polar(c.c, it.sector!.r0 - 0.4, a));
     else if (it.kind === 'pods')
       for (const [b0, b1] of podSpans(it.sector!).pods) {
         const m = (b0 + b1) / 2;
-        add(c, polar(c.c, (it.sector!.r0 + c.R - 0.12) / 2, m), POD_TIERS[0][0] + 0.3, polar(c.c, it.sector!.r0 - 0.45, m));
+        add(c, polar(c.c, (it.sector!.r0 + c.R - 0.12) / 2, m), POD_TIERS[0][0] + 0.14, polar(c.c, it.sector!.r0 - 0.45, m));
       }
   }
-  const halls = [...spots.keys()];
-  if (halls.length < 3) throw new GenerationError('too few rooms for keys');
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const picked = rng.shuffle([...halls]).slice(0, 3);
-    const chosen = picked.map((h) => rng.pick(spots.get(h)!));
-    let ok = true;
-    for (let a = 0; a < 3 && ok; a++) {
-      const d = bfsDistance(w, w.cx(chosen[a].pos.x), w.cz(chosen[a].pos.z));
-      for (let b = a + 1; b < 3 && ok; b++) {
-        const c = d[w.idx(w.cx(chosen[b].pos.x), w.cz(chosen[b].pos.z))];
-        if (c < 0 || c * w.cell < 13) ok = false;
-      }
-    }
-    if (!ok) continue;
-    const parts = rng.shuffle([...KEY_PARTS]);
-    return chosen.map((k, n) => ({ pos: k.pos, show: k.show, y: k.y, angle: 0, part: parts[n], regionId: picked[n] }));
-  }
-  throw new GenerationError('keys too close together');
+  return out;
 }

@@ -1,4 +1,5 @@
 import { reachableFor } from '../core/grid';
+import { placeKeysOnSpots, type KeySpot } from './keys';
 import { Rng } from '../core/rng';
 import type { Mihrab } from './mihrab';
 import type { PalaceExtra } from './palace';
@@ -512,8 +513,6 @@ export function addFurniture(layout: StageLayout, style: PalaceStyle, seed: numb
   };
 
   // ---------- floor kept clear
-  // Key parts' pedestals, and the way up to them.
-  for (const k of layout.markers.keys) disc(k.pos, 1.4);
   // Statues, mihrabs, the courtyard's columns and beds: a ring round whatever already blocks the floor.
   for (let z = 0; z < w.h; z++)
     for (let x = 0; x < w.w; x++)
@@ -955,9 +954,15 @@ export function addFurniture(layout: StageLayout, style: PalaceStyle, seed: numb
   extra.furniture = items;
   extra.roomUses = uses;
 
-  function disc(p: Vec2, r: number) {
-    for (let z = w.cz(p.z - r); z <= w.cz(p.z + r); z++)
-      for (let x = w.cx(p.x - r); x <= w.cx(p.x + r); x++) if (Math.hypot(w.wx(x) - p.x, w.wz(z) - p.z) <= r) keep(x, z);
+  // The key parts lie on the furniture, once it stands.
+  {
+    const avoid = [
+      ...layout.portals.filter((q) => q.kind === 'door').map((q) => ({ p: q.pos, r: 1.4 })),
+      { p: layout.markers.spawn.pos, r: 3 },
+      { p: layout.markers.exitApproach, r: 3 },
+    ];
+    const spots = items.flatMap((it) => keySpotsOn(it)).map((s) => ({ ...s, region: reg.get(w.cx(s.pos.x), w.cz(s.pos.z)) }));
+    layout.markers.keys = placeKeysOnSpots(w, spots.filter((s) => s.region >= 0), layout.markers.spawn.pos, rng.fork('keys'), avoid);
   }
 }
 
@@ -983,4 +988,76 @@ function range2(a: number, b: number): number[] {
   const out: number[] = [];
   for (let x = a; x <= b; x++) out.push(x);
   return out;
+}
+
+/**
+ * Where a key part may lie on a piece (as palaceFurniture draws it): on a table top clear
+ * of what stands on it, or on a seat, each with the floor beside it to stand on.
+ */
+function keySpotsOn(it: FurnitureItem): Omit<KeySpot, 'region'>[] {
+  const th = Math.atan2(it.face.x, it.face.z);
+  const at = (u: number, v: number): Vec2 => ({ x: it.pos.x + Math.cos(th) * u + Math.sin(th) * v, z: it.pos.z - Math.sin(th) * u + Math.cos(th) * v });
+  const W = it.w;
+  const front = it.d / 2;
+  const back = -it.d / 2;
+  /** Part at (u, v), `top` the surface under it, stood for at (su, sv). */
+  const S = (u: number, v: number, top: number, su: number, sv: number) => ({ show: at(u, v), on: top, pos: at(su, sv) });
+  switch (it.kind) {
+    case 'console':
+      return [-0.35, 0.35].map((u) => S(u, 0, 0.86, u, front + 0.5));
+    case 'sideboard':
+    case 'commode': {
+      const h = it.kind === 'sideboard' ? 0.92 : 0.86;
+      return [-W / 6, W / 6].map((u) => S(u, front - 0.15, h, u, front + 0.5));
+    }
+    case 'desk':
+      return [S(0, front - 0.17, 0.8, 0, front + 0.5)];
+    case 'diningTable': {
+      const L = W - 0.3;
+      return [-1, 1].map((s) => S(s * (L / 2 - 0.3), 0, 0.775, s * (W / 2 + 0.5), 0));
+    }
+    case 'gameTable':
+      return [S(0.3, -0.3, 0.745, 1.25, -1.25)];
+    case 'readingTable':
+      return [S(-0.75, 0, 0.785, -(W / 2 + 0.5), 0)];
+    case 'dressingTable':
+      return [S(0, back + 0.25, 0.74, 0, front + 0.5)];
+    case 'sofaSet':
+      return [-0.3, 0.3].map((u) => S(u, back + 1.4, 0.45, u, front + 0.5));
+    case 'wallChairs':
+      return [-0.32, 0.32].map((u) => S(u, back + 0.3, 0.5, u, front + 0.5));
+    case 'bench':
+      return [-W / 4, W / 4].flatMap((u) => [S(u, 0, 0.5, u, front + 0.5), S(u, 0, 0.5, u, back - 0.5)]);
+    // ---------- Islamic: low pieces, lived on near the floor
+    case 'takht':
+      return [-W / 4, W / 4].map((u) => S(u, front - 0.45, 0.55, u, front + 0.5));
+    case 'divan':
+      return [-W / 4, W / 4].map((u) => S(u, front - 0.22, 0.38, u, front + 0.5));
+    case 'trayTable':
+      return [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ].map(([a, b]) => S(-0.12, 0.05, 0.52, a * 1.0, b * 1.0));
+    case 'sofra':
+      return [0, 1, 2, 3, 4].map((k) => {
+        const a = ((k + 0.5) / 5) * Math.PI * 2;
+        return S(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0.34, Math.cos(a) * 1.7, Math.sin(a) * 1.7);
+      });
+    case 'chest':
+      return [S(0, 0, 0.62, 0, front + 0.5)];
+    case 'lowBed':
+      return [-0.4, 0.4].map((u) => S(u, front - 0.6, 0.44, u, front + 0.5));
+    case 'lowDesk':
+      return [S(0, back + 0.3, 0.4, 0, front + 0.5)];
+    case 'kursi':
+      return [S(0, 0, 0.885, 0, front + 0.5)];
+    case 'chairRow': {
+      const n = Math.max(2, Math.floor(W / 0.65));
+      return Array.from({ length: n }, (_, k) => -W / 2 + (W * (k + 0.5)) / n).map((u) => S(u, 0, 0.5, u, front + 0.5));
+    }
+    default:
+      return [];
+  }
 }

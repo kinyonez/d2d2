@@ -526,7 +526,8 @@ export function generateDesert(seed: number, params: Partial<DesertParams> = {})
     const list = byBand.get(band)!;
     // Mostly the deepest pocket in the band, sometimes another.
     const pos = keyRng.chance(0.7) ? list[0] : keyRng.pick(list);
-    return { pos, angle: 0, part: parts[i], regionId: band };
+    // Lying on the sand itself, no stand.
+    return { pos, on: 0, angle: 0, part: parts[i], regionId: band };
   });
 
   // Free-standing doors block their own footprint.

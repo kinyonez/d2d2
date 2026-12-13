@@ -78,6 +78,11 @@ export interface KeyMarker extends Marker {
   show?: Vec2;
   /** Height it is drawn at above the ground (default: about chest height). */
   y?: number;
+  /**
+   * Height over the ground of what it lies on (a table, a seat, the sand itself): drawn floating
+   * just clear of it, however tall the part. Takes the place of `y`.
+   */
+  on?: number;
 }
 
 export interface Markers {

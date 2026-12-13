@@ -55,15 +55,6 @@ export function buildDesert(layout: StageLayout): BuiltLevel {
   far.computeVertexNormals();
   group.add(new THREE.Mesh(track(far), sandMat));
 
-  // Pedestals for the key parts, sunk a little into the sand.
-  const pedMat = track(new THREE.MeshLambertMaterial({ color: 0xc8a676, flatShading: true }));
-  const pedGeo = track(new THREE.CylinderGeometry(0.28, 0.36, 1.1, 6));
-  for (const k of layout.markers.keys) {
-    const ped = new THREE.Mesh(pedGeo, pedMat);
-    ped.position.set(k.pos.x, terrain.heightAt(k.pos.x, k.pos.z) + 0.35, k.pos.z);
-    group.add(ped);
-  }
-
   // The oasis or the Deadvlei in the most open place.
   if (extra.feature) buildFeature(extra.feature, terrain, group, track, layout.seed);
 

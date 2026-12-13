@@ -194,19 +194,6 @@ export function buildIslamic(layout: StageLayout): BuiltLevel {
   // The courtyard: arcade on slender columns, a long pool, myrtle hedges, orange trees.
   if (court) buildCourtyard(court, 'islamic', layout.regions[court.region].ceiling ?? 6, group, track, layout.seed);
 
-  // Key parts on octagonal marble stands with a brass top.
-  const stand = track(new THREE.CylinderGeometry(0.28, 0.32, 0.85, 8));
-  const cap = track(new THREE.CylinderGeometry(0.34, 0.3, 0.1, 8));
-  const standMat = mat(0xf2eee6, { map: tex('paint', 5), size: 0.6 });
-  const capMat = mat(0xb08a3a, undefined, { emissive: 0x3a2400 });
-  for (const k of layout.markers.keys) {
-    const s = new THREE.Mesh(stand, standMat);
-    s.position.set(k.pos.x, 0.425, k.pos.z);
-    const c = new THREE.Mesh(cap, capMat);
-    c.position.set(k.pos.x, 0.9, k.pos.z);
-    group.add(s, c);
-  }
-
   group.add(new THREE.HemisphereLight(0xfff0d8, 0xc0a070, 2.6));
   const sun = new THREE.DirectionalLight(0xfff0d0, 1.2);
   sun.position.set(0.4, 1, 0.25);

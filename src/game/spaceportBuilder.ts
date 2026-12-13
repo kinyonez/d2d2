@@ -582,12 +582,6 @@ function buildClean(ctx: Ctx) {
   // ---------- furniture
   for (const it of extra.items) furnitureClean(ctx, it, paint, glow);
 
-  // Key parts on white tulip stands with a lit rim.
-  for (const k of layout.markers.keys) {
-    batch.add(paint, new THREE.CylinderGeometry(0.12, 0.34, 0.85, 16).translate(k.pos.x, 0.425, k.pos.z), WHITE);
-    batch.add(paint, new THREE.CylinderGeometry(0.38, 0.36, 0.06, 20).translate(k.pos.x, 0.88, k.pos.z), WHITE);
-    batch.add(glow, new THREE.CylinderGeometry(0.385, 0.385, 0.015, 20).translate(k.pos.x, 0.87, k.pos.z), 0x7ab8ff);
-  }
 }
 
 function hallCentre(ctx: Ctx, c: PortCircle, profile: [number, number][], crown: number) {
