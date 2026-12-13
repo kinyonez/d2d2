@@ -824,6 +824,8 @@ function furnishDirty(c: PortCircle, ci: number, p: SpaceportParams, items: Port
 export const SOFA_SET = 1.3;
 /** The mess counter's outer radius, and its reach with the stools round it. */
 export const BAR_R = 1.2;
+/** Height of the ring of tubes over the mess counter (spaceportRooms: bar). */
+export const BAR_LAMP_Y = 1.88;
 export const BAR_STOOLS = 1.7;
 export const SOFA_R = 1.15;
 export const SOFA_REACH = 0.6;
@@ -869,7 +871,7 @@ export function podSpans(s: Sector): { pillar: number; pods: [number, number][] 
  */
 function keySpots(circles: PortCircle[], items: PortItem[]): KeySpot[] {
   const out: KeySpot[] = [];
-  const add = (c: PortCircle, show: Vec2, on: number, pos: Vec2) => out.push({ region: c.id, pos, show, on });
+  const add = (c: PortCircle, show: Vec2, on: number, pos: Vec2, headroom?: number) => out.push({ region: c.id, pos, show, on, ...(headroom ? { headroom } : {}) });
   for (const it of items) {
     const c = circles[it.circle];
     if (it.kind === 'counter')
@@ -886,22 +888,24 @@ function keySpots(circles: PortCircle[], items: PortItem[]): KeySpot[] {
     else if (it.kind === 'helm')
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * TAU + 0.2;
-        add(c, polar(c.c, 1.0, a), 0.94, polar(c.c, HELM_R + 0.55, a));
+        add(c, polar(c.c, HELM_R - 0.3, a), 0.94, polar(c.c, HELM_R + 0.55, a));
       }
     else if (it.kind === 'console') {
       const f = it.face;
-      add(c, { x: it.c.x + f.x * 0.08, z: it.c.z + f.z * 0.08 }, 0.9, { x: it.c.x + f.x * (it.d / 2 + 0.55), z: it.c.z + f.z * (it.d / 2 + 0.55) });
+      // On the front of the sloping panel, clear of the hutch behind.
+      add(c, { x: it.c.x + f.x * 0.26, z: it.c.z + f.z * 0.26 }, 0.86, { x: it.c.x + f.x * (it.d / 2 + 0.55), z: it.c.z + f.z * (it.d / 2 + 0.55) });
     } else if (it.kind === 'bar')
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * TAU + 0.4;
-        add(c, polar(c.c, BAR_R - 0.25, a), 1.06, polar(c.c, it.w / 2 + 0.45, a));
+        add(c, polar(c.c, BAR_R - 0.25, a), 1.06, polar(c.c, it.w / 2 + 0.45, a), BAR_LAMP_Y - 1.06 - 0.05);
       }
     else if (it.kind === 'sofas')
       for (const a of sofaCentres(c.R, it.sector!)) add(c, polar(c.c, c.R - SOFA_SET, a), 0.745, polar(c.c, it.sector!.r0 - 0.4, a));
     else if (it.kind === 'pods')
       for (const [b0, b1] of podSpans(it.sector!).pods) {
         const m = (b0 + b1) / 2;
-        add(c, polar(c.c, (it.sector!.r0 + c.R - 0.12) / 2, m), POD_TIERS[0][0] + 0.14, polar(c.c, it.sector!.r0 - 0.45, m));
+        // (Under the upper pod: room for the part only lying down, if it is a long one.)
+        add(c, polar(c.c, (it.sector!.r0 + c.R - 0.12) / 2, m), POD_TIERS[0][0] + 0.14, polar(c.c, it.sector!.r0 - 0.45, m), POD_TIERS[0][1] - POD_TIERS[0][0] - 0.14);
       }
   }
   return out;

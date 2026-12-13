@@ -83,6 +83,8 @@ export interface KeyMarker extends Marker {
    * just clear of it, however tall the part. Takes the place of `y`.
    */
   on?: number;
+  /** Clear height over `on` (in a sleeping pod): a part too tall for it is laid on its side. */
+  headroom?: number;
 }
 
 export interface Markers {
