@@ -321,19 +321,6 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
     }
   }
 
-  // Key parts stand on small tables.
-  for (const k of layout.markers.keys) {
-    const c = k.pos;
-    if (style === 'tokyo') {
-      batch.add(woodMat, new THREE.CylinderGeometry(0.3, 0.3, 0.04, 12).translate(c.x, 0.9, c.z), 0x7a5a3e);
-      batch.add(paint, new THREE.CylinderGeometry(0.035, 0.035, 0.88, 6).translate(c.x, 0.44, c.z), 0xb4b4b4);
-      batch.add(paint, new THREE.CylinderGeometry(0.2, 0.22, 0.03, 10).translate(c.x, 0.015, c.z), 0xb4b4b4);
-    } else {
-      batch.add(marbleMat, new THREE.CylinderGeometry(0.22, 0.26, 0.9, 10).translate(c.x, 0.45, c.z), 0xffffff);
-      batch.add(paint, new THREE.CylinderGeometry(0.3, 0.24, 0.08, 10).translate(c.x, 0.94, c.z), 0xd4b060);
-    }
-  }
-
   // ---------------------------------------------------------------- corridor
   const cor = extra.corridor;
   const plateMats = new Map<number, THREE.Material>();

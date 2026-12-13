@@ -422,7 +422,10 @@ export class Game {
             const obj = centred(buildPart(design, marker.part));
             obj.scale.setScalar(2.4);
             const at = marker.show ?? marker.pos;
-            obj.position.set(at.x, level.groundAt(at.x, at.z) + (marker.y ?? KEY_HEIGHT), at.z);
+            // On furniture: its lowest point clear of the top as it bobs (and turns: only about y).
+            const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+            const y = marker.on !== undefined ? marker.on + size.y / 2 + 0.09 : (marker.y ?? KEY_HEIGHT);
+            obj.position.set(at.x, level.groundAt(at.x, at.z) + y, at.z);
             root.add(obj);
             return { marker, obj, collected: false, baseY: obj.position.y };
           });

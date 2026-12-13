@@ -112,7 +112,7 @@ describe('space port', () => {
       }
       for (const k of layout.markers.keys) {
         expect(k.show).toBeDefined();
-        expect(k.y).toBeGreaterThan(0.3);
+        expect(k.on).toBeGreaterThan(0.3);
         expect(Math.hypot(k.show!.x - k.pos.x, k.show!.z - k.pos.z)).toBeLessThanOrEqual(1.25);
       }
     }

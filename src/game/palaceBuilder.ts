@@ -190,15 +190,6 @@ export function buildPalace(layout: StageLayout): BuiltLevel {
   // Furniture for each room's use (gen/furniture.ts).
   buildFurniture((layout.extra as unknown as PalaceExtra).furniture ?? [], 'baroque', group, track, layout.seed);
 
-  // Pedestals for the key parts: a marble column with a gilded top.
-  for (const k of layout.markers.keys) {
-    const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.3, 0.8, 10)), darkMat);
-    shaft.position.set(k.pos.x, 0.4, k.pos.z);
-    const cap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.34, 0.26, 0.12, 10)), goldMat);
-    cap.position.set(k.pos.x, 0.86, k.pos.z);
-    group.add(shaft, cap);
-  }
-
   // Lighting: hemisphere fill plus one directional light so wall orientations read differently.
   // Warm candle-and-window light.
   group.add(new THREE.HemisphereLight(0xfff0d8, 0xb89868, 2.6));

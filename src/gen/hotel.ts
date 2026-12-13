@@ -1,7 +1,7 @@
 import { Grid, labelComponents } from '../core/grid';
 import { Rng } from '../core/rng';
 import { GenerationError } from './palace';
-import { placeKeysInRooms } from './keys';
+import { placeKeysOnSpots } from './keys';
 import { Ground, buildGraph, dirToAngle, rectPoly, type Portal, type Rect, type Region, type StageLayout, type Vec2 } from './types';
 
 /**
@@ -221,6 +221,33 @@ function furnish(style: HotelStyle, p: HotelParams): { items: HotelItem[]; block
   };
 }
 
+/**
+ * Where a key part may lie in a room, in room-local coordinates (hotelBuilder draws the pieces):
+ * [u, v] of the part, the height of the top it lies on, [u, v] of the floor beside it to stand on.
+ * (Standing points keep off the 0.5 m cell lines, so they fall in the same cell mirrored or not.)
+ */
+const KEY_SPOTS: Record<HotelStyle, [number, number, number, number, number][]> = {
+  tokyo: [
+    // On the bed (top 0.55), from the gangway beside it or its foot.
+    [2.45, 3.15, 0.55, 1.45, 3.15],
+    [2.5, 4.1, 0.55, 1.45, 4.1],
+    [2.5, 4.1, 0.55, 2.55, 4.95],
+    // On the desk (0.74), between the lamp and the TV, from past the chair.
+    [0.28, 3.05, 0.74, 1.45, 3.05],
+  ],
+  miami: [
+    // On the bed (0.6), clear of the throw and the pillows.
+    [4.3, 3.6, 0.6, 3.2, 3.6],
+    [4.3, 4.55, 0.6, 3.2, 4.55],
+    // On the console (0.82), either side of the vase.
+    [0.22, 1.2, 0.82, 0.95, 1.2],
+    [0.22, 2.0, 0.82, 0.95, 2.0],
+    // On the glass coffee table (0.43).
+    [1.95, 7.0, 0.43, 1.95, 6.05],
+    [1.95, 7.0, 0.43, 1.95, 7.95],
+  ],
+};
+
 // ---------------------------------------------------------------- main
 
 export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
@@ -365,8 +392,11 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
   const exitApproach = { x: endX - inward.x * 0.75, z: zc };
   portals.push({ id: portals.length, kind: 'exit', a: corridorId, b: -1, pos: exitPos, normal: inward, width: 1.5, height: p.doorH });
 
-  // ---------- key parts: three random rooms, a random spot on each one's open floor
-  const keys = placeKeysInRooms(walkable, label, rooms.map((r) => r.region), spawnPos, rng.fork('keys'), [
+  // ---------- key parts: on the bed, the desk or a table of three random rooms
+  const spots = rooms.flatMap((r) =>
+    KEY_SPOTS[st].map(([su, sv, on, pu, pv]) => ({ region: r.region, show: roomToWorld(r, su, sv), on, pos: roomToWorld(r, pu, pv) })),
+  );
+  const keys = placeKeysOnSpots(walkable, spots, spawnPos, rng.fork('keys'), [
     ...portals.filter((q) => q.kind === 'door').map((q) => ({ p: q.pos, r: 1.1 })),
     { p: spawnPos, r: 3 },
     { p: exitApproach, r: 3 },

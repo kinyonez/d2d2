@@ -249,7 +249,7 @@ export function generateOffice(seed: number, p: OfficeParams = OFFICE_PARAMS): S
     }
     if (!ok) continue;
     const parts = keyRng.shuffle([...KEY_PARTS]);
-    keys = picked.map((c, n) => ({ pos: spots[n].stand, show: spots[n].show, y: DESK_H + 0.16, angle: 0, part: parts[n], regionId: c.region }));
+    keys = picked.map((c, n) => ({ pos: spots[n].stand, show: spots[n].show, on: DESK_H, angle: 0, part: parts[n], regionId: c.region }));
   }
   if (!keys) throw new GenerationError('office keys too close');
   // Cubicles without a key keep a stack of papers where the key would lie.

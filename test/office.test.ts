@@ -37,7 +37,7 @@ describe('office generator', () => {
       expect(new Set(keys.map((k) => k.regionId)).size).toBe(3);
       for (const k of keys) {
         expect(layout.regions[k.regionId].kind).toBe('room');
-        expect(k.y!).toBeLessThan(DESK_H + 0.3);
+        expect(k.on).toBe(DESK_H);
         expect(Math.hypot(k.show!.x - k.pos.x, k.show!.z - k.pos.z)).toBeLessThan(1.0);
       }
     }
