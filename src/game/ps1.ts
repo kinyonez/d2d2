@@ -23,7 +23,7 @@ export interface Ps1Options {
 /** Longest polygon edge (m) on a textured surface: past it the snapping and affine warp make the texture swim. */
 export const PS1_TILE = 2.5;
 
-export const DEFAULT_PS1: Ps1Options = { enabled: true, height: 240, affine: 0.6 };
+export const DEFAULT_PS1: Ps1Options = { enabled: true, height: 240, affine: 0.2 };
 
 const FX_KEY = 'd2d2.fx';
 
@@ -60,7 +60,7 @@ export class Ps1Pipeline {
   private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly shared = {
     uPs1Res: { value: new THREE.Vector2(320, 240) },
-    uPs1Affine: { value: 0.6 },
+    uPs1Affine: { value: 0.2 },
     uPs1Time: { value: 0 },
     /** 1 = vertices snap to the low-res grid (FX on), 0 = not. */
     uPs1Snap: { value: 1 },
