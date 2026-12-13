@@ -146,6 +146,71 @@ export function bridgeProfile(t: number, rise: number): number {
   return rise * a;
 }
 
+/** Masonry between the arch crown and the walking surface. */
+const DECK_THICK = 0.35;
+const STEP = 0.16;
+
+export interface BridgeDeck {
+  rise: number;
+  /** Half-length of the level top (0 for a hump-backed profile). */
+  flat: number;
+  /** Walking height at x along the bridge, smooth (the line through the step nosings). */
+  smooth(x: number): number;
+  /** Drawn deck height at x: stepped where the style has steps. */
+  stepped(x: number): number;
+}
+
+/** Rise over run of a flight of steps on a flat-topped bridge (16 cm risers on 27 cm treads). */
+const FLIGHT_SLOPE = 0.6;
+
+/**
+ * Deck profile of a bridge of half-length L. 'hump': a smooth parabola. 'flat-top' (Jiangnan): a
+ * straight flight of steps from each bank up to the level of the arch crown plus the deck's
+ * thickness (see archUnder), level across the top.
+ */
+export function bridgeDeck(L: number, look: CanalLook): BridgeDeck {
+  const { steps, profile } = look.bridge;
+  let rise = Math.min(look.bridge.rise, L * 0.45);
+  const quant = (h: number) => (steps ? Math.round(h / STEP) * STEP : h);
+  if (profile !== 'flat-top') {
+    const smooth = (x: number) => bridgeProfile(x / L, rise);
+    return { rise, flat: 0, smooth, stepped: (x) => quant(smooth(x)) };
+  }
+  // A whole number of steps up to the top.
+  if (steps) rise = Math.max(STEP, Math.floor(rise / STEP) * STEP);
+  const flat = Math.min(L * 0.8, Math.max(0.6, L - rise / FLIGHT_SLOPE));
+  const smooth = (x: number) => Math.max(0, Math.min(rise, (rise * (L - Math.abs(x))) / (L - flat)));
+  return { rise, flat, smooth, stepped: (x) => quant(smooth(x)) };
+}
+
+/**
+ * Half-span of the elliptical arch under a deck, springing at waterY with its crown DECK_THICK below
+ * the top: nearly the bridge's length under a hump, and under flights of steps as wide as leaves the
+ * deck's thickness over it everywhere (the abutments then stand in the water).
+ */
+function archUnder(L: number, D: BridgeDeck, waterY: number): number {
+  const wide = Math.max(0.5, L - 1.0);
+  if (D.flat === 0) return wide;
+  const crown = D.rise - DECK_THICK;
+  const clears = (half: number) => {
+    for (let i = 0; i <= 128; i++) {
+      const x = (half * i) / 128;
+      const arch = waterY + (crown - waterY) * Math.sqrt(1 - (x / half) ** 2);
+      if (D.stepped(x) < arch + DECK_THICK - 1e-6) return false;
+    }
+    return true;
+  };
+  if (clears(wide)) return wide;
+  let lo = 0.5;
+  let hi = wide;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (clears(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
 export interface BridgeParts {
   stone: THREE.BufferGeometry[];
   rail: THREE.BufferGeometry[];
@@ -160,12 +225,10 @@ export function buildBridge(br: CanalBridge, look: CanalLook, waterY: number, cl
   const out: BridgeParts = { stone: [], rail: [] };
   const L = br.halfLength;
   const W = br.halfWidth;
-  const rise = Math.min(look.bridge.rise, L * 0.45);
   const steps = look.bridge.steps;
-  const deck = (x: number) => {
-    const h = bridgeProfile(x / L, rise);
-    return steps ? Math.round(h / 0.16) * 0.16 : h;
-  };
+  const D = bridgeDeck(L, look);
+  const rise = D.rise;
+  const deck = D.stepped;
   // Outline: from the left foot along the deck to the right foot, then the arch underneath.
   const top: [number, number][] = [];
   const N = steps ? Math.ceil((2 * L) / 0.1) : 24;
@@ -178,8 +241,8 @@ export function buildBridge(br: CanalBridge, look: CanalLook, waterY: number, cl
     prevH = h;
   }
   const bottom = waterY - 0.6;
-  const archHalf = Math.max(0.5, L - 1.0);
-  const crown = rise - 0.35;
+  const archHalf = archUnder(L, D, waterY);
+  const crown = rise - DECK_THICK;
   const shape = new THREE.Shape();
   shape.moveTo(-L, bottom);
   for (const [x, y] of top) shape.lineTo(x, y);
@@ -201,20 +264,30 @@ export function buildBridge(br: CanalBridge, look: CanalLook, waterY: number, cl
   for (const s of [-1, 1]) {
     const z = s * (W + 0.12);
     if (kind === 'balustrade') {
-      // Posts with a top rail.
-      for (let x = -L + 0.2; x <= L - 0.2; x += 0.8) {
-        const post = new THREE.BoxGeometry(0.16, 0.95, 0.16);
-        post.translate(x, deck(x) + 0.47, z);
+      // Low stone balustrade on the deck's edge: carved panels (栏板) whose top runs parallel to the
+      // flights and the level top, a coping along them, square posts (望柱) between the panels.
+      const zi = s * (W - BAL.inset);
+      const knots = [-L, -D.flat, D.flat, L].filter((x, i, a) => i === 0 || x - a[i - 1] > 1e-3);
+      const band = (lo: number, hi: number, depth: number) => {
+        const sh = new THREE.Shape();
+        sh.moveTo(knots[0], D.smooth(knots[0]) + lo);
+        for (const x of knots) sh.lineTo(x, D.smooth(x) + hi);
+        for (let i = knots.length - 1; i >= 0; i--) sh.lineTo(knots[i], D.smooth(knots[i]) + lo);
+        const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 1 });
+        g.translate(0, 0, zi - depth / 2);
+        return place(g, br);
+      };
+      // Down to below the lowest stepped tread, so no gap shows under the panels.
+      out.rail.push(band(-STEP, BAL.panel, 0.14));
+      out.stone.push(band(BAL.panel, BAL.top, 0.2));
+      for (const x of balusterPosts(L, D.flat)) {
+        // A gap left for a cat to sit on the coping.
+        if (clear && clear.side === s && Math.abs(x - clear.x) < 0.45) continue;
+        const y0 = D.smooth(x) - STEP;
+        const h = BAL.post - y0 + D.smooth(x);
+        const post = new THREE.BoxGeometry(0.2, h, 0.2);
+        post.translate(x, y0 + h / 2, zi);
         out.rail.push(place(post, br));
-      }
-      for (let x = -L + 0.2; x < L - 0.2; x += 0.4) {
-        const h = deck(x + 0.2);
-        const rail = new THREE.BoxGeometry(0.42, 0.08, 0.1);
-        rail.translate(x + 0.2, h + 0.85, z);
-        out.rail.push(place(rail, br));
-        const low = new THREE.BoxGeometry(0.42, 0.06, 0.08);
-        low.translate(x + 0.2, h + 0.3, z);
-        out.rail.push(place(low, br));
       }
     } else {
       // A solid parapet following the deck; crenellated on Levantine bridges.
@@ -248,6 +321,25 @@ export function buildBridge(br: CanalBridge, look: CanalLook, waterY: number, cl
   return out;
 }
 
+/** Low Jiangnan balustrade: panel top, coping top and post top above the stair line; inset from the edge. */
+export const BAL = { panel: 0.38, top: 0.46, post: 0.62, inset: 0.1 };
+
+/** Positions along the bridge of the balustrade posts: at the ends, the knees, and evenly between. */
+export function balusterPosts(L: number, flat: number): number[] {
+  const xs: number[] = [];
+  const run = (a: number, b: number, first: boolean) => {
+    const n = Math.max(1, Math.round((b - a) / 1.2));
+    for (let i = first ? 0 : 1; i <= n; i++) xs.push(a + ((b - a) * i) / n);
+  };
+  const end = L - 0.1;
+  if (flat > 1e-3) {
+    run(-end, -flat, true);
+    run(-flat, flat, false);
+    run(flat, end, false);
+  } else run(-end, end, true);
+  return xs;
+}
+
 /** Bridge-local (x along, y up, z across) to world. */
 function place(geo: THREE.BufferGeometry, br: CanalBridge): THREE.BufferGeometry {
   const d = br.dir;
@@ -263,7 +355,7 @@ export function bridgeHeightAt(bridges: CanalBridge[], look: CanalLook, x: numbe
     const dz = z - br.centre.z;
     const a = dx * br.dir.x + dz * br.dir.z;
     const b = -dx * br.dir.z + dz * br.dir.x;
-    if (Math.abs(a) <= br.halfLength && Math.abs(b) <= br.halfWidth + 0.3) return bridgeProfile(a / br.halfLength, Math.min(look.bridge.rise, br.halfLength * 0.45));
+    if (Math.abs(a) <= br.halfLength && Math.abs(b) <= br.halfWidth + 0.3) return bridgeDeck(br.halfLength, look).smooth(a);
   }
   return null;
 }

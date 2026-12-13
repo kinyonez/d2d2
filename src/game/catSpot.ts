@@ -5,7 +5,7 @@ import type { Courtyard } from '../gen/courtyard';
 import { cubeToWorld, type OfficeExtra } from '../gen/office';
 import type { SpaceportExtra } from '../gen/spaceport';
 import type { StageLayout, Vec2 } from '../gen/types';
-import { bridgeProfile } from './canalShapes';
+import { BAL, bridgeDeck } from './canalShapes';
 import { CANAL_LOOKS } from './canalStyles';
 
 /**
@@ -169,31 +169,28 @@ function bridges(layout: StageLayout, rng: Rng): CatSpot[] {
   for (const bi of order) {
     const br = extra.bridges[bi];
     const L = br.halfLength;
-    const rise = Math.min(look.bridge.rise, L * 0.45);
-    const deck = (x: number) => {
-      const h = bridgeProfile(x / L, rise);
-      return look.bridge.steps ? Math.round(h / 0.16) * 0.16 : h;
-    };
+    const D = bridgeDeck(L, look);
+    const deck = D.stepped;
     let along = rng.range(-0.3, 0.3);
     let top: number;
+    let lateralOff = 0.12;
     switch (look.bridge.rail) {
       case 'wall':
         // Parapet wall with a coping 0.34 wide on top.
         top = deck(along) + 1.0;
         break;
-      case 'balustrade': {
-        // The top rail, between two posts (posts every 0.8 m from -L + 0.2).
-        const k = Math.round((along - (-L + 0.2)) / 0.8 - 0.5);
-        along = -L + 0.2 + (k + 0.5) * 0.8;
-        top = deck(along) + 0.89;
+      case 'balustrade':
+        // The coping of the low balustrade, on the level top (a post there is left out).
+        along = Math.max(-D.flat, Math.min(D.flat, along));
+        top = D.smooth(along) + BAL.top;
+        lateralOff = -BAL.inset;
         break;
-      }
       default:
         // Crenellated parapet: the wall top (the merlons there are left out).
         top = deck(along) + 0.9;
     }
     const s = rng.chance(0.5) ? 1 : -1;
-    const lateral = s * (br.halfWidth + 0.12);
+    const lateral = s * (br.halfWidth + lateralOff);
     // Bridge-local (x along, z across) to world, as canalShapes.ts places it.
     const pos = { x: br.centre.x + br.dir.x * along - br.dir.z * lateral, z: br.centre.z + br.dir.z * along + br.dir.x * lateral };
     const fwd = rng.chance(0.5) ? 1 : -1;
