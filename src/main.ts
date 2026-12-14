@@ -20,6 +20,12 @@ const runSeed = seedParam !== null && /^\d+$/.test(seedParam) ? Number(seedParam
 
 startTitleSlides();
 
+// PWA: the service worker caches the built game for offline play. Not on localhost (a cache-first
+// worker would keep serving the previous `vite preview` build) unless ?sw is given.
+if ('serviceWorker' in navigator && import.meta.env.PROD && (params.has('sw') || !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
+  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('service worker', e));
+}
+
 // Door models and sound samples load before the first stage is built.
 const sfx = new Sfx();
 await Promise.all([loadDoorAssets(), loadStatueAssets(), loadFurnitureAssets(), loadCatAsset(), sfx.load()]);
