@@ -185,6 +185,8 @@ export interface PortItem {
   sector?: Sector;
   /** Mess counter: with stools round it. */
   stools?: boolean;
+  /** Clean bench: on its first seat block, the whole bench's arc round `o` (sitters face `inward` or out). */
+  bench?: { o: Vec2; r: number; a0: number; a1: number; inward: boolean };
   circle: number;
 }
 
@@ -727,7 +729,15 @@ function bench(items: PortItem[], ci: number, o: Vec2, r: number, a0: number, a1
     const out = { x: Math.cos(a), z: Math.sin(a) };
     // Wide enough at the outer edge that neighbours meet.
     const w = Math.abs(step) * (r + d / 2) + 0.02;
-    items.push({ kind: 'seat', c: polar(o, r, a), face: inward ? { x: -out.x, z: -out.z } : out, w, d, circle: ci });
+    items.push({
+      kind: 'seat',
+      c: polar(o, r, a),
+      face: inward ? { x: -out.x, z: -out.z } : out,
+      w,
+      d,
+      circle: ci,
+      ...(k === 0 ? { bench: { o, r, a0, a1, inward } } : {}),
+    });
   }
 }
 
