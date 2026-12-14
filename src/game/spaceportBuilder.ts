@@ -297,14 +297,6 @@ function floorPlane(c: Vec2, dir: Vec2, w: number, l: number, y = 0.012): THREE.
     .translate(c.x, y, c.z);
 }
 
-/** Box in an item's frame: u across (right of `face`), v along `face`. */
-function itemBox(it: { c: Vec2; face: Vec2 }, u0: number, u1: number, v0: number, v1: number, y0: number, y1: number): THREE.BufferGeometry {
-  const r = { x: -it.face.z, z: it.face.x };
-  const cu = (u0 + u1) / 2;
-  const cv = (v0 + v1) / 2;
-  return orientedBox(it.c.x + r.x * cu + it.face.x * cv, it.c.z + r.z * cu + it.face.z * cv, r.x, r.z, (u1 - u0) / 2, (v1 - v0) / 2, y0, y1);
-}
-
 /** Segment between two points as a thin cylinder. */
 function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 5): THREE.BufferGeometry {
   const d = new THREE.Vector3().subVectors(b, a);
@@ -759,47 +751,239 @@ function mergeColoured(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out;
 }
 
+// ---------------------------------------------------------------- bent bands (clean furniture)
+
+type P2 = [number, number];
+
+/** Forward lean of the kiosk's stem from the vertical: the counter's foot and the sofas' legs share it. */
+const KIOSK_LEAN = (20 * Math.PI) / 180;
+
+/** A polyline with each inner corner i rounded by an arc of radius radii[i - 1], in about `step`-radian pieces. */
+function roundPath(pts: P2[], radii: number[], step = 0.25): P2[] {
+  const out: P2[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    const la = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const lc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const u: P2 = [(a[0] - b[0]) / la, (a[1] - b[1]) / la];
+    const w: P2 = [(c[0] - b[0]) / lc, (c[1] - b[1]) / lc];
+    const half = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1]))) / 2;
+    const turn = Math.PI - 2 * half;
+    const rho = radii[i - 1];
+    const tl = Math.min(rho / Math.tan(half), la * 0.49, lc * 0.49);
+    const r = tl * Math.tan(half);
+    // The arc's centre lies along the bisector, r / sin(half) from the corner.
+    const bis: P2 = [u[0] + w[0], u[1] + w[1]];
+    const bl = Math.hypot(bis[0], bis[1]);
+    const cen: P2 = [b[0] + (bis[0] / bl) * (r / Math.sin(half)), b[1] + (bis[1] / bl) * (r / Math.sin(half))];
+    const p0: P2 = [b[0] + u[0] * tl, b[1] + u[1] * tl];
+    const p1: P2 = [b[0] + w[0] * tl, b[1] + w[1] * tl];
+    const t0 = Math.atan2(p0[1] - cen[1], p0[0] - cen[0]);
+    let dt = Math.atan2(p1[1] - cen[1], p1[0] - cen[0]) - t0;
+    if (dt > Math.PI) dt -= TAU;
+    if (dt < -Math.PI) dt += TAU;
+    const n = Math.max(2, Math.ceil(turn / step));
+    for (let k = 0; k <= n; k++) {
+      const t = t0 + (dt * k) / n;
+      out.push([cen[0] + Math.cos(t) * r, cen[1] + Math.sin(t) * r]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/**
+ * Cross-section of a band along a path: the path offset by o0 and o1 along its left normal, closed
+ * across both ends. Returns the outline (counter-clockwise) and which of its points are sharp.
+ */
+function bandOutline(path: P2[], o0: number, o1: number): { pts: P2[]; sharp: boolean[] } {
+  const normals = path.map((_, i) => {
+    const a = path[Math.max(0, i - 1)];
+    const b = path[Math.min(path.length - 1, i + 1)];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] as P2;
+  });
+  const off = (o: number) => path.map((p, i) => [p[0] + normals[i][0] * o, p[1] + normals[i][1] * o] as P2);
+  const pts = [...off(o0), ...off(o1).reverse()];
+  const sharp = pts.map((_, i) => i === 0 || i === path.length - 1 || i === path.length || i === pts.length - 1);
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [a, b] = [pts[i], pts[(i + 1) % pts.length]];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  if (area < 0) {
+    pts.reverse();
+    sharp.reverse();
+  }
+  return { pts, sharp };
+}
+
+/** Where a cross-section stands at a point along the sweep: its origin, its v axis and the way along. */
+interface SweepFrame {
+  o: THREE.Vector3;
+  v: THREE.Vector3;
+  along: THREE.Vector3;
+}
+
+/**
+ * A cross-section (v across, y up) swept through `frames`, capped at both ends. Normals are shared
+ * round the smooth parts of the outline (the bends read as rounded) and split at its sharp points.
+ */
+function sweep(outline: { pts: P2[]; sharp: boolean[] }, frames: SweepFrame[]): THREE.BufferGeometry {
+  const { pts, sharp } = outline;
+  const n = pts.length;
+  const up = new THREE.Vector3(0, 1, 0);
+  const at = (f: SweepFrame, p: P2) => f.o.clone().addScaledVector(f.v, p[0]).addScaledVector(up, p[1]);
+  // 2D outward normal of edge i (from point i to i + 1) of a counter-clockwise outline.
+  const edgeN = pts.map((p, i) => {
+    const q = pts[(i + 1) % n];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l] as P2;
+  });
+  const vertN = (i: number, edge: number): P2 => {
+    if (sharp[i]) return edgeN[edge];
+    const a = edgeN[(i - 1 + n) % n];
+    const b = edgeN[i];
+    const l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1;
+    return [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
+  };
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const tri = (ps: THREE.Vector3[], ns: THREE.Vector3[], want: THREE.Vector3) => {
+    const face = new THREE.Vector3().subVectors(ps[1], ps[0]).cross(new THREE.Vector3().subVectors(ps[2], ps[0]));
+    const order = face.dot(want) < 0 ? [0, 2, 1] : [0, 1, 2];
+    for (const k of order) {
+      pos.push(ps[k].x, ps[k].y, ps[k].z);
+      nor.push(ns[k].x, ns[k].y, ns[k].z);
+    }
+  };
+  const world = (f: SweepFrame, m: P2) => f.v.clone().multiplyScalar(m[0]).addScaledVector(up, m[1]).normalize();
+  for (let s = 0; s + 1 < frames.length; s++) {
+    const [f0, f1] = [frames[s], frames[s + 1]];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const [ni, nj] = [vertN(i, i), vertN(j, i)];
+      const a = at(f0, pts[i]);
+      const b = at(f0, pts[j]);
+      const c = at(f1, pts[j]);
+      const d = at(f1, pts[i]);
+      const [na0, nb0, nb1, na1] = [world(f0, ni), world(f0, nj), world(f1, nj), world(f1, ni)];
+      const want = world(f0, edgeN[i]);
+      tri([a, b, c], [na0, nb0, nb1], want);
+      tri([a, c, d], [na0, nb1, na1], want);
+    }
+  }
+  const caps = THREE.ShapeUtils.triangulateShape(pts.map(([x, y]) => new THREE.Vector2(x, y)), []);
+  for (const [f, sgn] of [[frames[0], -1], [frames[frames.length - 1], 1]] as const) {
+    const want = f.along.clone().multiplyScalar(sgn);
+    for (const [i, j, k] of caps) tri([at(f, pts[i]), at(f, pts[j]), at(f, pts[k])], [want, want, want], want);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+
+/** Frames straight across an item, from u0 to u1 (right of `face`), the section's v along `face`. */
+function straightFrames(it: { c: Vec2; face: Vec2 }, u0: number, u1: number): SweepFrame[] {
+  const right = new THREE.Vector3(-it.face.z, 0, it.face.x);
+  const v = new THREE.Vector3(it.face.x, 0, it.face.z);
+  return [u0, u1].map((u) => ({ o: new THREE.Vector3(it.c.x, 0, it.c.z).addScaledVector(right, u), v, along: right }));
+}
+
+/** Frames round a bench's arc from angle b0 to b1, the section's v pointing the way the sitters face. */
+function arcFrames(bench: NonNullable<PortItem['bench']>, b0: number, b1: number): SweepFrame[] {
+  const n = Math.max(1, Math.ceil((Math.abs(b1 - b0) * bench.r) / 0.15));
+  const s = bench.inward ? -1 : 1;
+  return Array.from({ length: n + 1 }, (_, k) => {
+    const a = b0 + ((b1 - b0) * k) / n;
+    const q = polar(bench.o, bench.r, a);
+    return {
+      o: new THREE.Vector3(q.x, 0, q.z),
+      v: new THREE.Vector3(Math.cos(a) * s, 0, Math.sin(a) * s),
+      along: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)),
+    };
+  });
+}
+
 function furnitureClean(ctx: Ctx, it: PortItem, paint: THREE.Material, glow: THREE.Material) {
   const { batch, extra, track, group, layout } = ctx;
   const c = extra.circles[it.circle];
   const colour = SOFA_COLOURS[c.palette];
   const WHITE = 0xf6f7f8;
-  const B = (u0: number, u1: number, v0: number, v1: number, y0: number, y1: number) => itemBox(it, u0, u1, v0, v1, y0, y1);
   switch (it.kind) {
     case 'counter': {
-      const ring: [number, number][] = [
+      // The desk's lower part narrows to the floor at the kiosks' lean, flaring into it at the foot.
+      const lean = Math.tan(KIOSK_LEAN);
+      const desk: P2 = [2.2, 0.9];
+      const foot: P2 = [desk[0] - desk[1] * lean, 0];
+      const ring: P2[] = [
         [1.6, 0],
-        [2.1, 0],
-        [2.2, 0.9],
+        ...roundPath([[1.6, 0], foot, desk], [0.18], 0.2).slice(1, -1),
+        desk,
         [2.32, 1.02],
         [2.32, 1.08],
         [1.5, 1.08],
         [1.5, 1.02],
         [1.6, 0.95],
+        // The inner wall back down to the floor: the staff's side is closed too.
+        [1.6, 0],
       ];
       batch.add(paint, new THREE.LatheGeometry(ring.map(([r, y]) => new THREE.Vector2(r, y)), 48).translate(it.c.x, 0, it.c.z), WHITE);
-      batch.add(glow, new THREE.CylinderGeometry(2.215, 2.19, 0.05, 48, 1, true).translate(it.c.x, 0.7, it.c.z), 0x7ab8ff);
+      const at = (y: number) => foot[0] + y * lean + 0.012;
+      batch.add(glow, new THREE.CylinderGeometry(at(0.725), at(0.675), 0.05, 48, 1, true).translate(it.c.x, 0.7, it.c.z), 0x7ab8ff);
       // A column of light in the middle, up to the sign.
       batch.add(paint, new THREE.CylinderGeometry(0.35, 0.45, 1.0, 16).translate(it.c.x, 0.5, it.c.z), 0xe4e8ec);
       break;
     }
     case 'kiosk': {
-      batch.add(paint, B(-0.25, 0.25, -0.12, 0.12, 0, 1.05), WHITE);
-      batch.add(paint, B(-0.32, 0.32, -0.2, 0.2, 0, 0.05), WHITE);
-      batch.add(paint, B(-0.3, 0.3, -0.14, 0.12, 1.05, 1.55).rotateY(0), WHITE);
+      // One bent band: a foot lying on the floor towards the user, a stem leaning forward from its
+      // back edge, and the screen tilted back from the stem's top, the bends rounded.
+      const t = 0.05;
+      const stemTop: P2 = [0.12, 1.0];
+      const stemFoot: P2 = [stemTop[0] - stemTop[1] * Math.tan(KIOSK_LEAN), t / 2];
+      const tilt = (35 * Math.PI) / 180;
+      const len = 0.56;
+      const top: P2 = [stemTop[0] - Math.sin(tilt) * len, stemTop[1] + Math.cos(tilt) * len];
+      const path = roundPath([[0.24, t / 2], stemFoot, stemTop, top], [0.1, 0.06]);
+      batch.add(paint, sweep(bandOutline(path, -t / 2, t / 2), straightFrames(it, -0.28, 0.28)), WHITE);
+      // The screen on the band's front face, on its straight part above the bend.
+      const along = new THREE.Vector3(-Math.sin(tilt), Math.cos(tilt), 0);
+      const mid = 0.12 + (len - 0.12) / 2;
+      const front = { v: Math.cos(tilt) * (t / 2 + 0.004), y: Math.sin(tilt) * (t / 2 + 0.004) };
+      const cv = stemTop[0] + along.x * mid + front.v;
+      const cy = stemTop[1] + along.y * mid + front.y;
       const screen = decal(track(new THREE.MeshBasicMaterial({ map: track(kioskScreen(layout.seed + Math.round(it.c.x * 7 + it.c.z * 13))) })));
-      const sc = { x: it.c.x + it.face.x * 0.125, z: it.c.z + it.face.z * 0.125 };
-      group.add(new THREE.Mesh(track(plane(sc, 1.3, it.face, 0.48, 0.42)), screen));
+      const geo = new THREE.PlaneGeometry(0.48, 0.36)
+        .rotateX(-tilt)
+        .rotateY(Math.atan2(it.face.x, it.face.z))
+        .translate(it.c.x + it.face.x * cv, cy, it.c.z + it.face.z * cv);
+      group.add(new THREE.Mesh(track(geo), screen));
       break;
     }
     case 'seat': {
-      // One block of a curved bench: a recessed white plinth, the seat, a low back behind it.
-      // Blocks are laid edge to edge round the curve, so the bench reads as one bent piece.
-      const w = it.w / 2;
-      const d = it.d / 2;
-      batch.add(paint, B(-w, w, -d + 0.08, d - 0.1, 0, 0.1), WHITE);
-      batch.add(paint, B(-w, w, -d, d, 0.1, 0.42), colour);
-      batch.add(paint, B(-w, w, -d, -d + 0.2, 0.42, 0.8), colour);
+      // A whole bench, drawn from its first block: at each end a bent leg rising out of the floor at
+      // the kiosks' lean, folding back into the seat (tipped back a little) and up into the back
+      // (leaning back); the cushion between them one band, bent from seat to back.
+      const bench = it.bench;
+      if (!bench) break;
+      const t = 0.05;
+      const seatFront: P2 = [0.3, 0.4];
+      const legFoot: P2 = [seatFront[0] - seatFront[1] * Math.tan(KIOSK_LEAN), t / 2];
+      const seatBack: P2 = [-0.17, 0.36];
+      const backTop: P2 = [-0.32, 0.86];
+      const leg = roundPath([[legFoot[0] - 0.3, t / 2], legFoot, seatFront, seatBack, backTop], [0.24, 0.035, 0.08]);
+      const legOutline = bandOutline(leg, -t / 2, t / 2);
+      const thick = 0.07 / bench.r;
+      const [a0, a1] = [bench.a0, bench.a1];
+      for (const [b0, b1] of [
+        [a0, a0 + thick],
+        [a1 - thick, a1],
+      ])
+        batch.add(paint, sweep(legOutline, arcFrames(bench, b0, b1)), WHITE);
+      const cushion = roundPath([seatFront, seatBack, backTop], [0.14]);
+      // Its upper side: the right of the path running from the seat's front edge backwards.
+      batch.add(paint, sweep(bandOutline(cushion, -(t / 2 + 0.11), -t / 2), arcFrames(bench, a0 + thick, a1 - thick)), colour);
       break;
     }
     case 'table': {
