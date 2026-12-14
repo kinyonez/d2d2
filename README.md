@@ -64,12 +64,15 @@ URL パラメータ(デバッグ用):
 - `?affine=0..1`: テクスチャの歪みの強さ(既定 0.2、酔う場合は下げる)
 - `?lines=240`: 低解像度描画の行数
 - `?debug`: シード・座標・fps を表示し、`window.__game` を公開
+- `?sw`: localhost でもサービスワーカーを登録する(ビルド版のみ。`npm run preview` で PWA を確かめるとき)
 
 確認用ページ(`npm run dev` 中): [`/debug/doors.html`](debug/doors.html)(ドアの正面と背面)、[`/debug/keys.html`](debug/keys.html)(鍵パーツ)、[`/debug/statues.html`](debug/statues.html)(彫刻)、[`/debug/cat.html`](debug/cat.html)(黒猫の姿勢。`?only=sit` などで1姿勢、`?seq=sit` で座り直しのコマ送り、`?notice=1` で触れた後)、[`/debug/exitdoors.html`](debug/exitdoors.html)(出口ドアの壁への収まり。左が現行、右が旧配置)。
 
 ### 公開
 
 `main` に push すると GitHub Actions([`.github/workflows/pages.yml`](.github/workflows/pages.yml))が非公開の音源を取り込み、テストとビルドを行って GitHub Pages(https://kinyonez.github.io/d2d2/)へデプロイする。Actions タブから手動実行もできる。
+
+PWA としてホーム画面に追加できる(全画面・横向き)。ビルド時に `dist/sw.js`([`src/sw.js`](src/sw.js) と `dist/` の全ファイルのハッシュ一覧)が生成され、初回アクセスでゲーム一式をキャッシュするのでオフラインでも遊べる。キャッシュ優先なので、新しいデプロイは裏で取り込まれ、次の起動から反映される(変わらないファイルは再ダウンロードしない)。アイコンは `npm run icons` で `public/favicon.svg` から生成。
 
 ## 素材
 
