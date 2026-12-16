@@ -9,6 +9,7 @@ import { buildOffice } from './officeBuilder';
 import { buildPalace } from './palaceBuilder';
 import { buildRoom, type RoomScreens } from './roomBuilder';
 import { buildSpaceport } from './spaceportBuilder';
+import { buildTrain } from './trainBuilder';
 
 /** What a theme builder hands the game (pipeline step 5: 3D化). */
 export interface BuiltLevel {
@@ -51,6 +52,8 @@ export function buildLevel(layout: StageLayout): BuiltLevel {
       return buildSpaceport(layout);
     case 'office':
       return buildOffice(layout);
+    case 'train':
+      return buildTrain(layout);
     case 'room':
       return buildRoom(layout);
     default:

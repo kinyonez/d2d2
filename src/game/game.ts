@@ -462,7 +462,7 @@ export class Game {
       kind,
       plan,
       layout,
-      style: typeof st === 'string' && ['canal', 'hotel', 'spaceport'].includes(layout.theme) ? st : undefined,
+      style: typeof st === 'string' && ['canal', 'hotel', 'spaceport', 'train'].includes(layout.theme) ? st : undefined,
       level,
       design,
       pickups,

@@ -15,7 +15,7 @@ export type RunMode = 'normal' | 'infinity';
 
 export interface Pattern {
   theme: ThemeId;
-  /** Canal, hotel and space port style; undefined = the theme has none. */
+  /** Canal, hotel, space port and train style; undefined = the theme has none. */
   style?: string;
 }
 
@@ -33,6 +33,8 @@ export const PATTERNS: readonly Pattern[] = [
   { theme: 'spaceport', style: 'clean' },
   { theme: 'spaceport', style: 'dirty' },
   { theme: 'office' },
+  { theme: 'train', style: 'orient' },
+  { theme: 'train', style: 'subway' },
 ];
 
 /** Every pattern once, shuffled by the run seed; `round` > 0 for the later passes. */
@@ -74,6 +76,8 @@ export const BGM_FOR: Readonly<Record<string, readonly number[]>> = {
   'spaceport/clean': [1, 4, 6, 8, 9, 14],
   'spaceport/dirty': [2, 6, 10, 13, 15, 16, 17],
   office: [2, 4, 8, 10, 11, 13, 15, 17],
+  'train/orient': [2, 3, 5, 6, 9],
+  'train/subway': [10, 11, 13, 15, 16, 17],
 };
 
 /** Which list of BGM_FOR a map draws from. */
@@ -134,6 +138,7 @@ const THEME_NAMES: Record<string, string> = {
   hotel: 'Hotel',
   spaceport: 'Space port',
   office: 'Office',
+  train: 'Train',
   room: 'Home',
 };
 
@@ -145,6 +150,8 @@ const STYLE_NAMES: Record<string, string> = {
   miami: 'Miami',
   clean: 'clean',
   dirty: 'dirty',
+  orient: 'Orient Express',
+  subway: 'New York 1980s',
 };
 
 /** "Canal city · Venice" */
