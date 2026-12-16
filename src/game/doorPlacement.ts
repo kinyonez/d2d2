@@ -41,7 +41,10 @@ export function placeDoor(door: DoorInstance, layout: StageLayout, level: BuiltL
     return undefined;
   };
   const heights = [layout.heightfield ? 0.9 : 0.45, H * 0.35, H * 0.65, H * 0.92];
-  const START = 1.5;
+  // Probes start out on the open floor in front of the door: no further than it reaches (in a
+  // train's vestibule, the toilet stands 1.2 m from the end wall), or they would start inside
+  // whatever stands there and take its far face for the wall.
+  const START = Math.max(0.6, Math.min(1.5, clearAhead(layout, pos, f) - 0.05));
   const surfaces: number[] = []; // how far in front of `pos` each probe met the wall
   for (const u of [-0.48, -0.3, 0, 0.3, 0.48]) {
     const o = { x: pos.x + f.x * START + r.x * u * outerW * sx, z: pos.z + f.z * START + r.z * u * outerW * sx };
@@ -111,6 +114,16 @@ function nearbyGeometry(group: THREE.Object3D, p: Vec2, radius: number, y0: numb
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+}
+
+/** How far the walkable floor runs from `p` along `d` (up to 1.5 m), starting just off the wall. */
+function clearAhead(layout: StageLayout, p: Vec2, d: Vec2): number {
+  const w = layout.walkable;
+  const step = w.cell / 2;
+  let t = 0.05;
+  while (t < 1.5 && !w.get(w.cx(p.x + d.x * t), w.cz(p.z + d.z * t))) t += step;
+  while (t < 1.5 && w.get(w.cx(p.x + d.x * (t + step)), w.cz(p.z + d.z * (t + step)))) t += step;
+  return t;
 }
 
 /** Free walkable width through `p` along direction `d` (unit, axis-aligned or not). */

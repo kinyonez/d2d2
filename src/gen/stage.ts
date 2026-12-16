@@ -8,6 +8,7 @@ import { generateHotel, type HotelStyle } from './hotel';
 import { generateMuseum } from './museum';
 import { generateOffice } from './office';
 import { generateRoom } from './room';
+import { generateTrain, TRAIN_STYLES, type TrainStyle } from './train';
 import { generateSpaceport, type SpaceportStyle } from './spaceport';
 import { addFurniture } from './furniture';
 import { GenerationError, generatePalace } from './palace';
@@ -22,7 +23,7 @@ import { validateLayout } from './validate';
 export const MAX_ATTEMPTS = 64;
 
 /** Themes the run picks from. */
-export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel', 'spaceport', 'office'];
+export const AVAILABLE_THEMES: readonly ThemeId[] = ['palace', 'desert', 'canal', 'museum', 'islamic', 'namib', 'hotel', 'spaceport', 'office', 'train'];
 
 export interface StagePlan {
   runSeed: number;
@@ -49,7 +50,7 @@ export function planStage(runSeed: number, stageIndex: number, forceTheme?: Them
 }
 
 /**
- * `style` forces the canal, hotel or space port style (ignored when it isn't one of the theme's);
+ * `style` forces the canal, hotel, space port or train style (ignored when it isn't one of the theme's);
  * otherwise the seed picks it.
  */
 export function generateLayout(theme: ThemeId, seed: number, style?: string): StageLayout {
@@ -86,6 +87,8 @@ export function generateLayout(theme: ThemeId, seed: number, style?: string): St
       return generateSpaceport(seed, style === 'clean' || style === 'dirty' ? (style as SpaceportStyle) : undefined);
     case 'office':
       return generateOffice(seed);
+    case 'train':
+      return generateTrain(seed, TRAIN_STYLES.includes(style as TrainStyle) ? (style as TrainStyle) : undefined);
     case 'room':
       return generateRoom();
     default:
