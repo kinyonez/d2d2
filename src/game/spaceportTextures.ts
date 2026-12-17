@@ -56,26 +56,6 @@ function glyphLine(ctx: CanvasRenderingContext2D, rng: Rng, x: number, y: number
   return cx - x;
 }
 
-/** The scrolling LED band round the information sign: amber dots on black, wraps horizontally. */
-export function ledBand(seed: number, width = 512, color = '#ffb030'): THREE.CanvasTexture {
-  const W = Math.max(64, Math.min(1024, width));
-  const [c, ctx] = canvas(W, 16);
-  ctx.fillStyle = '#0a0806';
-  ctx.fillRect(0, 0, W, 16);
-  const rng = new Rng(seed);
-  ctx.fillStyle = color;
-  let x = 6;
-  while (x < W - 22) {
-    x += glyphLine(ctx, rng, x, 4, rng.int(4, 9), 2) + 14;
-    // Separator dot.
-    ctx.fillRect(x - 8, 8, 2, 2);
-  }
-  // LED grid: darken every other row and column a little.
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  for (let i = 0; i < W; i += 2) ctx.fillRect(i, 0, 1, 16);
-  return finish(c, true);
-}
-
 /** A departures / arrivals board: a header and rows of destination, time and status in glyphs. */
 export function departureBoard(seed: number, dirty = false): THREE.CanvasTexture {
   const [c, ctx] = canvas(128, 64);
@@ -575,4 +555,472 @@ export function switchPanel(seed: number, kind: 'mess' | 'pod'): THREE.CanvasTex
     glyph(ctx, rng.int(0, 40), 3, 16, 1);
   }
   return finish(c);
+}
+
+/**
+ * A band of adverts for the rings over the information counter: white and pearl, the future as the
+ * early 2000s drew it. Pastel aqua, lilac and pink; a sliced sun over a grid, waves and bubbles,
+ * pearly orbs in thin orbits, prisms, rays; headlines and small print in the unknown script.
+ * Panels of a few layouts side by side, thin pale gaps between, many slots left blank, wrapping
+ * horizontally.
+ */
+export function adBand(seed: number, width = 1024, height = 48): THREE.CanvasTexture {
+  const W = Math.max(128, Math.min(2048, Math.round(width)));
+  const H = height;
+  const [c, ctx] = canvas(W, H);
+  const rng = new Rng(seed);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  // Split the band into panels about 2.5 to 4.5 heights wide, filling it exactly.
+  const n = Math.max(1, Math.round(W / (H * 3.4)));
+  const cuts = [0];
+  for (let i = 1; i < n; i++) cuts.push((W * i) / n + rng.range(-0.25, 0.25) * (W / n));
+  cuts.push(W);
+  let last = -1;
+  let lastTone = '';
+  // Most slots stand empty, plain white where nobody has bought the space. Always one advert.
+  const vacant = Array.from({ length: n }, () => rng.chance(0.6));
+  if (vacant.every(Boolean)) vacant[rng.int(0, n - 1)] = false;
+  for (let i = 0; i < n; i++) {
+    const x0 = Math.round(cuts[i]) + 2;
+    const x1 = Math.round(cuts[i + 1]) - 2;
+    if (vacant[i]) {
+      lastTone = '';
+      continue;
+    }
+    let kind = rng.int(0, 4);
+    if (kind === last) kind = (kind + 1) % 5;
+    last = kind;
+    // Mostly pale panels, now and then one in loud colour; never two loud ones side by side.
+    let tone: 'pastel' | 'accent' | 'vivid' = rng.pick(['pastel', 'pastel', 'accent', 'vivid'] as const);
+    if (tone === 'vivid' && (lastTone === 'vivid' || i === n - 1)) tone = 'accent';
+    lastTone = tone;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, 2, x1 - x0, H - 4);
+    ctx.clip();
+    adPanel(ctx, rng, kind, x0, 2, x1 - x0, H - 4, rng.pick(AD_PALETTES[tone]));
+    ctx.restore();
+  }
+  return finish(c, true);
+}
+
+/** A panel's colours: two accents, the lettering, and for the loud ones a ground of two colours. */
+interface AdColours {
+  a: string;
+  b: string;
+  ink: string;
+  ground?: [string, string];
+}
+
+const AD_PALETTES: Record<'pastel' | 'accent' | 'vivid', AdColours[]> = {
+  // Pale washes on white, each a different pair of hues.
+  pastel: [
+    { a: '#7fe6e0', b: '#ff9ad0', ink: '#4a6a88' },
+    { a: '#9ff0c0', b: '#fff08a', ink: '#3a7a6a' },
+    { a: '#ffc09a', b: '#9fd8ff', ink: '#8a5a4a' },
+    { a: '#c8b0ff', b: '#8ac8ff', ink: '#5a4a98' },
+    { a: '#ffb4c8', b: '#a6f0d8', ink: '#8a4a6a' },
+    { a: '#fff08a', b: '#c8a6ff', ink: '#6a6a3a' },
+  ],
+  // White with saturated accents.
+  accent: [
+    { a: '#ff2a8a', b: '#1a8aff', ink: '#1a2a4a' },
+    { a: '#ff7a1a', b: '#00b8c8', ink: '#2a2a3a' },
+    { a: '#8a2aff', b: '#2ae0a0', ink: '#2a1a4a' },
+    { a: '#00c8e8', b: '#ffd21a', ink: '#103a5a' },
+  ],
+  // A loud gradient ground, the pictures and lettering in white and a contrasting tint.
+  vivid: [
+    { a: '#fff04a', b: '#ffffff', ink: '#ffffff', ground: ['#ff2a8a', '#ff8a2a'] },
+    { a: '#ff6ad8', b: '#c8fff8', ink: '#ffffff', ground: ['#1a4aff', '#00d0ff'] },
+    { a: '#4af0ff', b: '#ffe84a', ink: '#ffffff', ground: ['#6a1aff', '#ff2ad0'] },
+    { a: '#fff6a0', b: '#ffffff', ink: '#ffffff', ground: ['#00c890', '#00a0e0'] },
+    { a: '#2a1a6a', b: '#ffffff', ink: '#2a1a6a', ground: ['#ffd21a', '#ff7a2a'] },
+  ],
+};
+
+function adPanel(
+  ctx: CanvasRenderingContext2D,
+  rng: Rng,
+  kind: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  col: AdColours,
+) {
+  // Ground: white, washing into a pastel at one side; or the loud gradient.
+  const g = ctx.createLinearGradient(x, y, x + w, y + h);
+  const wash = rng.chance(0.5) ? col.a : col.b;
+  if (col.ground) {
+    g.addColorStop(0, col.ground[0]);
+    g.addColorStop(1, col.ground[1]);
+  } else if (rng.chance(0.5)) {
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(1, wash + '66');
+  } else {
+    g.addColorStop(0, wash + '55');
+    g.addColorStop(0.6, '#ffffff');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, w, h);
+  // Where the picture goes and where the lettering goes: one side or the other.
+  const picLeft = rng.chance(0.5);
+  const pw = Math.min(w * 0.5, h * 1.5);
+  const px = picLeft ? x : x + w - pw;
+  const tx = picLeft ? x + pw + 3 : x + 4;
+  const tw = w - pw - 7;
+  const cx = px + pw / 2;
+  const cy = y + h / 2;
+  ctx.lineWidth = 1;
+  switch (kind) {
+    case 0: {
+      // A sun sliced by gaps, setting into a grid running away.
+      const hz = y + h * 0.62;
+      ctx.strokeStyle = col.b + 'aa';
+      for (let k = 0; k <= 8; k++) {
+        ctx.beginPath();
+        ctx.moveTo(cx + (k - 4) * pw * 0.05, hz);
+        ctx.lineTo(cx + (k - 4) * pw * 0.3, y + h);
+        ctx.stroke();
+      }
+      for (let k = 0; k < 4; k++) {
+        const yy = hz + (y + h - hz) * ((k + 1) / 4) ** 1.6;
+        ctx.fillStyle = col.b + '99';
+        ctx.fillRect(px, Math.round(yy), pw, 1);
+      }
+      const r = h * 0.34;
+      const sg = ctx.createLinearGradient(0, hz - r, 0, hz);
+      sg.addColorStop(0, col.b);
+      sg.addColorStop(1, col.a);
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(cx, hz, r, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      for (let k = 1; k <= 3; k++) ctx.fillRect(cx - r, hz - k * r * 0.22, 2 * r, k * 0.8 + 0.4);
+      break;
+    }
+    case 1: {
+      // Waves and bubbles.
+      for (let k = 0; k < 4; k++) {
+        ctx.strokeStyle = (k % 2 ? col.a : col.b) + 'cc';
+        ctx.lineWidth = k === 1 ? 2 : 1;
+        ctx.beginPath();
+        const base = y + h * (0.45 + k * 0.13);
+        const ph = rng.range(0, TAU);
+        for (let s = 0; s <= pw; s += 2) {
+          const yy = base + Math.sin(s / (pw * 0.18) + ph) * h * 0.07;
+          if (s === 0) ctx.moveTo(px + s, yy);
+          else ctx.lineTo(px + s, yy);
+        }
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = col.a;
+      for (let k = 0; k < 6; k++) {
+        ctx.beginPath();
+        ctx.arc(px + rng.range(0.1, 0.9) * pw, y + rng.range(0.1, 0.45) * h, rng.range(1.2, 4.5), 0, TAU);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 2: {
+      // A pearly orb in thin orbits.
+      const r = h * 0.28;
+      const og = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+      og.addColorStop(0, '#ffffff');
+      og.addColorStop(0.55, col.a);
+      og.addColorStop(1, col.b);
+      ctx.fillStyle = og;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = col.ink + '88';
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, r * (1.5 + k * 0.35), r * (0.35 + k * 0.12), -0.3 + k * 0.25, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.fillStyle = col.b;
+      ctx.beginPath();
+      ctx.arc(cx + r * 1.6, cy - r * 0.3, 1.6, 0, TAU);
+      ctx.fill();
+      break;
+    }
+    case 3: {
+      // Rays from a corner, a big thin ring over them.
+      const ox = picLeft ? px : px + pw;
+      for (let k = 0; k < 7; k++) {
+        ctx.fillStyle = (k % 2 ? col.a : col.b) + '66';
+        const a0 = (picLeft ? -0.9 : Math.PI - 0.6) + k * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(ox, y + h);
+        ctx.lineTo(ox + Math.cos(a0) * pw * 1.4, y + h + Math.sin(a0) * pw * 1.4);
+        ctx.lineTo(ox + Math.cos(a0 + 0.1) * pw * 1.4, y + h + Math.sin(a0 + 0.1) * pw * 1.4);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, h * 0.3, 0, TAU);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = col.ink + '99';
+      ctx.beginPath();
+      ctx.arc(cx, cy, h * 0.36, 0, TAU);
+      ctx.stroke();
+      break;
+    }
+    default: {
+      // A prism on a checked floor.
+      const fy = y + h * 0.72;
+      for (let i = 0; i * 4 < pw; i++)
+        for (let j = 0; fy + j * 3 < y + h; j++)
+          if ((i + j) % 2 === 0) {
+            ctx.fillStyle = col.ink + '22';
+            ctx.fillRect(px + i * 4, fy + j * 3, 4, 3);
+          }
+      const s = h * 0.32;
+      const pg = ctx.createLinearGradient(cx - s, fy - s * 1.6, cx + s, fy);
+      pg.addColorStop(0, '#ffffff');
+      pg.addColorStop(0.5, col.a);
+      pg.addColorStop(1, col.b);
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.moveTo(cx, fy - s * 1.6);
+      ctx.lineTo(cx + s, fy);
+      ctx.lineTo(cx - s, fy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(cx, fy - s * 1.6);
+      ctx.lineTo(cx + s * 0.2, fy);
+      ctx.stroke();
+      break;
+    }
+  }
+  // The lettering: a headline in big wide glyphs, a rule, small print, now and then a mark.
+  const big = h >= 40 ? 3 : 2;
+  ctx.fillStyle = col.ink;
+  const ty = y + Math.round(h * 0.18);
+  glyphLine(ctx, rng, tx, ty, Math.max(2, Math.min(6, Math.floor(tw / (big * 4)) - 1)), big);
+  ctx.fillStyle = col.b;
+  ctx.fillRect(tx, ty + big * 5 + 3, Math.min(tw * 0.6, 30), 1);
+  ctx.fillStyle = col.ink + 'aa';
+  const rows = h >= 40 ? 3 : 2;
+  for (let r = 0; r < rows; r++) glyphLine(ctx, rng, tx, ty + big * 5 + 7 + r * 6, Math.max(2, Math.floor(tw / 4) - 2 - rng.int(0, 6)), 1);
+  if (rng.chance(0.6)) {
+    // A small round mark in the far corner.
+    const mx = picLeft ? x + w - 6 : x + 6;
+    const my = y + h - 6;
+    ctx.strokeStyle = col.ink;
+    ctx.beginPath();
+    ctx.arc(mx, my, 3.5, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = col.a;
+    ctx.fillRect(mx - 3, my, 6, 1);
+  }
+}
+
+/**
+ * The information sign's band, plain and white like the adverts: departure lists (destination, time,
+ * gate, a status mark), a small map of the port with a "you are here" dot, and way signs (an arrow,
+ * a gate number in its colour, a pictogram), all lettered in the unknown script. Wraps horizontally.
+ */
+export function infoBand(seed: number, width = 1024, height = 64): THREE.CanvasTexture {
+  const W = Math.max(128, Math.min(2048, Math.round(width)));
+  const H = height;
+  const [c, ctx] = canvas(W, H);
+  const rng = new Rng(seed);
+  const INK = '#2a3a50';
+  const GATES = ['#1a6aff', '#ff7a1a', '#00b8a8', '#ff2a8a', '#8a3aff'];
+  ctx.fillStyle = '#fbfcfd';
+  ctx.fillRect(0, 0, W, H);
+  // Panels in a repeating order: a list, a way sign, the map, a way sign.
+  const order = [0, 1, 2, 1];
+  const widths = [H * 3.6, H * 1.7, H * 2.4, H * 1.7];
+  const cycle = widths.reduce((a, b) => a + b, 0);
+  const k = Math.max(1, Math.round(W / cycle));
+  const scale = W / (k * cycle);
+  let x = 0;
+  for (let i = 0; i < k * order.length; i++) {
+    const kind = order[i % order.length];
+    const x0 = Math.round(x) + 4;
+    x += widths[i % order.length] * scale;
+    const x1 = Math.round(x) - 4;
+    const w = x1 - x0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, 3, w, H - 6);
+    ctx.clip();
+    const gate = rng.int(1, 12);
+    const gc = GATES[gate % GATES.length];
+    if (kind === 0) {
+      // Departures: a header, then rows of destination, time, gate box and a status mark.
+      ctx.fillStyle = INK;
+      ctx.fillRect(x0, 6, w, 11);
+      ctx.fillStyle = '#ffffff';
+      pictogram(ctx, 0, x0 + 9, 11.5, 4, '#ffffff', INK);
+      glyphLine(ctx, rng, x0 + 18, 9, 6, 1);
+      const rows = 4;
+      for (let r = 0; r < rows; r++) {
+        const yy = 21 + r * 9;
+        if (r % 2) {
+          ctx.fillStyle = '#eef2f6';
+          ctx.fillRect(x0, yy - 2, w, 9);
+        }
+        ctx.fillStyle = INK;
+        glyphLine(ctx, rng, x0 + 3, yy, rng.int(4, 7), 1);
+        const tx = x0 + Math.round(w * 0.55);
+        for (let d = 0; d < 4; d++) glyph(ctx, 50 + rng.int(0, 9), tx + d * 4 + (d > 1 ? 2 : 0), yy, 1);
+        const g = rng.int(1, 12);
+        ctx.fillStyle = GATES[g % GATES.length];
+        ctx.fillRect(tx + 22, yy - 1, 10, 7);
+        ctx.fillStyle = '#ffffff';
+        glyph(ctx, 50 + (g % 10), tx + 25, yy, 1);
+        // Status: most on time, one boarding, now and then one held.
+        const st = rng.next();
+        ctx.fillStyle = st < 0.15 ? '#ff4a3a' : st < 0.35 ? '#ff9a1a' : '#9aa6b4';
+        ctx.beginPath();
+        ctx.arc(tx + 38, yy + 2.5, 2, 0, TAU);
+        ctx.fill();
+        glyphLine(ctx, rng, tx + 43, yy, rng.int(2, 3), 1);
+      }
+    } else if (kind === 1) {
+      // A way sign: a big arrow, the gate's number on its colour, a pictogram and a caption.
+      const s = H - 20;
+      const dir = rng.pick([0, 0, Math.PI, -Math.PI / 2, -Math.PI / 4]);
+      ctx.save();
+      ctx.translate(x0 + 4 + s / 2, 8 + s / 2);
+      ctx.rotate(dir);
+      pictogram(ctx, 4, 0, 0, s * 0.42, INK, '#fbfcfd');
+      ctx.restore();
+      const bx = x0 + s + 10;
+      ctx.fillStyle = gc;
+      ctx.beginPath();
+      ctx.roundRect(bx, 9, 22, 22, 3);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      if (gate >= 10) {
+        glyph(ctx, 51, bx + 3, 13, 2);
+        glyph(ctx, 50 + (gate % 10), bx + 12, 13, 2);
+      } else glyph(ctx, 50 + gate, bx + 8, 13, 2);
+      pictogram(ctx, rng.pick([1, 2, 3]), bx + 36, 20, 7, INK, '#fbfcfd');
+      ctx.fillStyle = INK;
+      glyphLine(ctx, rng, bx, 38, Math.max(2, Math.floor((x1 - bx) / 4) - 1), 1);
+      ctx.fillStyle = '#7a8898';
+      glyphLine(ctx, rng, bx, 46, Math.max(2, Math.floor((x1 - bx) / 4) - 3), 1);
+    } else {
+      // The map: halls as rings joined by corridors, gates as coloured ticks, a dot for here.
+      ctx.fillStyle = INK;
+      glyphLine(ctx, rng, x0 + 2, 6, 5, 1);
+      const nodes: [number, number, number][] = [];
+      const count = rng.int(3, 4);
+      for (let n = 0; n < count; n++)
+        nodes.push([x0 + 14 + ((w - 28) * n) / (count - 1), 30 + rng.range(-8, 10), n === 0 || rng.chance(0.4) ? 9 : 5]);
+      ctx.strokeStyle = '#c0cad6';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      nodes.forEach(([nx, ny], n) => (n === 0 ? ctx.moveTo(nx, ny) : ctx.lineTo(nx, ny)));
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      nodes.forEach(([nx, ny, r]) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = INK;
+        ctx.beginPath();
+        ctx.arc(nx, ny, r, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        if (r > 6)
+          for (let t = 0; t < 3; t++) {
+            const a = rng.range(0, TAU);
+            ctx.fillStyle = GATES[rng.int(0, GATES.length - 1)];
+            ctx.fillRect(nx + Math.cos(a) * (r + 3) - 1.5, ny + Math.sin(a) * (r + 3) - 1.5, 3, 3);
+          }
+      });
+      // You are here, and the way to the next hall dashed in blue.
+      const [hx, hy] = nodes[rng.int(0, count - 2)];
+      ctx.strokeStyle = '#1a6aff';
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      const nxt = nodes[nodes.findIndex((q) => q[0] === hx) + 1];
+      ctx.lineTo(nxt[0], nxt[1]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff2a5a';
+      ctx.beginPath();
+      ctx.arc(hx, hy, 3, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#7a8898';
+      glyphLine(ctx, rng, x0 + 2, H - 12, 6, 1);
+    }
+    ctx.restore();
+    ctx.fillStyle = '#dfe6ee';
+    ctx.fillRect(x1 + 4, 8, 1, H - 16);
+  }
+  return finish(c, true);
+}
+
+/** A simple sign pictogram in `colour` centred on (x, y), about 2s across; `cut` is the tile's colour. */
+function pictogram(ctx: CanvasRenderingContext2D, kind: number, x: number, y: number, s: number, colour: string, cut: string) {
+  ctx.fillStyle = colour;
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = Math.max(1.5, s * 0.22);
+  ctx.beginPath();
+  switch (kind) {
+    case 0:
+      // A ship: a dart with a fin.
+      ctx.moveTo(x + s, y);
+      ctx.lineTo(x - s, y - s * 0.6);
+      ctx.lineTo(x - s * 0.5, y);
+      ctx.lineTo(x - s, y + s * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 1:
+      // A traveller: head and body.
+      ctx.arc(x, y - s * 0.6, s * 0.3, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(x - s * 0.4, y - s * 0.2, s * 0.8, s * 1.1, s * 0.3);
+      ctx.fill();
+      break;
+    case 2:
+      // A bag with a handle.
+      ctx.roundRect(x - s * 0.8, y - s * 0.4, s * 1.6, s * 1.2, s * 0.2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.lineWidth = Math.max(1, s * 0.15);
+      ctx.roundRect(x - s * 0.35, y - s * 0.8, s * 0.7, s * 0.5, s * 0.15);
+      ctx.stroke();
+      break;
+    case 3:
+      // A cup with steam.
+      ctx.fillRect(x - s * 0.6, y - s * 0.2, s * 1.0, s * 0.9);
+      ctx.beginPath();
+      ctx.lineWidth = Math.max(1, s * 0.15);
+      ctx.arc(x + s * 0.45, y + s * 0.2, s * 0.25, -Math.PI / 2, Math.PI / 2);
+      ctx.stroke();
+      ctx.fillRect(x - s * 0.35, y - s * 0.85, s * 0.12, s * 0.45);
+      ctx.fillRect(x + s * 0.05, y - s * 0.85, s * 0.12, s * 0.45);
+      break;
+    default:
+      // An arrow, with a notch in the tile's colour.
+      ctx.moveTo(x - s, y - s * 0.25);
+      ctx.lineTo(x + s * 0.1, y - s * 0.25);
+      ctx.lineTo(x + s * 0.1, y - s * 0.7);
+      ctx.lineTo(x + s, y);
+      ctx.lineTo(x + s * 0.1, y + s * 0.7);
+      ctx.lineTo(x + s * 0.1, y + s * 0.25);
+      ctx.lineTo(x - s, y + s * 0.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = cut;
+      ctx.fillRect(x - s * 0.9, y - s * 0.05, s * 0.3, s * 0.1);
+      break;
+  }
 }

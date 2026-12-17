@@ -8,6 +8,7 @@ import type { BuiltLevel } from './level';
 import { decal, makeTexture } from './ps1';
 import { bar, equipment, floorRuns, helm, lockers, pods, sofas, type RoomKit } from './spaceportRooms';
 import {
+  adBand,
   controlPanel,
   cushionTex,
   departureBoard,
@@ -15,9 +16,9 @@ import {
   floorGlyphs,
   gatePlate,
   gaugePanel,
+  infoBand,
   grating,
   kioskScreen,
-  ledBand,
   metalPanel,
   stickerTex,
   switchPanel,
@@ -31,8 +32,8 @@ import {
  * Clean: white and quiet, a 1960s film's idea of space travel. Domed halls whose rim rises from the
  * floor in one smooth curve, six window bays between six wall sectors, a thin white mullion now and
  * then; boarding gates in the wall sectors, each with its bridge reaching out to a docked ship; an
- * information counter under a ring of scrolling LED lettering, kiosks round it, sofas facing the
- * windows in one colour per hall, lounges of sofas and tulip tables, thin guide lines and arrows on
+ * information counter under a ring of scrolling infographics and thinner rings of adverts over it,
+ * kiosks round it, sofas facing the windows in one colour per hall, lounges of sofas and tulip tables, thin guide lines and arrows on
  * the floor. Rounded white tubes between.
  *
  * Dirty: dark and cramped, more ship than port: low polygonal rooms, pipes and hanging cables, a
@@ -495,7 +496,7 @@ function buildClean(ctx: Ctx) {
     batch.add(glow, new THREE.TorusGeometry(rl, 0.07, 4, 64).rotateX(Math.PI / 2).translate(c.c.x, heightAt(profile, rl + 0.07) - 0.13, c.c.z), 0xffffff);
     batch.add(glow, new THREE.CircleGeometry(1.4, 24).rotateX(Math.PI / 2).translate(c.c.x, heightAt(profile, 1.4) - 0.05, c.c.z), 0xf4f8ff);
 
-    hallCentre(ctx, c, profile, crown);
+    hallCentre(ctx, c);
     gatesClean(ctx, c, profile);
     floorMarks(ctx, c, mapped);
   }
@@ -577,41 +578,75 @@ function buildClean(ctx: Ctx) {
 
 }
 
-function hallCentre(ctx: Ctx, c: PortCircle, profile: [number, number][], crown: number) {
-  const { batch, track, group, layout } = ctx;
-  const paint = track(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  // The ring sign: LED lettering scrolling round, trimmed white, hung from the dome.
-  const signR = 2.8;
-  const y0 = 4.1;
-  const y1 = 5.0;
-  // Texels about square: the band is as many pixels round as the ring is tall in them.
-  const led = track(ledBand(layout.seed + c.id * 31, Math.round((TAU * signR * 16) / (y1 - y0))));
-  const sign = new THREE.Mesh(track(new THREE.CylinderGeometry(signR, signR, y1 - y0, 48, 1, true)), track(new THREE.MeshBasicMaterial({ map: led })));
-  sign.position.set(c.c.x, (y0 + y1) / 2, c.c.z);
-  group.add(sign);
-  // The inside face shows the same lettering, scrolling the same way: seen from within, the band
+/**
+ * A band of screen round the hall's centre at radius r from y0 to y1, showing `tex` outside and in,
+ * scrolling round at `speed` (turns a second; negative the other way). Unframed, and floating: no
+ * rods hang it from the dome. The texture may repeat round the band (its repeat.x, set by the caller).
+ */
+function screenRing(ctx: Ctx, c: PortCircle, ring: { r: number; y0: number; y1: number; tex: THREE.Texture; speed: number }) {
+  const { track, group } = ctx;
+  const { r, y0, y1, tex, speed } = ring;
+  const outside = new THREE.Mesh(track(new THREE.CylinderGeometry(r, r, y1 - y0, 48, 1, true)), track(new THREE.MeshBasicMaterial({ map: tex })));
+  outside.position.set(c.c.x, (y0 + y1) / 2, c.c.z);
+  group.add(outside);
+  // The inside face shows the same picture, scrolling the same way: seen from within, the band
   // runs the other way round, so its texture is mirrored (u -> -u) to read the right way round.
-  const ledInside = track(led.clone());
-  ledInside.repeat.x = -1;
-  ledInside.needsUpdate = true;
+  const texInside = track(tex.clone());
+  texInside.repeat.x = -tex.repeat.x;
+  texInside.needsUpdate = true;
   const inside = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(signR - 0.01, signR - 0.01, y1 - y0, 48, 1, true)),
-    track(new THREE.MeshBasicMaterial({ map: ledInside, side: THREE.BackSide })),
+    track(new THREE.CylinderGeometry(r - 0.01, r - 0.01, y1 - y0, 48, 1, true)),
+    track(new THREE.MeshBasicMaterial({ map: texInside, side: THREE.BackSide })),
   );
-  inside.position.copy(sign.position);
+  inside.position.copy(outside.position);
   group.add(inside);
-  const speed = 0.012 + (c.id % 3) * 0.004;
   ctx.animated.push((t) => {
-    led.offset.x = (t * speed) % 1;
-    ledInside.offset.x = led.offset.x;
+    tex.offset.x = (((t * speed) % 1) + 1) % 1;
+    texInside.offset.x = tex.offset.x;
   });
-  for (const y of [y0 - 0.04, y1 + 0.04]) batch.add(paint, new THREE.TorusGeometry(signR + 0.02, 0.06, 4, 48).rotateX(Math.PI / 2).translate(c.c.x, y, c.c.z), 0xf6f7f8);
-  const top = heightAt(profile, signR);
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * TAU + 0.3;
-    const q = polar(c.c, signR, a);
-    batch.add(paint, rod(new THREE.Vector3(q.x, y1 + 0.08, q.z), new THREE.Vector3(q.x, Math.min(top, crown), q.z), 0.015, 4), 0xb8bcc4);
-  }
+}
+
+function hallCentre(ctx: Ctx, c: PortCircle) {
+  const { track, layout } = ctx;
+  // The ring sign: departure lists, way signs and maps scrolling round, floating over the counter.
+  const signR = 2.8;
+  const [y0, y1] = [3.3, 4.55];
+  // Texels about square: the band is as many pixels round as the ring is tall in them.
+  const info = track(infoBand(layout.seed + c.id * 31, Math.round((TAU * signR * 64) / (y1 - y0)), 64));
+  screenRing(ctx, c, { r: signR, y0, y1, tex: info, speed: 0.012 + (c.id % 3) * 0.004 });
+  // Over it, thinner rings of adverts, each its own size, turning their own ways at their own
+  // speeds.
+  const rng = new Rng(layout.seed * 7 + c.id * 101);
+  const ads: [number, number][] = [
+    [2.15, 0.42],
+    [3.45, 0.36],
+    [1.65, 0.3],
+    [2.55, 0.26],
+  ];
+  let y = y1 + 0.32;
+  ads.forEach(([r, hh], i) => {
+    const px = 48 / hh;
+    const tex = track(adBand(layout.seed + c.id * 53 + i * 17, TAU * r * px, 48));
+    const speed = (i % 2 ? -1 : 1) * rng.range(0.004, 0.009) * (2.8 / r);
+    screenRing(ctx, c, { r, y0: y, y1: y + hh, tex, speed });
+    y += hh + rng.range(0.22, 0.34);
+  });
+  // Two big rings out towards the rim, tall enough to read from across the hall: one well inside
+  // the dome's ring of light (R - 3.4), one between it and the stack over the counter. The picture
+  // repeats round them, a few panels' worth of texture at a time, so the panels keep their size.
+  const big: [number, number, number][] = [
+    [c.R - 5.2, 4.9, 0.85],
+    [Math.max(5.2, c.R - 8.4), 6.05, 0.7],
+  ];
+  big.forEach(([r, yb, hh], i) => {
+    const px = 48 / hh;
+    const round = TAU * r * px;
+    const reps = Math.ceil(round / 2048);
+    const tex = track(adBand(layout.seed + c.id * 59 + i * 23 + 400, round / reps, 48));
+    tex.repeat.x = reps;
+    const speed = (i % 2 ? 1 : -1) * rng.range(0.0012, 0.002);
+    screenRing(ctx, c, { r, y0: yb, y1: yb + hh, tex, speed });
+  });
 }
 
 function gatesClean(ctx: Ctx, c: PortCircle, profile: [number, number][]) {
@@ -962,17 +997,19 @@ function furnitureClean(ctx: Ctx, it: PortItem, paint: THREE.Material, glow: THR
       break;
     }
     case 'seat': {
-      // A whole bench, drawn from its first block: at each end a bent leg rising out of the floor at
-      // the kiosks' lean, folding back into the seat (tipped back a little) and up into the back
-      // (leaning back); the cushion between them one band, bent from seat to back.
+      // A whole bench, drawn from its first block: at each end a bent leg driven straight into the
+      // floor at the kiosks' lean (fixed there, not standing on it), folding back at the seat's front
+      // edge into the seat (tipped back a little) and up into the back (leaning back); the cushion
+      // between them one band, bent from seat to back.
       const bench = it.bench;
       if (!bench) break;
       const t = 0.05;
       const seatFront: P2 = [0.3, 0.4];
-      const legFoot: P2 = [seatFront[0] - seatFront[1] * Math.tan(KIOSK_LEAN), t / 2];
+      const sink = 0.12;
+      const legFoot: P2 = [seatFront[0] - (seatFront[1] + sink) * Math.tan(KIOSK_LEAN), -sink];
       const seatBack: P2 = [-0.17, 0.36];
       const backTop: P2 = [-0.32, 0.86];
-      const leg = roundPath([[legFoot[0] - 0.3, t / 2], legFoot, seatFront, seatBack, backTop], [0.24, 0.035, 0.08]);
+      const leg = roundPath([legFoot, seatFront, seatBack, backTop], [0.035, 0.08]);
       const legOutline = bandOutline(leg, -t / 2, t / 2);
       const thick = 0.07 / bench.r;
       const [a0, a1] = [bench.a0, bench.a1];
