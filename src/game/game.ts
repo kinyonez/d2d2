@@ -549,7 +549,7 @@ export class Game {
     const doorPath = [local(w / 2 - 0.08, 0.75), local(w / 2 - 0.07, 0.1), local(w / 2 - 0.15, -0.3)];
     const model = new CatModel();
     root.add(model.root);
-    return new CatChase(model, path, doorPath, level.groundAt, { meow: (at, loud, short) => this.meowFrom(at, loud, short) }, spawn.pos);
+    return new CatChase(model, path, doorPath, level.groundAt, { meow: (at, loud, short) => this.meowFrom(at, loud, short) }, spawn.pos, level.carryAt);
   }
 
   /** A meow from `at`: quieter with distance, panned to where the cat is. */
@@ -666,7 +666,9 @@ export class Game {
   private updatePlaying(dt: number) {
     const s = this.stage;
     const w = s.layout.walkable;
-    this.player.update(dt, (cx, cz) => !w.get(cx, cz), w);
+    const blocked = (cx: number, cz: number) => !w.get(cx, cz);
+    this.player.update(dt, blocked, w);
+    if (s.level.carryAt) this.player.carry(dt, s.level.carryAt(this.player.pos.x, this.player.pos.z), blocked, w);
     // Footsteps by stride, on the ground under the player.
     const stride = this.player.running ? 1.05 : 0.85;
     if (this.player.walked - this.lastStep >= stride) {

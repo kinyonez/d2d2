@@ -632,6 +632,8 @@ export class CatChase {
     private readonly groundAt: (x: number, z: number) => number,
     private readonly events: CatEvents,
     facePlayer: Vec2,
+    /** Moving walkways: they carry the cat while it sits and waits. */
+    private readonly carryAt?: (x: number, z: number) => Vec2 | null,
   ) {
     this.path = path;
     this.doorPath = doorPath;
@@ -685,6 +687,7 @@ export class CatChase {
         break;
       case 'wait': {
         sitting = true;
+        this.ride(dt);
         // Turn round to face the player and keep an eye on them.
         const toPlayer = yawOf({ x: player.x - this.pos.x, z: player.z - this.pos.z });
         this.turnTowards(toPlayer, dt, 2.5);
@@ -725,6 +728,19 @@ export class CatChase {
     }
     this.model.animate(dt, speed, sitting, look);
     this.place();
+  }
+
+  /** Carried along by a moving walkway; waypoints it is carried past are dropped. */
+  private ride(dt: number) {
+    const v = this.carryAt?.(this.pos.x, this.pos.z);
+    if (!v) return;
+    this.pos.x += v.x * dt;
+    this.pos.z += v.z * dt;
+    for (; this.next > 0 && this.next + 1 < this.path.length; this.next++) {
+      const a = this.path[this.next - 1];
+      const b = this.path[this.next];
+      if ((b.x - a.x) * (b.x - this.pos.x) + (b.z - a.z) * (b.z - this.pos.z) > 0) break;
+    }
   }
 
   private enterWait() {

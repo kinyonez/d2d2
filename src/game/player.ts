@@ -26,6 +26,9 @@ export class Player {
   /** Collision radius (smaller in the flat at the end). */
   radius = PLAYER_RADIUS;
 
+  /** Velocity lent by a moving walkway, eased on and off. */
+  private drift: Vec2 = { x: 0, z: 0 };
+
   private keys = new Set<string>();
   /** The on-screen stick, on phones. */
   touch: TouchInput | null = null;
@@ -50,10 +53,22 @@ export class Player {
     this.pos = { ...pos };
     this.yaw = yaw;
     this.pitch = 0;
+    this.drift = { x: 0, z: 0 };
   }
 
   get forward(): Vec2 {
     return { x: Math.sin(this.yaw), z: -Math.cos(this.yaw) };
+  }
+
+  /** Carry the player along at velocity v (a moving walkway; null = still floor). Not walking: no footsteps. */
+  carry(dt: number, v: Vec2 | null, blocked: (cx: number, cz: number) => boolean, grid: Grid<Uint8Array>): void {
+    const k = Math.min(1, dt * 6);
+    this.drift.x += ((v?.x ?? 0) - this.drift.x) * k;
+    this.drift.z += ((v?.z ?? 0) - this.drift.z) * k;
+    if (Math.hypot(this.drift.x, this.drift.z) < 0.01) return;
+    this.pos.x += this.drift.x * dt;
+    this.pos.z += this.drift.z * dt;
+    resolveCollision(this.pos, this.radius, blocked, grid);
   }
 
   update(dt: number, blocked: (cx: number, cz: number) => boolean, grid: Grid<Uint8Array>): void {

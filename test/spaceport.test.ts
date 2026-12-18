@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reachableFor } from '../src/core/grid';
-import { BAR_R, BAR_STOOLS, SOFA_REACH, SOFA_SET, generateSpaceport, type SpaceportExtra } from '../src/gen/spaceport';
+import { BAR_R, BAR_STOOLS, BELT, SOFA_REACH, SOFA_SET, beltVelocity, generateSpaceport, type SpaceportExtra } from '../src/gen/spaceport';
 import { generateStage } from '../src/gen/stage';
 import { validateLayout } from '../src/gen/validate';
 
@@ -117,6 +117,37 @@ describe('space port', () => {
       }
     }
     expect(messes).toBeGreaterThan(20);
+  });
+
+  it('runs a walkway each way down every clean corridor, keeping to the right, on floor one can walk', () => {
+    for (let s = 1; s < 8; s++)
+      for (const style of ['clean', 'dirty'] as const) {
+        let layout;
+        try {
+          layout = generateSpaceport(s * 7919, style);
+        } catch {
+          continue;
+        }
+        const x = layout.extra as unknown as SpaceportExtra;
+        const w = layout.walkable;
+        for (const e of x.corridors) {
+          const at = (t: number, right: number) => ({ x: e.p0.x + e.dir.x * t - e.dir.z * right, z: e.p0.z + e.dir.z * t + e.dir.x * right });
+          const mid = (e.t0 + e.t1) / 2;
+          const lane = (BELT.s0 + BELT.s1) / 2;
+          for (const side of [1, -1]) {
+            const q = at(mid, side * lane);
+            const v = beltVelocity(x, q.x, q.z);
+            if (style === 'dirty') {
+              expect(v).toBeNull();
+              continue;
+            }
+            // To the right of the way it runs.
+            expect((v!.x * e.dir.x + v!.z * e.dir.z) * side).toBeCloseTo(BELT.speed);
+            expect(w.get(w.cx(q.x), w.cz(q.z))).toBe(1);
+          }
+          for (const q of [at(mid, 0), at(e.t0, lane), at(e.t1, lane)]) expect(beltVelocity(x, q.x, q.z)).toBeNull();
+        }
+      }
   });
 
   it('splits each clean hall rim into six walls and six window bays, windows about 70%', () => {

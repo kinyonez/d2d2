@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
-import type { PortCircle, PortCorridor, PortItem, RimRun, SpaceportExtra } from '../gen/spaceport';
+import { BELT, beltVelocity, type PortCircle, type PortCorridor, type PortItem, type RimRun, type SpaceportExtra } from '../gen/spaceport';
 import type { StageLayout, Vec2 } from '../gen/types';
 import { Batch } from './batch';
 import { orientedBox } from './geom';
 import type { BuiltLevel } from './level';
 import { decal, makeTexture } from './ps1';
+import { PANEL_COLS, arcShare, lathePanelUv, slotWorks, sticker } from './spaceportPanels';
 import { bar, equipment, floorRuns, helm, lockers, pods, sofas, type RoomKit } from './spaceportRooms';
 import {
+  STICKERS,
   adBand,
+  beltTex,
   controlPanel,
   cushionTex,
   departureBoard,
@@ -20,6 +23,8 @@ import {
   grating,
   kioskScreen,
   metalPanel,
+  panelSheet,
+  stickerSheet,
   stickerTex,
   switchPanel,
   terminalScreen,
@@ -34,7 +39,9 @@ import {
  * then; boarding gates in the wall sectors, each with its bridge reaching out to a docked ship; an
  * information counter under a ring of scrolling infographics and thinner rings of adverts over it,
  * kiosks round it, sofas facing the windows in one colour per hall, lounges of sofas and tulip tables, thin guide lines and arrows on
- * the floor. Rounded white tubes between.
+ * the floor. Rounded white tubes between, with a moving walkway each way, keeping to the right. The
+ * white skin is moulded covers with narrow joints, small labels near their corners, and here and
+ * there a slot showing a little of the works (spaceportPanels.ts).
  *
  * Dirty: dark and cramped, more ship than port: low polygonal rooms, pipes and hanging cables, a
  * few small portholes; ribbed tubes with grated floors. The rooms are control rooms, messes and
@@ -49,10 +56,13 @@ const TAU = Math.PI * 2;
 
 const polar = (c: Vec2, r: number, a: number): Vec2 => ({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r });
 
-/** Lathe of a (radius, height) profile round circle centre c, over angles a0..a1 (math angle, x = cos, z = sin). */
-function lathe(profile: [number, number][], c: Vec2, a0: number, a1: number, segLen = 1.2): THREE.BufferGeometry | null {
+/**
+ * Lathe of a (radius, height) profile round circle centre c, over angles a0..a1 (math angle, x = cos,
+ * z = sin), in lengths of about segLen at radius rMax. Pieces that meet along a ring must be given the
+ * same rMax: cut alike, they leave no cracks.
+ */
+function lathe(profile: [number, number][], c: Vec2, a0: number, a1: number, segLen = 1.2, rMax = Math.max(...profile.map((p) => p[0]))): THREE.BufferGeometry | null {
   if (profile.length < 2 || a1 - a0 < 1e-4) return null;
-  const rMax = Math.max(...profile.map((p) => p[0]));
   const segs = Math.max(1, Math.ceil(((a1 - a0) * rMax) / segLen));
   const g = new THREE.LatheGeometry(
     profile.map(([r, y]) => new THREE.Vector2(r, y)),
@@ -340,6 +350,7 @@ export function buildSpaceport(layout: StageLayout): BuiltLevel {
     backdrop,
     maxDoorHeight: dirty ? 2.25 : 3.3,
     groundAt: () => 0,
+    ...(dirty ? {} : { carryAt: (x: number, z: number) => beltVelocity(extra, x, z) }),
     ...(dirty ? { keyUnderlight: 0xffb860 } : {}),
     update(time: number) {
       for (const f of ctx.animated) f(time);
@@ -459,19 +470,105 @@ function buildClean(ctx: Ctx) {
   const WHITE = 0xf6f7f8;
   const prof = corridorProfileClean(h, H);
 
+  // ---------- the covers: white panels with joints; labels on them, slots between them
+  const panelled = (tex: THREE.Texture) => {
+    const m = track(new THREE.MeshLambertMaterial({ map: track(tex), color: WHITE, side: THREE.DoubleSide }));
+    m.userData.ps1 = { map: paintTex, size: 3 };
+    return m;
+  };
+  const wallPanels = panelled(panelSheet(layout.seed + 11, PANEL_COLS, 448, 0.75));
+  const tubePanels = panelled(panelSheet(layout.seed + 12, PANEL_COLS, 256, 0.25));
+  const domePanels = panelled(panelSheet(layout.seed + 13, PANEL_COLS, 320, 0.15, '#98a0ab'));
+  const labels = decal(track(new THREE.MeshLambertMaterial({ map: track(stickerSheet(layout.seed + 14)), transparent: true })));
+  /** The part of a profile's band yA..yB above `from`, as panels: u (in covers) from the angle. */
+  const panelBand = (mat: THREE.Material, profile: [number, number][], c: Vec2, a0: number, a1: number, yA: number, yB: number, uAt: (a: number) => number, from = yA, to = yB, R = profile.reduce((r, q) => Math.max(r, q[0]), 0)) => {
+    const piece = cut(profile, Math.max(yA, from), Math.min(yB, to));
+    if (piece.length < 2 || a1 - a0 < 1e-4) return;
+    batch.addUv(mat, lathePanelUv(lathe(piece, c, a0, a1, 1.2, R)!, a0, a1, piece.length, uAt, arcShare(cut(profile, yA, yB))));
+  };
+
+  /** A hall's wall between windows: covers 2 m wide, set out from its gate; a slot, a few labels. Returns the angles it is cut at. */
+  const hallWall = (c: PortCircle, run: RimRun, profile: [number, number][], top: number, openBefore: boolean, openAfter: boolean): number[] => {
+    const wr = new Rng(layout.seed + c.id * 1009 + Math.round(run.a0 * 1000));
+    const mid = (run.a0 + run.a1) / 2;
+    const turn = (a: number) => a + Math.round((mid - a) / TAU) * TAU;
+    const gate = c.gates.map((g) => turn(g.angle)).find((a) => a > run.a0 && a < run.a1);
+    const len = (run.a1 - run.a0) * c.R;
+    const first = wr.int(0, PANEL_COLS - 1) + PANEL_COLS;
+    const step = gate !== undefined ? 2 / c.R : (run.a1 - run.a0) / Math.max(1, Math.round(len / 2));
+    const base = gate ?? run.a0;
+    const uAt = (a: number) => first + (a - base) / step;
+    // Joints with room for a slot: clear of the gate, the corridors' frames and the glazing.
+    const lo = run.a0 + (openBefore ? 1.1 : 0.22) / c.R;
+    const hi = run.a1 - (openAfter ? 1.1 : 0.22) / c.R;
+    const joints: number[] = [];
+    for (let k = Math.ceil((lo - base) / step); base + k * step < hi; k++) if (gate === undefined || k !== 0) joints.push(base + k * step);
+    const band = (a0: number, a1: number, from: number, to: number) => panelBand(wallPanels, profile, c.c, a0, a1, 0, top, uAt, from, to);
+    const cuts: number[] = [];
+    if (joints.length && wr.chance(0.6)) {
+      const a = wr.pick(joints);
+      const w = 0.15;
+      const depth = 0.16;
+      const y0 = wr.range(1.05, 1.3);
+      const y1 = y0 + wr.range(0.75, 1.05);
+      const half = w / 2 / c.R;
+      cuts.push(a - half, a + half);
+      band(run.a0, a - half, 0, top);
+      band(a + half, run.a1, 0, top);
+      band(a - half, a + half, 0, y0);
+      band(a - half, a + half, y1, top);
+      const out = { x: Math.cos(a), z: Math.sin(a) };
+      const inward = { x: -out.x, z: -out.z };
+      // The recess: cheeks, sill and head.
+      const mc = polar(c.c, c.R + depth / 2, a);
+      for (const s of [-1, 1]) batch.add(paint, orientedBox(mc.x - out.z * s * (w / 2 + 0.005), mc.z + out.x * s * (w / 2 + 0.005), out.x, out.z, depth / 2, 0.005, y0, y1), 0xb4bbc4);
+      for (const y of [y0 - 0.01, y1]) batch.add(paint, orientedBox(mc.x, mc.z, out.x, out.z, depth / 2, w / 2, y, y + 0.01), 0xb4bbc4);
+      slotWorks(batch, paint, glow, polar(c.c, c.R + depth, a), inward, w, y0, y1, depth, wr);
+      batch.addUv(labels, sticker(wr.pick([0, 1]), polar(c.c, c.R - 0.012, a + (wr.chance(0.5) ? 1 : -1) * (0.27 / c.R)), y0 + 0.12, inward, 0.13));
+    } else band(run.a0, run.a1, 0, top);
+    // A label by a lower or upper corner of a cover.
+    for (const a of joints) {
+      if (!wr.chance(0.55)) continue;
+      const b = a + (wr.chance(0.5) ? 1 : -1) * (0.3 / c.R);
+      if (b < lo || b > hi) continue;
+      batch.addUv(labels, sticker(wr.int(2, STICKERS.length - 1), polar(c.c, c.R - 0.012, b), wr.pick([0.98, 2.6, 2.9]), { x: -Math.cos(b), z: -Math.sin(b) }, 0.11));
+    }
+    return cuts;
+  };
+
   // ---------- halls
   for (const c of extra.circles) {
     if (!c.hall) continue;
     const { profile, glassTop, crown } = hallProfile(c.R, p);
     const cutY = H + 0.25;
-    for (const run of c.rim) {
-      if (run.kind === 'wall') batch.add(shellMat, lathe(profile, c.c, run.a0, run.a1)!, WHITE);
-      else if (run.kind === 'open') batch.add(shellMat, lathe(cut(profile, cutY, crown + 1), c.c, run.a0, run.a1)!, WHITE);
+    // The dome's covers, above the glazing: the shoulder, then rings with fewer covers the nearer
+    // the crown, the joints of each ring meeting the next one's. The middle is plain.
+    const yE = profile[profile.length - 9][1];
+    const m = Math.round((TAU * c.R) / 2.4 / 4);
+    const ringY = (f: number) => yE + (crown - yE) * (1 - (1 - f) * (1 - f));
+    const rings: [number, number, number][] = [
+      [glassTop, yE, 4 * m],
+      [yE, ringY(0.25), 4 * m],
+      [ringY(0.25), ringY(0.5), 2 * m],
+      [ringY(0.5), ringY(0.74), m],
+    ];
+    const dome = (run: RimRun, from: number) => {
+      if (from < glassTop) batch.add(shellMat, lathe(cut(profile, from, glassTop), c.c, run.a0, run.a1, 1.2, c.R)!, WHITE);
+      for (const [ya, yb, n] of rings) panelBand(domePanels, profile, c.c, run.a0, run.a1, ya, yb, (a) => (a / TAU) * n, from);
+      batch.add(shellMat, lathe(cut(profile, ringY(0.74), crown + 1), c.c, run.a0, run.a1, 1.2, c.R)!, WHITE);
+    };
+    c.rim.forEach((run, i) => {
+      if (run.kind === 'wall') {
+        const near = (k: number) => c.rim[(i + k + c.rim.length) % c.rim.length].kind === 'open';
+        // (The dome over it is cut at the same angles, so the two meet without cracks.)
+        const cuts = [run.a0, ...hallWall(c, run, profile, glassTop, near(-1), near(1)), run.a1];
+        for (let k = 1; k < cuts.length; k++) dome({ ...run, a0: cuts[k - 1], a1: cuts[k] }, glassTop);
+      } else if (run.kind === 'open') dome(run, cutY);
       else {
         const lip = lathe(cut(profile, 0, 0.12), c.c, run.a0, run.a1);
         if (lip) batch.add(shellMat, lip, WHITE);
         batch.add(glass, lathe(cut(profile, 0.12, glassTop), c.c, run.a0, run.a1)!);
-        batch.add(shellMat, lathe(cut(profile, glassTop, crown + 1), c.c, run.a0, run.a1)!, WHITE);
+        dome(run, glassTop);
         // Thin white mullions, far apart, and a slim band at the head of the glazing.
         const span = run.a1 - run.a0;
         const n = Math.max(1, Math.round((span * c.R) / 5.5));
@@ -484,7 +581,7 @@ function buildClean(ctx: Ctx) {
         const band = cut(profile, glassTop - 0.12, glassTop).map(([r, y]) => [r - 0.05, y] as [number, number]);
         batch.add(shellMat, lathe(band, c.c, run.a0, run.a1)!, WHITE);
       }
-    }
+    });
     // Floor and the hull beneath it (seen from the other halls).
     group.add(new THREE.Mesh(track(new THREE.CircleGeometry(c.R, 48).rotateX(-Math.PI / 2).translate(c.c.x, 0, c.c.z)), floorMat));
     batch.add(hull, new THREE.CylinderGeometry(c.R, c.R * 0.45, 3, 32, 1, true).translate(c.c.x, -1.5, c.c.z), 0xc8ccd2);
@@ -497,7 +594,7 @@ function buildClean(ctx: Ctx) {
     batch.add(glow, new THREE.CircleGeometry(1.4, 24).rotateX(Math.PI / 2).translate(c.c.x, heightAt(profile, 1.4) - 0.05, c.c.z), 0xf4f8ff);
 
     hallCentre(ctx, c);
-    gatesClean(ctx, c, profile);
+    gatesClean(ctx, c, profile, labels);
     floorMarks(ctx, c, mapped);
   }
 
@@ -517,8 +614,10 @@ function buildClean(ctx: Ctx) {
     }
     np.push([0, H]);
     for (const run of c.rim) {
-      const pr = run.kind === 'open' ? cut(np, H - 0.02, H + 1) : np;
-      const g = lathe(pr, c.c, run.a0, run.a1, 0.5);
+      const n = Math.max(1, Math.round(((run.a1 - run.a0) * c.R) / 1.6));
+      if (run.kind !== 'open') panelBand(wallPanels, np, c.c, run.a0, run.a1, 0, H - 0.4, (a) => c.id + ((a - run.a0) / (run.a1 - run.a0)) * n);
+      const pr = cut(np, run.kind === 'open' ? H - 0.02 : H - 0.4, H + 1);
+      const g = lathe(pr, c.c, run.a0, run.a1, 1.2, c.R);
       if (g) batch.add(shellMat, g, WHITE);
     }
     group.add(new THREE.Mesh(track(new THREE.CircleGeometry(c.R, 24).rotateX(-Math.PI / 2).translate(c.c.x, 0, c.c.z)), floorMat));
@@ -527,6 +626,10 @@ function buildClean(ctx: Ctx) {
   }
 
   // ---------- corridors
+  const beltMap = track(beltTex());
+  const belt = decal(track(new THREE.MeshLambertMaterial({ map: beltMap })));
+  ctx.animated.push((t) => (beltMap.offset.y = -((t * BELT.speed) / BELT_REPEAT) % 1));
+  const arrowMat = mapped(floorArrow(layout.seed + 5), false);
   for (const e of extra.corridors) {
     const ca = extra.circles[e.a];
     const cb = extra.circles[e.b];
@@ -534,17 +637,55 @@ function buildClean(ctx: Ctx) {
     const tB = e.t1 + (cb.hall ? 0.35 : 0.05);
     // The tube without its upright walls; those are glazed, with a white mullion now and then.
     batch.add(shellMat, tube(e, prof.slice(0, 5), tA, tB), WHITE);
-    batch.add(shellMat, tube(e, prof.slice(5, 14), tA, tB), WHITE);
+    // Covers about 2 m long, joints on the walls and the vault in line; a label here and there.
+    const nP = Math.max(2, Math.round((tB - tA) / 2.1));
+    const Lp = (tB - tA) / nP;
+    const dir = e.dir;
+    const nrm = { x: -dir.z, z: dir.x };
+    const at = (t: number, s: number): Vec2 => ({ x: e.p0.x + dir.x * t + nrm.x * s, z: e.p0.z + dir.z * t + nrm.z * s });
+    const wallY0 = 0.28;
+    const wallY1 = H - 0.93;
+    const panelsAlong = (g: THREE.BufferGeometry, vAt: (s: number, y: number) => number) => {
+      const pos = g.attributes.position;
+      const uv = new Float32Array(pos.count * 2);
+      const st = (i: number): [number, number] => {
+        const [x, z] = [pos.getX(i) - e.p0.x, pos.getZ(i) - e.p0.z];
+        return [x * nrm.x + z * nrm.z, x * dir.x + z * dir.z];
+      };
+      for (let i = 0; i < pos.count; i += 3) {
+        const c3 = [st(i), st(i + 1), st(i + 2)];
+        // Lettering runs left to right as seen from inside, on either side.
+        const sgn = c3[0][0] + c3[1][0] + c3[2][0] > 0 ? -1 : 1;
+        c3.forEach(([s, t], k) => uv.set([(e.id + nP + (sgn * (t - tA)) / Lp + (sgn < 0 ? nP + 3 : 0)) / PANEL_COLS, vAt(s, pos.getY(i + k))], (i + k) * 2));
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      return g;
+    };
+    batch.addUv(tubePanels, panelsAlong(tube(e, prof.slice(5, 14), tA, tB), (s, y) => Math.min(1, Math.atan2(y - (H - 1), Math.abs(s) / h) / (Math.PI / 2))));
     batch.add(shellMat, tube(e, prof.slice(14), tA, tB), WHITE);
     // Small windows, few and far between, placed independently on each side.
     const wr = new Rng(layout.seed + e.id * 131);
     for (const s of [-1, 1]) {
       const panes: [number, number, number, number][] = [];
-      for (let t = tA + wr.range(1.2, 4); t + 1.0 < tB - 1.2; t += wr.range(4.5, 8.5)) if (wr.chance(0.8)) panes.push([t, t + 1.0, 1.0, 1.75]);
+      // (Each in the middle of a cover.)
+      for (let k = wr.int(1, 2); k < nP - 1; k += wr.int(2, 4)) if (wr.chance(0.8)) panes.push([tA + (k + 0.5) * Lp - 0.5, tA + (k + 0.5) * Lp + 0.5, 1.05, 1.8]);
+      // A slot or two in the joints between the covers.
+      const inward = { x: -nrm.x * s, z: -nrm.z * s };
+      for (let k = wr.int(1, 4); k < nP; k += wr.int(4, 8)) {
+        const t = tA + k * Lp;
+        const y1 = wr.range(1.85, 2.05);
+        panes.push([t - 0.075, t + 0.075, 1.08, y1]);
+        slotWorks(batch, paint, glow, at(t, s * (h + CLEAN_WALL - 0.02)), inward, 0.15, 1.08, y1, CLEAN_WALL - 0.02, wr);
+        batch.addUv(labels, sticker(wr.pick([0, 1]), at(t + (wr.chance(0.5) ? 0.26 : -0.26), s * (h - 0.012)), 1.95, inward, 0.12));
+      }
+      for (let k = 1; k < nP; k++) {
+        if (!wr.chance(0.3)) continue;
+        batch.addUv(labels, sticker(wr.int(2, STICKERS.length - 1), at(tA + k * Lp + (wr.chance(0.5) ? 0.27 : -0.27), s * (h - 0.012)), wr.pick([1.15, 2.1]), inward, 0.1));
+      }
       // (A little past the cove and the vault, behind them, so no crack shows at the joins.)
       // A thick wall, so the window openings show its depth.
-      const { solid, glazing } = wallStrip(e, s * h, 0.28, H - 0.93, tA, tB, panes, CLEAN_WALL);
-      batch.add(shellMat, solid, WHITE);
+      const { solid, glazing } = wallStrip(e, s * h, wallY0, wallY1, tA, tB, panes, CLEAN_WALL);
+      batch.addUv(tubePanels, panelsAlong(solid, (_, y) => (y - wallY0) / (wallY1 - wallY0)));
       batch.add(glass, glazing);
     }
     const fl = new THREE.PlaneGeometry(2 * h - 0.4, tB - tA).rotateX(-Math.PI / 2);
@@ -566,6 +707,7 @@ function buildClean(ctx: Ctx) {
     // (Its top 5 cm under the vault's facets where they come lowest, at its edges.)
     batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.34, 0.03, tB - tA - 0.8).translate(0, ceilingAt(prof, 0.17) - 0.065, (tA + tB) / 2), e, 0), 0xf6faff);
     for (const s of [-1, 1]) batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.02, 0.05, tB - tA - 0.8).translate(s * (h - 0.03), 0.45, (tA + tB) / 2), e, 0), 0x4a8ae8);
+    walkways(ctx, e, { belt, plate: paint, rail: shellMat, glass, arrow: arrowMat });
     // Frames round the mouths.
     if (ca.hall) batch.add(shellMat, collar(e, prof, h + 0.7, H + 0.7, tA, 0.3, -1), WHITE);
     else batch.add(shellMat, collar(e, prof, h + 0.12, H + 0.2, tA, 0.08, -1), WHITE);
@@ -576,6 +718,74 @@ function buildClean(ctx: Ctx) {
   // ---------- furniture
   for (const it of extra.items) furnitureClean(ctx, it, paint, glow);
 
+}
+
+/** Metres of walkway to one repeat of its belt texture (four pallets). */
+const BELT_REPEAT = 1.6;
+
+/**
+ * A corridor's two moving walkways (BELT), each running to the right of its way: the belt, a metal
+ * plate at either end (an arrow on the one to step on from), and on the wall side a low glass
+ * balustrade with a rubber handrail looping round it.
+ */
+function walkways(ctx: Ctx, e: PortCorridor, m: { belt: THREE.Material; plate: THREE.Material; rail: THREE.Material; glass: THREE.Material; arrow: THREE.Material }) {
+  const { batch } = ctx;
+  const t0 = e.t0 + BELT.end;
+  const t1 = e.t1 - BELT.end;
+  const L = t1 - t0;
+  if (L < 1.5) return;
+  const n = { x: -e.dir.z, z: e.dir.x };
+  const mid = (BELT.s0 + BELT.s1) / 2;
+  const w = BELT.s1 - BELT.s0;
+  // The handrail's side view: a loop with round ends, y0 to y1.
+  const [y0, y1] = [0.1, 0.96];
+  const r = (y1 - y0) / 2;
+  const loop = (inset: number, path: THREE.Path) => {
+    path.absarc(t1 - 0.1 - r, y0 + r, r - inset, -Math.PI / 2, Math.PI / 2, false);
+    path.absarc(t0 + 0.1 + r, y0 + r, r - inset, Math.PI / 2, (Math.PI * 3) / 2, false);
+    path.closePath();
+  };
+  /** A side view (t, y) turned into the corridor, `depth` thick about offset s. */
+  const sideways = (shape: THREE.Shape, s: number, depth: number) => {
+    const g = depth ? new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 8 }) : new THREE.ShapeGeometry(shape, 8);
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, s - depth / 2 + pos.getZ(i), pos.getY(i), pos.getX(i));
+    return alongCorridor(g, e, 0);
+  };
+  for (const side of [1, -1]) {
+    const way = { x: e.dir.x * side, z: e.dir.z * side };
+    const at = (t: number, s: number): Vec2 => ({ x: e.p0.x + e.dir.x * t + n.x * s, z: e.p0.z + e.dir.z * t + n.z * s });
+    // The belt, its texture running its way; in short lengths, so it lies steady on the floor.
+    const pieces = Math.ceil(L / 2);
+    for (let k = 0; k < pieces; k++) {
+      const l = L / pieces;
+      const from = side > 0 ? t0 + k * l : t1 - k * l;
+      const g = floorPlane(at(from + (side * l) / 2, side * mid), way, w, l, 0.014);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, ((k + uv.getY(i)) * l) / BELT_REPEAT);
+      batch.addUv(m.belt, g);
+    }
+    for (const end of [t0 - 0.3, t1 + 0.3]) {
+      const q = at(end, side * mid);
+      batch.add(m.plate, orientedBox(q.x, q.z, e.dir.x, e.dir.z, 0.32, w / 2 + 0.05, -0.02, 0.018), 0xc2c8d0);
+      // A yellow edge where the belt dives under the plate.
+      const edge = at(end === t0 - 0.3 ? t0 + 0.02 : t1 - 0.02, side * mid);
+      batch.add(m.plate, orientedBox(edge.x, edge.z, e.dir.x, e.dir.z, 0.025, w / 2, 0, 0.022), 0xf0c850);
+    }
+    batch.addUv(m.arrow, floorPlane(at(side > 0 ? t0 - 0.3 : t1 + 0.3, side * mid), way, 0.25, 0.5, 0.024));
+    const outer = new THREE.Shape();
+    loop(0, outer);
+    const hole = new THREE.Path();
+    loop(0.055, hole);
+    outer.holes.push(hole);
+    batch.add(m.rail, sideways(outer, side * BELT.rail, 0.07), 0x4a525e);
+    const pane = new THREE.Shape();
+    loop(0.055, pane);
+    batch.add(m.glass, sideways(pane, side * BELT.rail, 0));
+    // The white base it stands on.
+    const q = at((t0 + t1) / 2, side * (BELT.rail + 0.01));
+    batch.add(m.plate, orientedBox(q.x, q.z, e.dir.x, e.dir.z, L / 2, 0.08, 0, 0.16), 0xf6f7f8);
+  }
 }
 
 /**
@@ -610,9 +820,9 @@ function hallCentre(ctx: Ctx, c: PortCircle) {
   const { track, layout } = ctx;
   // The ring sign: departure lists, way signs and maps scrolling round, floating over the counter.
   const signR = 2.8;
-  const [y0, y1] = [3.3, 4.55];
+  const [y0, y1] = [2.5, 4.35];
   // Texels about square: the band is as many pixels round as the ring is tall in them.
-  const info = track(infoBand(layout.seed + c.id * 31, Math.round((TAU * signR * 64) / (y1 - y0)), 64));
+  const info = track(infoBand(layout.seed + c.id * 31, Math.round((TAU * signR * 128) / (y1 - y0)), 128));
   screenRing(ctx, c, { r: signR, y0, y1, tex: info, speed: 0.012 + (c.id % 3) * 0.004 });
   // Over it, thinner rings of adverts, each its own size, turning their own ways at their own
   // speeds.
@@ -649,7 +859,7 @@ function hallCentre(ctx: Ctx, c: PortCircle) {
   });
 }
 
-function gatesClean(ctx: Ctx, c: PortCircle, profile: [number, number][]) {
+function gatesClean(ctx: Ctx, c: PortCircle, profile: [number, number][], labels: THREE.Material) {
   const { batch, track, group, layout, extra } = ctx;
   const p = extra.params;
   const paint = track(new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -679,6 +889,14 @@ function gatesClean(ctx: Ctx, c: PortCircle, profile: [number, number][]) {
     const boardMat = decal(track(new THREE.MeshBasicMaterial({ map: track(departureBoard(layout.seed + g.number)) })));
     const wallR = radiusAt(profile, 4.0) - 0.06;
     group.add(new THREE.Mesh(track(plane(polar(c.c, wallR, g.angle), 4.1, inward, 2.4, 1.2)), boardMat));
+
+    // Labels beside the door, at its edges.
+    const lr = new Rng(layout.seed * 3 + g.number);
+    for (const s of [-1, 1]) {
+      const q = { x: face2.x + tan.x * s * 1.32, z: face2.z + tan.z * s * 1.32 };
+      if (lr.chance(0.7)) batch.addUv(labels, sticker(lr.int(0, STICKERS.length - 1), q, lr.pick([0.45, 1.5, 1.62]), inward, 0.14));
+      batch.addUv(labels, sticker(lr.pick([4, 5, 6]), q, 3.2, inward, 0.1));
+    }
 
     if (!g.jetway) continue;
     // The boarding bridge out to the ship, on a strut.
