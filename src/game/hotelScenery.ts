@@ -12,8 +12,8 @@ import { makeTexture } from './ps1';
  *
  * Tokyo: 1980s Shinjuku at night from an upper floor — a street below, mixed-use blocks hung with
  * vertical neon signs, office towers behind with red aviation lights.
- * Miami: an afternoon on Ocean Drive seen from a terrace — white pool deck, turquoise pool, rows of
- * white loungers, palms, a hedge, the road, the beach and the sea.
+ * Miami: an afternoon on Ocean Drive seen from a terrace — white pool deck, a row of turquoise
+ * pools, white loungers along them, palms, a hedge, the road, the beach and the sea.
  */
 
 type Track = <T extends { dispose(): void }>(x: T) => T;
@@ -217,45 +217,52 @@ function miami(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
       if (k === 0) for (const px of partitions) batch.add(paint, sideBox(side, px - 0.04, px + 0.04, yy - 0.02, yy + 1.06, 1.3, 1.4), 0xf8f6f0);
     }
 
-    // Pool deck with the pool cut out of it.
-    const pl = Math.min(32, W - 6);
-    const px0 = W / 2 - pl / 2;
-    const px1 = W / 2 + pl / 2;
+    // Pool deck with a row of pools cut out of it, evenly spaced from one end of the deck to the
+    // other; an odd number, so one is in front of the hotel.
+    const deck0 = -140;
+    const deckLen = W + 280;
+    const gap = 4;
+    const pools = 2 * Math.round((deckLen / (Math.min(32, W - 6) + gap) - 1) / 2) + 1;
+    const pitch = deckLen / pools;
     const pd0 = 10;
     const pd1 = 22;
     const deckC = 0xf8f4ec;
     batch.add(paint, sideBox(side, -140, W + 140, y0 - 0.2, y0, 0, pd0), deckC);
     batch.add(paint, sideBox(side, -140, W + 140, y0 - 0.2, y0, pd1, 30), deckC);
-    batch.add(paint, sideBox(side, -140, px0, y0 - 0.2, y0, pd0, pd1), deckC);
-    batch.add(paint, sideBox(side, px1, W + 140, y0 - 0.2, y0, pd0, pd1), deckC);
-    batch.add(water, sidePlane(side, px0, px1, y0 - 0.18, pd0, pd1));
-    batch.add(paint, sideBox(side, px0 - 0.4, px1 + 0.4, y0, y0 + 0.06, pd0 - 0.4, pd0), 0xffffff);
-    batch.add(paint, sideBox(side, px0 - 0.4, px1 + 0.4, y0, y0 + 0.06, pd1, pd1 + 0.4), 0xffffff);
-    batch.add(paint, sideBox(side, px0 - 0.4, px0, y0, y0 + 0.06, pd0, pd1), 0xffffff);
-    batch.add(paint, sideBox(side, px1, px1 + 0.4, y0, y0 + 0.06, pd0, pd1), 0xffffff);
+    for (let i = 0; i < pools; i++) {
+      const px0 = deck0 + i * pitch + gap / 2;
+      const px1 = px0 + pitch - gap;
+      batch.add(paint, sideBox(side, deck0 + i * pitch, px0, y0 - 0.2, y0, pd0, pd1), deckC);
+      batch.add(paint, sideBox(side, px1, deck0 + (i + 1) * pitch, y0 - 0.2, y0, pd0, pd1), deckC);
+      batch.add(water, sidePlane(side, px0, px1, y0 - 0.18, pd0, pd1));
+      batch.add(paint, sideBox(side, px0 - 0.4, px1 + 0.4, y0, y0 + 0.06, pd0 - 0.4, pd0), 0xffffff);
+      batch.add(paint, sideBox(side, px0 - 0.4, px1 + 0.4, y0, y0 + 0.06, pd1, pd1 + 0.4), 0xffffff);
+      batch.add(paint, sideBox(side, px0 - 0.4, px0, y0, y0 + 0.06, pd0, pd1), 0xffffff);
+      batch.add(paint, sideBox(side, px1, px1 + 0.4, y0, y0 + 0.06, pd0, pd1), 0xffffff);
 
-    // White loungers in rows along the pool, pastel umbrellas between them.
-    for (const [d, facing] of [
-      [7.8, 1],
-      [24.2, -1],
-    ] as const) {
-      let k = 0;
-      for (let x = px0 + 0.6; x < px1 - 0.6; x += 1.7, k++) {
-        const footD = d + facing * 0.95;
-        batch.add(paint, sideBox(side, x - 0.33, x + 0.33, y0 + 0.25, y0 + 0.35, Math.min(d - facing * 0.95, footD), Math.max(d - facing * 0.95, footD)), 0xffffff);
-        // Backrest raised at the head end.
-        const footDir = Math.sign(side.s * facing);
-        const tilt = footDir * 0.9;
-        const hz = side.face + side.s * (d - facing * 0.95);
-        const back = new THREE.BoxGeometry(0.66, 0.06, 0.75).rotateX(tilt);
-        back.translate(x, y0 + 0.35 + 0.375 * Math.sin(0.9), hz + footDir * 0.375 * Math.cos(0.9));
-        batch.add(paint, back, 0xffffff);
-        if (rng.chance(0.4)) batch.add(paint, sideBox(side, x - 0.3, x + 0.3, y0 + 0.36, y0 + 0.4, Math.min(d, footD), Math.max(d, footD)), rng.pick([0xff8fb8, 0x6fd6e8, 0xffd35c]));
-        if (k % 3 === 1) {
-          const ux = x + 0.85;
-          batch.add(paint, sideBox(side, ux - 0.03, ux + 0.03, y0, y0 + 2.3, d - 0.03, d + 0.03), 0xffffff);
-          const cone = new THREE.ConeGeometry(1.3, 0.45, 8).translate(ux, y0 + 2.4, side.face + side.s * d);
-          batch.add(paint, cone, rng.pick([0xff8fb8, 0x6fd6e8, 0xfff4ea, 0xffb07a]));
+      // White loungers in rows along each pool, pastel umbrellas between them.
+      for (const [d, facing] of [
+        [7.8, 1],
+        [24.2, -1],
+      ] as const) {
+        let k = 0;
+        for (let x = px0 + 0.6; x < px1 - 0.6; x += 1.7, k++) {
+          const footD = d + facing * 0.95;
+          batch.add(paint, sideBox(side, x - 0.33, x + 0.33, y0 + 0.25, y0 + 0.35, Math.min(d - facing * 0.95, footD), Math.max(d - facing * 0.95, footD)), 0xffffff);
+          // Backrest raised at the head end.
+          const footDir = Math.sign(side.s * facing);
+          const tilt = footDir * 0.9;
+          const hz = side.face + side.s * (d - facing * 0.95);
+          const back = new THREE.BoxGeometry(0.66, 0.06, 0.75).rotateX(tilt);
+          back.translate(x, y0 + 0.35 + 0.375 * Math.sin(0.9), hz + footDir * 0.375 * Math.cos(0.9));
+          batch.add(paint, back, 0xffffff);
+          if (rng.chance(0.4)) batch.add(paint, sideBox(side, x - 0.3, x + 0.3, y0 + 0.36, y0 + 0.4, Math.min(d, footD), Math.max(d, footD)), rng.pick([0xff8fb8, 0x6fd6e8, 0xffd35c]));
+          if (k % 3 === 1) {
+            const ux = x + 0.85;
+            batch.add(paint, sideBox(side, ux - 0.03, ux + 0.03, y0, y0 + 2.3, d - 0.03, d + 0.03), 0xffffff);
+            const cone = new THREE.ConeGeometry(1.3, 0.45, 8).translate(ux, y0 + 2.4, side.face + side.s * d);
+            batch.add(paint, cone, rng.pick([0xff8fb8, 0x6fd6e8, 0xfff4ea, 0xffb07a]));
+          }
         }
       }
     }

@@ -4,6 +4,7 @@ import type { CanalExtra } from '../gen/canal';
 import type { Courtyard } from '../gen/courtyard';
 import { cubeToWorld, type OfficeExtra } from '../gen/office';
 import type { SpaceportExtra } from '../gen/spaceport';
+import { carToWorld, trainFace, type TrainExtra } from '../gen/train';
 import type { StageLayout, Vec2 } from '../gen/types';
 import { BAL, bridgeDeck } from './canalShapes';
 import { CANAL_LOOKS } from './canalStyles';
@@ -13,7 +14,8 @@ import { CANAL_LOOKS } from './canalStyles';
  * - palace, museum, Islamic palace: by the courtyard fountain or pool, drinking;
  * - canal city: sitting on the parapet (or rail) of a bridge, washing;
  * - office: sitting on a task chair (turned round from the desk), watching the player;
- * - space port (clean): curled up asleep on the information counter.
+ * - space port (clean): curled up asleep on the information counter;
+ * - Orient Express: curled up asleep on the sofa of a first-class compartment.
  * Other maps have no spot. Deterministic for a layout.
  */
 
@@ -44,16 +46,19 @@ export const CAT_CONTACT = 1.3;
 
 /**
  * Whether a player at `from` touches the cat at `cat`: in range, and no wall between them (a cubicle
- * partition, say; the last stretch up to the cat, over whatever it sits on, isn't checked).
+ * partition or a train compartment's wall, say; the last stretch up to the cat, over whatever it sits on, isn't checked).
  */
 export function canTouch(layout: StageLayout, from: Vec2, cat: Vec2, range = CAT_CONTACT): boolean {
   const d = Math.hypot(cat.x - from.x, cat.z - from.z);
   if (d > range) return false;
   const g = layout.regionMap;
+  // A train car is one region, its inner walls only on the occluder grid.
+  const walls = layout.theme === 'train' ? layout.occluder : null;
   for (let t = 0; t < d - 0.35; t += g.cell * 0.4) {
     const x = from.x + ((cat.x - from.x) * t) / d;
     const z = from.z + ((cat.z - from.z) * t) / d;
     if (g.get(g.cx(x), g.cz(z), -1) < 0) return false;
+    if (walls?.get(walls.cx(x), walls.cz(z), 1)) return false;
   }
   return true;
 }
@@ -95,6 +100,8 @@ function candidates(layout: StageLayout, rng: Rng): CatSpot[] {
       return office(layout, rng);
     case 'spaceport':
       return counter(layout, rng);
+    case 'train':
+      return sofa(layout, rng);
     default:
       return [];
   }
@@ -242,4 +249,29 @@ function counter(layout: StageLayout, rng: Rng): CatSpot[] {
     }
   }
   return out;
+}
+
+/**
+ * Asleep on the sofa of a first-class compartment (trainOrient.ts draws it: the back 0.16 m deep, a
+ * bolster at the window end and a cushion at the door end), in a compartment without a key part.
+ */
+function sofa(layout: StageLayout, rng: Rng): CatSpot[] {
+  const extra = layout.extra as unknown as TrainExtra;
+  if (extra.style !== 'orient') return [];
+  const out: CatSpot[] = [];
+  for (const car of extra.cars.filter((c) => c.kind === 'sleeper1')) {
+    for (const it of car.items.filter((i) => i.kind === 'sofa')) {
+      const f = trainFace(it.face);
+      // The compartment runs from the sofa's back to the next partition in front of it.
+      const back = f.x > 0 ? it.u0 : it.u1;
+      const far = f.x > 0 ? Math.min(...car.walls.filter((w) => w.v0 === 0 && w.u0 > back).map((w) => w.u0)) : Math.max(...car.walls.filter((w) => w.v0 === 0 && w.u1 < back).map((w) => w.u1));
+      const [x0, x1] = [back, far].map((u) => carToWorld(extra, car, u, 0).x).sort((a, b) => a - b);
+      if (layout.markers.keys.some((k) => k.pos.x > x0 && k.pos.x < x1)) continue;
+      // Between bolster and cushion, on the seat in front of the back; belly and paws to the room
+      // (along the model's +x, as on the counter).
+      const pos = carToWorld(extra, car, back + f.x * 4.4, (it.v0 + it.v1) / 2);
+      out.push({ pose: 'sleep', pos, y: it.h, heading: Math.atan2(-f.z, f.x) });
+    }
+  }
+  return rng.shuffle(out);
 }

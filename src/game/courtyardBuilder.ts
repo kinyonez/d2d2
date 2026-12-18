@@ -160,12 +160,14 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
   if (p.x1 - p.x0 > 0.2) {
     if (c.round) {
       const r = (p.x1 - p.x0) / 2;
-      rim.push(new THREE.CylinderGeometry(r, r + 0.08, 0.5, 20).translate(pcx, 0.25, pcz));
-      water.push(new THREE.CircleGeometry(r - 0.15, 20).rotateX(-Math.PI / 2).translate(pcx, 0.505, pcz));
+      // Hollow basins, the water standing in them below the rim: on a solid top it would lie almost
+      // in the same plane as the stone and flicker.
+      rim.push(...turned([[r + 0.08, 0], [r, 0.5], [r - 0.15, 0.5], [r - 0.15, 0.3]], 20, pcx, pcz));
+      water.push(new THREE.CircleGeometry(r - 0.13, 20).rotateX(-Math.PI / 2).translate(pcx, 0.44, pcz));
       // Tiered fountain in the middle.
       rim.push(new THREE.CylinderGeometry(0.18, 0.26, 1.3, 10).translate(pcx, 0.65, pcz));
-      rim.push(new THREE.CylinderGeometry(0.75, 0.3, 0.2, 14).translate(pcx, 1.35, pcz));
-      water.push(new THREE.CircleGeometry(0.65, 14).rotateX(-Math.PI / 2).translate(pcx, 1.452, pcz));
+      rim.push(...turned([[0.15, 1.2], [0.3, 1.2], [0.75, 1.46], [0.65, 1.46], [0.65, 1.4]], 16, pcx, pcz));
+      water.push(new THREE.CircleGeometry(0.66, 16).rotateX(-Math.PI / 2).translate(pcx, 1.425, pcz));
       rim.push(new THREE.CylinderGeometry(0.08, 0.12, 0.6, 8).translate(pcx, 1.7, pcz));
       rim.push(new THREE.SphereGeometry(0.14, 8, 6).translate(pcx, 2.05, pcz));
     } else {
@@ -248,6 +250,11 @@ export function buildCourtyard(c: Courtyard, style: CourtyardStyle, wallHeight: 
   add(trunks, mat(0x5a4030));
   add(crowns, mat(style === 'museum' ? 0x5c8a3e : 0x3e6b34, { map: leaf, size: 0.5 }, { flatShading: true }));
   add(fruit, mat(0xf08a1c));
+}
+
+/** A surface of revolution about (x, z) through the (radius, y) points, outside first, flat between them. */
+function turned(profile: [number, number][], segments: number, x: number, z: number): THREE.BufferGeometry[] {
+  return profile.slice(1).map((b, i) => new THREE.LatheGeometry([new THREE.Vector2(...profile[i]), new THREE.Vector2(...b)], segments).translate(x, 0, z));
 }
 
 /**

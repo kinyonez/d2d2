@@ -44,9 +44,9 @@ describe('normal mode run, pass after pass', () => {
     expect(on).toBeLessThan(240);
   });
 
-  it('lets the cat be found by fountains, bridges, desks and the clean port counter only', () => {
+  it('lets the cat be found by fountains, bridges, desks, the clean port counter and Orient Express sofas only', () => {
     expect(PATTERNS.filter(catPattern).map(key).sort()).toEqual(
-      ['canal/chinese', 'canal/levant', 'canal/venice', 'islamic/', 'museum/', 'office/', 'palace/', 'spaceport/clean'].sort(),
+      ['canal/chinese', 'canal/levant', 'canal/venice', 'islamic/', 'museum/', 'office/', 'palace/', 'spaceport/clean', 'train/orient'].sort(),
     );
   });
 });

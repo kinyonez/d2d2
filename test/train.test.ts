@@ -53,6 +53,19 @@ describe('train generator', () => {
     }
   });
 
+  it('starts with a clear view down the corridor of the first Orient Express car', () => {
+    for (let s = 1; s < 20; s++) {
+      const { occluder: o, walkable: w, markers } = generateTrain(s * 31, 'orient');
+      const { pos, angle } = markers.spawn;
+      for (let t = 0; t < 10; t += 0.1) {
+        const x = pos.x + Math.sin(angle) * t;
+        const z = pos.z - Math.cos(angle) * t;
+        expect(o.get(o.cx(x), o.cz(z), 1)).toBe(0);
+        expect(w.get(w.cx(x), w.cz(z), 0)).toBe(1);
+      }
+    }
+  });
+
   it('puts the subway parts on the benches', () => {
     for (let s = 1; s < 20; s++) {
       const layout = generateTrain(s * 31, 'subway');
