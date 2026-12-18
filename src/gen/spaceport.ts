@@ -71,8 +71,9 @@ export const SPACEPORT_PARAMS: Record<SpaceportStyle, SpaceportParams> = {
     width: 180,
     depth: 130,
     spacing: 36,
-    corridorW: 3.2,
-    nodeR: 2.4,
+    // Room for two moving walkways (see BELT) with a strip of floor between them.
+    corridorW: 4,
+    nodeR: 3,
     hallR: [14, 19],
     gap: 6,
     clear: 1.5,
@@ -83,7 +84,7 @@ export const SPACEPORT_PARAMS: Record<SpaceportStyle, SpaceportParams> = {
     dome: 9,
     corridorH: 3.2,
     inset: 1.0,
-    corridorInset: 0.45,
+    corridorInset: 0.6,
     jetway: 14,
     ship: 9,
     doorH: 2.6,
@@ -197,6 +198,30 @@ export interface SpaceportExtra {
   corridors: PortCorridor[];
   items: PortItem[];
   doorHeight: number;
+}
+
+/**
+ * Moving walkways of the clean corridors, one each way, keeping to the right: the belt runs s0..s1
+ * off the centre line, its handrail at `rail` (on floor nobody can walk); it starts and stops `end`
+ * short of the corridor's ends. `speed` in m/s.
+ */
+export const BELT = { s0: 0.2, s1: 1.45, rail: 1.56, end: 0.8, speed: 1.2 };
+
+/** The velocity of the walkway under a point (m/s), or null where the floor stands still. */
+export function beltVelocity(extra: Pick<SpaceportExtra, 'style' | 'corridors'>, x: number, z: number): Vec2 | null {
+  if (extra.style !== 'clean') return null;
+  for (const e of extra.corridors) {
+    const rx = x - e.p0.x;
+    const rz = z - e.p0.z;
+    const t = rx * e.dir.x + rz * e.dir.z;
+    if (t < e.t0 + BELT.end || t > e.t1 - BELT.end) continue;
+    // Positive to the right of the corridor's direction.
+    const s = -rx * e.dir.z + rz * e.dir.x;
+    if (Math.abs(s) < BELT.s0 || Math.abs(s) > BELT.rail) continue;
+    const v = Math.sign(s) * BELT.speed;
+    return { x: e.dir.x * v, z: e.dir.z * v };
+  }
+  return null;
 }
 
 const TAU = Math.PI * 2;

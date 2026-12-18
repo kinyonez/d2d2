@@ -825,202 +825,369 @@ function adPanel(
   }
 }
 
+/** Ten figures of the unknown script for large lettering: polylines on a 2 x 4 grid, all joined up. */
+const FIGURES: [number, number][][][] = [
+  [[[2, 0], [0, 0], [0, 4], [2, 4], [2, 2]]],
+  [[[0, 0], [2, 0], [2, 4]], [[1, 2], [2, 2]]],
+  [[[0, 0], [0, 2], [2, 2], [2, 4], [0, 4]]],
+  [[[0, 4], [0, 0], [2, 0], [2, 2]], [[2, 3], [2, 4]]],
+  [[[0, 0], [0, 4], [2, 4]], [[0, 2], [2, 2], [2, 0]]],
+  [[[2, 4], [2, 0], [0, 0], [0, 2], [1, 2]]],
+  [[[0, 1], [0, 0], [2, 0], [2, 2], [0, 2], [0, 4], [2, 4]]],
+  [[[0, 0], [2, 0]], [[1, 0], [1, 4], [2, 4]]],
+  [[[0, 0], [0, 4], [2, 4], [2, 0]], [[1, 1], [1, 2]]],
+  [[[2, 4], [0, 4], [0, 2], [2, 2], [2, 0], [0, 0]]],
+];
+
+/** One of them from (x, y), `u` to the grid, in strokes `t` thick with rounded turns. */
+function figure(ctx: CanvasRenderingContext2D, n: number, x: number, y: number, u: number, t: number) {
+  ctx.lineWidth = t;
+  for (const line of FIGURES[n]) {
+    const at = line.map(([px, py]) => [x + t / 2 + px * u, y + t / 2 + py * u]);
+    ctx.beginPath();
+    ctx.moveTo(at[0][0], at[0][1]);
+    for (let i = 1; i < at.length - 1; i++) ctx.arcTo(at[i][0], at[i][1], at[i + 1][0], at[i + 1][1], u * 0.45);
+    ctx.lineTo(at[at.length - 1][0], at[at.length - 1][1]);
+    ctx.stroke();
+  }
+}
+
 /**
- * The information sign's band, plain and white like the adverts: departure lists (destination, time,
- * gate, a status mark), a small map of the port with a "you are here" dot, and way signs (an arrow,
- * a gate number in its colour, a pictogram), all lettered in the unknown script. Wraps horizontally.
+ * The information sign's band, as spare as a console's system menu: white space, hairlines, a few
+ * large thin figures over tiny captions, one colour to a panel. One pair of rules runs right round; on
+ * it stand a short departure list, the port as a line map with a "you are here" dot, and way signs (a
+ * gate's number, an arrow), all lettered in the unknown script. Wraps horizontally.
  */
-export function infoBand(seed: number, width = 1024, height = 64): THREE.CanvasTexture {
+export function infoBand(seed: number, width = 1024, height = 128): THREE.CanvasTexture {
   const W = Math.max(128, Math.min(2048, Math.round(width)));
   const H = height;
   const [c, ctx] = canvas(W, H);
   const rng = new Rng(seed);
   const INK = '#2a3a50';
+  const GREY = '#7a8898';
+  const PALE = '#c0cad6';
   const GATES = ['#1a6aff', '#ff7a1a', '#00b8a8', '#ff2a8a', '#8a3aff'];
   ctx.fillStyle = '#fbfcfd';
   ctx.fillRect(0, 0, W, H);
+  // The rules, top and bottom, all the way round.
+  const top = 20;
+  const base = H - 22;
+  ctx.fillStyle = PALE;
+  ctx.fillRect(0, top, W, 2);
+  ctx.fillRect(0, base, W, 2);
   // Panels in a repeating order: a list, a way sign, the map, a way sign.
   const order = [0, 1, 2, 1];
-  const widths = [H * 3.6, H * 1.7, H * 2.4, H * 1.7];
+  const widths = [H * 2.5, H * 1.8, H * 2.4, H * 1.8];
   const cycle = widths.reduce((a, b) => a + b, 0);
   const k = Math.max(1, Math.round(W / cycle));
   const scale = W / (k * cycle);
   let x = 0;
   for (let i = 0; i < k * order.length; i++) {
     const kind = order[i % order.length];
-    const x0 = Math.round(x) + 4;
+    const x0 = Math.round(x) + 10;
     x += widths[i % order.length] * scale;
-    const x1 = Math.round(x) - 4;
+    const x1 = Math.round(x) - 26;
     const w = x1 - x0;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x0, 3, w, H - 6);
-    ctx.clip();
     const gate = rng.int(1, 12);
-    const gc = GATES[gate % GATES.length];
+    const colour = GATES[gate % GATES.length];
+    // Each panel hangs from a short heavy stroke on the top rule, its heading over it.
+    ctx.fillStyle = kind === 1 ? colour : INK;
+    ctx.fillRect(x0, top - 2, kind === 1 ? 64 : 32, 5);
+    ctx.fillStyle = GREY;
+    glyphLine(ctx, rng, x0, top - 14, 5, 2);
+    // A tiny index under the bottom rule, and a row of small squares at the far end.
+    glyphLine(ctx, rng, x0, base + 8, 4, 1);
+    const at = rng.int(0, 4);
+    for (let d = 0; d < 5; d++) {
+      ctx.fillStyle = d === at ? (kind === 1 ? colour : INK) : PALE;
+      ctx.fillRect(x1 - 38 + d * 8, base + 8, 5, 5);
+    }
     if (kind === 0) {
-      // Departures: a header, then rows of destination, time, gate box and a status mark.
-      ctx.fillStyle = INK;
-      ctx.fillRect(x0, 6, w, 11);
-      ctx.fillStyle = '#ffffff';
-      pictogram(ctx, 0, x0 + 9, 11.5, 4, '#ffffff', INK);
-      glyphLine(ctx, rng, x0 + 18, 9, 6, 1);
-      const rows = 4;
-      for (let r = 0; r < rows; r++) {
-        const yy = 21 + r * 9;
-        if (r % 2) {
-          ctx.fillStyle = '#eef2f6';
-          ctx.fillRect(x0, yy - 2, w, 9);
+      // Departures: three lines, the next one marked in its gate's colour.
+      for (let r = 0; r < 3; r++) {
+        const yy = top + 13 + r * 25;
+        const g = r === 0 ? gate : rng.int(1, 12);
+        if (r === 0) {
+          ctx.fillStyle = colour;
+          ctx.fillRect(x0, yy - 2, 6, 19);
+        } else {
+          ctx.fillStyle = '#e4eaf0';
+          ctx.fillRect(x0, yy - 6, w, 1);
         }
-        ctx.fillStyle = INK;
-        glyphLine(ctx, rng, x0 + 3, yy, rng.int(4, 7), 1);
-        const tx = x0 + Math.round(w * 0.55);
-        for (let d = 0; d < 4; d++) glyph(ctx, 50 + rng.int(0, 9), tx + d * 4 + (d > 1 ? 2 : 0), yy, 1);
-        const g = rng.int(1, 12);
-        ctx.fillStyle = GATES[g % GATES.length];
-        ctx.fillRect(tx + 22, yy - 1, 10, 7);
-        ctx.fillStyle = '#ffffff';
-        glyph(ctx, 50 + (g % 10), tx + 25, yy, 1);
-        // Status: most on time, one boarding, now and then one held.
-        const st = rng.next();
-        ctx.fillStyle = st < 0.15 ? '#ff4a3a' : st < 0.35 ? '#ff9a1a' : '#9aa6b4';
-        ctx.beginPath();
-        ctx.arc(tx + 38, yy + 2.5, 2, 0, TAU);
-        ctx.fill();
-        glyphLine(ctx, rng, tx + 43, yy, rng.int(2, 3), 1);
+        ctx.fillStyle = r === 0 ? INK : GREY;
+        glyphLine(ctx, rng, x0 + 16, yy, rng.int(5, 8), 3);
+        const tx = x0 + Math.round(w * 0.58);
+        for (let d = 0; d < 4; d++) glyph(ctx, 50 + rng.int(0, 9), tx + d * 12 + (d > 1 ? 6 : 0), yy, 3);
+        ctx.fillStyle = r === 0 ? colour : GREY;
+        for (let d = 0; d < 2; d++) glyph(ctx, 50 + (d ? g % 10 : Math.floor(g / 10)), x1 - 22 + d * 12, yy, 3);
       }
     } else if (kind === 1) {
-      // A way sign: a big arrow, the gate's number on its colour, a pictogram and a caption.
-      const s = H - 20;
-      const dir = rng.pick([0, 0, Math.PI, -Math.PI / 2, -Math.PI / 4]);
-      ctx.save();
-      ctx.translate(x0 + 4 + s / 2, 8 + s / 2);
-      ctx.rotate(dir);
-      pictogram(ctx, 4, 0, 0, s * 0.42, INK, '#fbfcfd');
-      ctx.restore();
-      const bx = x0 + s + 10;
-      ctx.fillStyle = gc;
+      // A way sign: the gate's number, large and thin, and a long thin arrow.
+      ctx.strokeStyle = INK;
+      for (let d = 0; d < 2; d++) figure(ctx, d ? gate % 10 : Math.floor(gate / 10), x0 + d * 42, top + 14, 14, 6);
+      const ax = x0 + 100;
+      const ay = top + 43;
+      const len = Math.min(70, x1 - ax);
+      const back = rng.chance(0.4);
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'miter';
       ctx.beginPath();
-      ctx.roundRect(bx, 9, 22, 22, 3);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      if (gate >= 10) {
-        glyph(ctx, 51, bx + 3, 13, 2);
-        glyph(ctx, 50 + (gate % 10), bx + 12, 13, 2);
-      } else glyph(ctx, 50 + gate, bx + 8, 13, 2);
-      pictogram(ctx, rng.pick([1, 2, 3]), bx + 36, 20, 7, INK, '#fbfcfd');
-      ctx.fillStyle = INK;
-      glyphLine(ctx, rng, bx, 38, Math.max(2, Math.floor((x1 - bx) / 4) - 1), 1);
-      ctx.fillStyle = '#7a8898';
-      glyphLine(ctx, rng, bx, 46, Math.max(2, Math.floor((x1 - bx) / 4) - 3), 1);
-    } else {
-      // The map: halls as rings joined by corridors, gates as coloured ticks, a dot for here.
-      ctx.fillStyle = INK;
-      glyphLine(ctx, rng, x0 + 2, 6, 5, 1);
-      const nodes: [number, number, number][] = [];
-      const count = rng.int(3, 4);
-      for (let n = 0; n < count; n++)
-        nodes.push([x0 + 14 + ((w - 28) * n) / (count - 1), 30 + rng.range(-8, 10), n === 0 || rng.chance(0.4) ? 9 : 5]);
-      ctx.strokeStyle = '#c0cad6';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      nodes.forEach(([nx, ny], n) => (n === 0 ? ctx.moveTo(nx, ny) : ctx.lineTo(nx, ny)));
+      const tip = back ? ax : ax + len;
+      const s = back ? 1 : -1;
+      ctx.moveTo(tip + s * 15, ay - 15);
+      ctx.lineTo(tip + s * 1, ay);
+      ctx.lineTo(tip + s * 15, ay + 15);
+      ctx.moveTo(tip + s * 2, ay);
+      ctx.lineTo(tip + s * len, ay);
       ctx.stroke();
-      ctx.lineWidth = 2;
-      nodes.forEach(([nx, ny, r]) => {
-        ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = GREY;
+      glyphLine(ctx, rng, ax, base - 16, 7, 2);
+    } else {
+      // The port as a line map: one straight line, a branch off it at 45 degrees, stops as rings.
+      const y = top + 52;
+      const stops = 5;
+      const sx = (n: number) => x0 + 8 + ((w - 16) * n) / (stops - 1);
+      const here = rng.int(0, 2);
+      const off = rng.int(1, 2);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = PALE;
+      ctx.beginPath();
+      ctx.moveTo(sx(0), y);
+      ctx.lineTo(sx(stops - 1), y);
+      ctx.moveTo(sx(off), y);
+      ctx.lineTo(sx(off) + 28, y - 28);
+      ctx.lineTo(sx(off + 1) + 24, y - 28);
+      ctx.stroke();
+      // The way on from here.
+      ctx.strokeStyle = '#1a6aff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(sx(here), y);
+      ctx.lineTo(sx(here + 1), y);
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      const ring = (cx: number, cy: number, r: number) => {
+        ctx.fillStyle = '#fbfcfd';
         ctx.strokeStyle = INK;
         ctx.beginPath();
-        ctx.arc(nx, ny, r, 0, TAU);
+        ctx.arc(cx, cy, r, 0, TAU);
         ctx.fill();
         ctx.stroke();
-        if (r > 6)
-          for (let t = 0; t < 3; t++) {
-            const a = rng.range(0, TAU);
-            ctx.fillStyle = GATES[rng.int(0, GATES.length - 1)];
-            ctx.fillRect(nx + Math.cos(a) * (r + 3) - 1.5, ny + Math.sin(a) * (r + 3) - 1.5, 3, 3);
-          }
-      });
-      // You are here, and the way to the next hall dashed in blue.
-      const [hx, hy] = nodes[rng.int(0, count - 2)];
-      ctx.strokeStyle = '#1a6aff';
-      ctx.setLineDash([3, 2]);
-      ctx.beginPath();
-      ctx.moveTo(hx, hy);
-      const nxt = nodes[nodes.findIndex((q) => q[0] === hx) + 1];
-      ctx.lineTo(nxt[0], nxt[1]);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      };
+      for (let n = 0; n < stops; n++) {
+        ring(sx(n), y, n === here + 1 ? 8 : 5);
+        ctx.fillStyle = n === here ? INK : GREY;
+        glyphLine(ctx, rng, sx(n) - 8, y + 14, 2, 2);
+      }
+      ring(sx(off + 1) + 24, y - 28, 5);
       ctx.fillStyle = '#ff2a5a';
       ctx.beginPath();
-      ctx.arc(hx, hy, 3, 0, TAU);
+      ctx.arc(sx(here), y, 8, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#7a8898';
-      glyphLine(ctx, rng, x0 + 2, H - 12, 6, 1);
     }
-    ctx.restore();
-    ctx.fillStyle = '#dfe6ee';
-    ctx.fillRect(x1 + 4, 8, 1, H - 16);
   }
-  return finish(c, true);
+  return finishFine(c);
 }
 
-/** A simple sign pictogram in `colour` centred on (x, y), about 2s across; `cut` is the tile's colour. */
-function pictogram(ctx: CanvasRenderingContext2D, kind: number, x: number, y: number, s: number, colour: string, cut: string) {
-  ctx.fillStyle = colour;
-  ctx.strokeStyle = colour;
-  ctx.lineWidth = Math.max(1.5, s * 0.22);
-  ctx.beginPath();
-  switch (kind) {
-    case 0:
-      // A ship: a dart with a fin.
-      ctx.moveTo(x + s, y);
-      ctx.lineTo(x - s, y - s * 0.6);
-      ctx.lineTo(x - s * 0.5, y);
-      ctx.lineTo(x - s, y + s * 0.6);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    case 1:
-      // A traveller: head and body.
-      ctx.arc(x, y - s * 0.6, s * 0.3, 0, TAU);
-      ctx.fill();
+// ---------------------------------------------------------------- clean: covers, labels, walkways
+
+/** Smooth from afar (thin lines average out rather than flicker), hard pixels up close. */
+function finishFine(c: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = finish(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * A row of moulded white covers: rounded corners, narrow grey joints between them, and on a few of
+ * them fastenings, a small code in a corner, a hatch or a vent. One cover is 256 px wide; the sheet
+ * repeats across. `h` is its height in pixels, `split` the chance of a column being in two covers, `joint` the colour between them.
+ */
+export function panelSheet(seed: number, cols: number, h: number, split: number, joint = '#7d8692'): THREE.CanvasTexture {
+  const W = 256;
+  const [c, ctx] = canvas(cols * W, h);
+  const rng = new Rng(seed);
+  ctx.fillStyle = joint;
+  ctx.fillRect(0, 0, c.width, h);
+  const cover = (x: number, y: number, w: number, hh: number) => {
+    // The lower edge in shade, then the face, a hair lighter or darker than its neighbours.
+    const round = (inset: number, dy: number, fill: string) => {
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      ctx.roundRect(x - s * 0.4, y - s * 0.2, s * 0.8, s * 1.1, s * 0.3);
+      ctx.roundRect(x + inset, y + inset, w - 2 * inset, hh - 2 * inset - dy, 11);
       ctx.fill();
-      break;
-    case 2:
-      // A bag with a handle.
-      ctx.roundRect(x - s * 0.8, y - s * 0.4, s * 1.6, s * 1.2, s * 0.2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.lineWidth = Math.max(1, s * 0.15);
-      ctx.roundRect(x - s * 0.35, y - s * 0.8, s * 0.7, s * 0.5, s * 0.15);
-      ctx.stroke();
-      break;
-    case 3:
-      // A cup with steam.
-      ctx.fillRect(x - s * 0.6, y - s * 0.2, s * 1.0, s * 0.9);
-      ctx.beginPath();
-      ctx.lineWidth = Math.max(1, s * 0.15);
-      ctx.arc(x + s * 0.45, y + s * 0.2, s * 0.25, -Math.PI / 2, Math.PI / 2);
-      ctx.stroke();
-      ctx.fillRect(x - s * 0.35, y - s * 0.85, s * 0.12, s * 0.45);
-      ctx.fillRect(x + s * 0.05, y - s * 0.85, s * 0.12, s * 0.45);
-      break;
-    default:
-      // An arrow, with a notch in the tile's colour.
-      ctx.moveTo(x - s, y - s * 0.25);
-      ctx.lineTo(x + s * 0.1, y - s * 0.25);
-      ctx.lineTo(x + s * 0.1, y - s * 0.7);
-      ctx.lineTo(x + s, y);
-      ctx.lineTo(x + s * 0.1, y + s * 0.7);
-      ctx.lineTo(x + s * 0.1, y + s * 0.25);
-      ctx.lineTo(x - s, y + s * 0.25);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = cut;
-      ctx.fillRect(x - s * 0.9, y - s * 0.05, s * 0.3, s * 0.1);
-      break;
+    };
+    const v = rng.int(247, 255);
+    round(1.5, 0, '#ccd2d9');
+    round(2.5, 1.5, `rgb(${v - 2},${v - 1},${v})`);
+    const x0 = x + 14;
+    const y0 = y + 14;
+    const x1 = x + w - 14;
+    const y1 = y + hh - 14;
+    if (rng.chance(0.45)) {
+      ctx.fillStyle = '#98a1ac';
+      for (const [px, py] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) ctx.fillRect(px - 1, py - 1, 3, 3);
+    }
+    if (rng.chance(0.4)) {
+      // A code in a corner: a couple of big glyphs, or a short line of small ones.
+      ctx.fillStyle = rng.pick(['#5a6472', '#5a6472', '#d8602a', '#2a6ad8']);
+      const big = rng.chance(0.4);
+      const n = big ? rng.int(2, 3) : rng.int(5, 8);
+      const px = big ? 2 : 1;
+      const gx = rng.chance(0.5) ? x0 + 8 : x1 - 8 - n * 4 * px;
+      const gy = rng.chance(0.5) ? y0 + 6 : y1 - 6 - 5 * px;
+      for (let i = 0; i < n; i++) glyph(ctx, rng.int(0, 40), gx + i * 4 * px, gy, px);
+      if (!big) ctx.fillRect(gx, gy + 8, n * 4 - 1, 1);
+    }
+    if (hh > 110 && rng.chance(0.3)) {
+      const ww = rng.int(44, 70);
+      const bx = x + rng.int(72, W - 72 - ww);
+      const by = y + rng.int(34, hh - 76);
+      if (rng.chance(0.6)) {
+        // A small hatch with a finger latch.
+        ctx.strokeStyle = '#a4acb6';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, ww, 42, 7);
+        ctx.stroke();
+        ctx.fillStyle = '#98a1ac';
+        ctx.fillRect(bx + ww - 14, by + 18, 7, 6);
+      } else {
+        // A vent: short slots.
+        ctx.fillStyle = '#8d96a2';
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.roundRect(bx, by + i * 8, ww, 3, 1.5);
+          ctx.fill();
+        }
+      }
+    }
+  };
+  for (let i = 0; i < cols; i++) {
+    if (rng.chance(split)) {
+      const cut = Math.round(h * rng.pick([0.3, 0.62, 0.7]));
+      cover(i * W, 0, W, cut);
+      cover(i * W, cut, W, h - cut);
+    } else cover(i * W, 0, W, h);
   }
+  return finishFine(c);
+}
+
+/** The labels of the sticker sheet: their size in pixels, in 64 px cells, left to right and down. */
+export const STICKERS: { w: number; h: number }[] = [
+  { w: 56, h: 24 }, // caution: yellow, a triangle and lines
+  { w: 30, h: 44 }, // caution, upright
+  { w: 44, h: 18 }, // prohibition: a red ring and lines
+  { w: 26, h: 26 }, // blue square, white sign
+  { w: 48, h: 22 }, // plain lettering
+  { w: 40, h: 14 }, // orange code
+  { w: 44, h: 20 }, // data matrix and code
+  { w: 22, h: 34 }, // arrow and code
+];
+export const STICKER_COLS = 4;
+export const STICKER_ROWS = 2;
+
+/** Small labels as found on machine covers: cautions, codes, arrows. */
+export function stickerSheet(seed: number): THREE.CanvasTexture {
+  const [c, ctx] = canvas(64 * STICKER_COLS, 64 * STICKER_ROWS);
+  const rng = new Rng(seed);
+  const INK = '#3a424e';
+  const triangle = (x: number, y: number, s: number) => {
+    ctx.fillStyle = '#20242a';
+    ctx.beginPath();
+    ctx.moveTo(x + s / 2, y);
+    ctx.lineTo(x + s, y + s * 0.9);
+    ctx.lineTo(x, y + s * 0.9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f4c430';
+    ctx.fillRect(Math.round(x + s / 2) - 1, y + s * 0.35, 2, s * 0.25);
+    ctx.fillRect(Math.round(x + s / 2) - 1, y + s * 0.68, 2, 2);
+  };
+  STICKERS.forEach((s, i) => {
+    const x = (i % STICKER_COLS) * 64 + 32 - s.w / 2;
+    const y = Math.floor(i / STICKER_COLS) * 64 + 32 - s.h / 2;
+    const lines = (lx: number, ly: number, n: number, count: number, ink = INK) => {
+      ctx.fillStyle = ink;
+      for (let k = 0; k < count; k++) for (let j = 0; j < n - (k === count - 1 ? 2 : 0); j++) glyph(ctx, rng.int(0, 40), lx + j * 4, ly + k * 7, 1);
+    };
+    if (i === 0) {
+      ctx.fillStyle = '#f4c430';
+      ctx.fillRect(x, y, s.w, s.h);
+      triangle(x + 3, y + 3, 18);
+      lines(x + 25, y + 3, 7, 3, '#20242a');
+    } else if (i === 1) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, s.w, s.h);
+      ctx.fillStyle = '#f4c430';
+      ctx.fillRect(x, y, s.w, 22);
+      triangle(x + 6, y + 2, 18);
+      lines(x + 3, y + 26, 6, 2);
+      ctx.strokeStyle = '#9aa2ac';
+      ctx.strokeRect(x + 0.5, y + 0.5, s.w - 1, s.h - 1);
+    } else if (i === 2) {
+      ctx.strokeStyle = '#d83a3a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + 9, y + 9, 7, 0, TAU);
+      ctx.moveTo(x + 4, y + 4);
+      ctx.lineTo(x + 14, y + 14);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      lines(x + 20, y + 3, 6, 2);
+    } else if (i === 3) {
+      ctx.fillStyle = '#2a6ad8';
+      ctx.fillRect(x, y, s.w, s.h);
+      ctx.fillStyle = '#ffffff';
+      for (let k = 0; k < 2; k++) glyph(ctx, 80 + k, x + 3 + k * 11, y + 5, 3);
+    } else if (i === 4) lines(x, y + 1, 12, 3);
+    else if (i === 5) {
+      ctx.fillStyle = '#e0642a';
+      for (let k = 0; k < 4; k++) glyph(ctx, rng.int(0, 40), x + k * 10, y + 4, 2);
+    } else if (i === 6) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, y, 2, 20);
+      ctx.fillRect(x, y + 18, 20, 2);
+      for (let v = 0; v < 9; v++) for (let u = 1; u < 10; u++) if (rng.chance(0.5)) ctx.fillRect(x + u * 2, y + v * 2, 2, 2);
+      lines(x + 24, y + 2, 5, 2);
+    } else {
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.moveTo(x + 11, y);
+      ctx.lineTo(x + 20, y + 10);
+      ctx.lineTo(x + 2, y + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(x + 8, y + 10, 6, 10);
+      lines(x + 1, y + 25, 5, 1);
+    }
+  });
+  const tex = finishFine(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** A moving walkway's belt: four ribbed pallets, a dark joint between them, an edge line each side. */
+export function beltTex(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(64, 128);
+  ctx.fillStyle = '#9aa2ad';
+  ctx.fillRect(0, 0, 64, 128);
+  ctx.fillStyle = '#8a929e';
+  for (let x = 4; x < 60; x += 4) ctx.fillRect(x, 0, 2, 128);
+  for (let k = 0; k < 4; k++) {
+    ctx.fillStyle = '#555d69';
+    ctx.fillRect(0, k * 32, 64, 2);
+    ctx.fillStyle = '#b4bbc4';
+    ctx.fillRect(0, k * 32 + 2, 64, 1);
+  }
+  ctx.fillStyle = '#f0c850';
+  ctx.fillRect(0, 0, 2, 128);
+  ctx.fillRect(62, 0, 2, 128);
+  const tex = finishFine(c);
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { StageLayout } from '../gen/types';
+import type { StageLayout, Vec2 } from '../gen/types';
 import { buildCanal } from './canalBuilder';
 import { buildDesert } from './desertBuilder';
 import { buildHotel } from './hotelBuilder';
@@ -28,6 +28,8 @@ export interface BuiltLevel {
   screens?: RoomScreens;
   /** Key parts look lit from below in this colour (hex), so they show in a dark room. */
   keyUnderlight?: number;
+  /** Velocity (m/s) of a moving walkway under a point; null or absent where the floor is still. */
+  carryAt?(x: number, z: number): Vec2 | null;
   /** Floor height under a point, matching the drawn ground. */
   groundAt(x: number, z: number): number;
   dispose(): void;
