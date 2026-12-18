@@ -4,6 +4,7 @@ import * as P from '../core/poly';
 import { Rng } from '../core/rng';
 import type { CanalStyle } from '../gen/canal';
 import { CANAL_LOOKS } from './canalStyles';
+import type { HangEave } from './jiangnan';
 import { wallArch, wallBox, wallFrame, wallPrism, type WallFrame } from './geom';
 
 /**
@@ -17,7 +18,8 @@ import { wallArch, wallBox, wallFrame, wallPrism, type WallFrame } from './geom'
  * - levant: small pointed-arch windows, carved wooden oriels, arched blue doors in stone
  *   surrounds, a tile band under the cornice.
  * Only walls that face open ground (street, plaza, water) are dressed, and a house has street doors
- * on two of its sides at most: the others get windows (no shopfronts either). Pieces standing on a
+ * on two of its sides at most: the others get windows (no shopfronts either). Where another building
+ * stands against part of a wall, that part gets no door or window. Pieces standing on a
  * base (a passage over a street, a Jiangnan upper storey) are dressed from their base up.
  */
 
@@ -45,6 +47,8 @@ export function buildFacades(
   /** Keep windows and doors this side of the stage's entrance and exit doors. */
   keepClear: { x: number; z: number }[] = [],
   isWater: (x: number, z: number) => boolean = () => false,
+  /** Hangs the small eaves on Jiangnan walls (jiangnan.ts: buildHouses), which fit them to the roofs. */
+  hangEave?: HangEave,
 ): FacadeParts {
   const rng = new Rng(seed);
   const look = CANAL_LOOKS[style];
@@ -54,6 +58,21 @@ export function buildFacades(
     const cx = heights.cx(x);
     const cz = heights.cz(z);
     return heights.inside(cx, cz) && heights.get(cx, cz) === 0;
+  };
+
+  const solids = buildings.map((bd) => ({ bd, b: P.bounds(bd.poly) }));
+  /** Whether a building stands in front of the wall within u0..u1, y0..y1, up to `depth` out from it. */
+  const covered = (f: WallFrame, u0: number, u1: number, y0: number, y1: number, depth: number) => {
+    const m = Math.ceil((u1 - u0) / 0.15);
+    for (let i = 0; i <= m; i++)
+      for (const d of [0.06, depth / 2, depth]) {
+        const u = u0 + ((u1 - u0) * i) / m;
+        const x = f.a.x + f.t.x * u + f.n.x * d;
+        const z = f.a.z + f.t.z * u + f.n.z * d;
+        for (const { bd, b } of solids)
+          if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && bd.height > y0 && (bd.base ?? 0) < y1 && P.pointInPolygon(bd.poly, x, z)) return true;
+      }
+    return false;
   };
 
   for (const bd of buildings) {
@@ -151,14 +170,14 @@ export function buildFacades(
       for (let u = 0.3; u < len - 0.1; u += 0.6) wood.push(wallBox(f, u - 0.07, u + 0.07, base - 0.16, base, -0.4, 0.04));
     } else if (o.flush) {
       // A Jiangnan upper storey flush with the street wall: a small eave at the floor line.
-      tiledEave(f, len, base, o.mitre);
+      if (hangEave) eaves.push(...hangEave(f, len, base, o.mitre));
     }
     // Floor lines.
     for (let k = k0 + 1; k < k1; k++) {
       const y = k * FLOOR;
       if (style === 'venice') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.1, y + 0.06, 0, 0.12));
       if (style === 'levant') trim.push(wallBox(f, -0.05, len + 0.05, y - 0.06, y + 0.06, 0, 0.08));
-      if (style === 'chinese') tiledEave(f, len, y, o.mitre);
+      if (style === 'chinese' && hangEave) eaves.push(...hangEave(f, len, y, o.mitre));
     }
     if (style === 'chinese' && base > 0 && o.timber) {
       // A timber upper storey: plank wall, a continuous run of lattice windows, a rail below them.
@@ -172,6 +191,7 @@ export function buildFacades(
       for (let b = 0; b < bays; b++) {
         const u0 = 0.2 + b * bw + 0.06;
         const u1 = u0 + bw - 0.12;
+        if (covered(f, u0 - 0.06, u1, wy0, wy1, 0.1)) continue;
         glass.push(wallBox(f, u0, u1, wy0, wy1, 0, 0.06));
         for (let x = 1; x < 3; x++) trim.push(wallBox(f, u0 + ((u1 - u0) * x) / 3 - 0.02, u0 + ((u1 - u0) * x) / 3 + 0.02, wy0, wy1, 0, 0.08));
         for (let y = 1; y < 4; y++) trim.push(wallBox(f, u0, u1, wy0 + ((wy1 - wy0) * y) / 4 - 0.02, wy0 + ((wy1 - wy0) * y) / 4 + 0.02, 0, 0.08));
@@ -220,7 +240,7 @@ export function buildFacades(
     if (span < 0) return footing();
     const cols = Math.floor(span / spec.spacing) + 1;
     const offsets = Array.from({ length: cols }, (_, j) => len / 2 + (j - (cols - 1) / 2) * spec.spacing);
-    const doorFits = offsets.flatMap((u, j) => (fits(u, doorHalf()) ? [j] : []));
+    const doorFits = offsets.flatMap((u, j) => (fits(u, doorHalf()) && (base > 0 || !covered(f, u - doorHalf(), u + doorHalf(), 0, 3.2, 0.5)) ? [j] : []));
     const doorCol = o.doors && len > 2.4 && doorFits.length ? rng.pick(doorFits) : -1;
     const balcony = style === 'venice' && k1 > 1 && rng.chance(0.3) ? rng.int(0, cols - 1) : -1;
     // Jiangnan: red lanterns hung along some shop streets, under the pent roof.
@@ -228,6 +248,7 @@ export function buildFacades(
     const streetLanterns = style === 'chinese' && base === 0 && o.doors && !onWater && H <= FLOOR + 0.6 && rng.chance(0.5);
     if (streetLanterns)
       for (let u = 0.8; u < len - 0.6; u += 2.4) {
+        if (covered(f, u - 0.2, u + 0.2, FLOOR - 0.7, FLOOR - 0.3, 0.5)) continue;
         const at = { x: f.a.x + f.t.x * u + f.n.x * 0.32, z: f.a.z + f.t.z * u + f.n.z * 0.32 };
         lantern.push(new THREE.CylinderGeometry(0.16, 0.16, 0.32, 8).translate(at.x, FLOOR - 0.55, at.z));
         trim.push(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 6).translate(at.x, FLOOR - 0.36, at.z));
@@ -247,6 +268,7 @@ export function buildFacades(
           // Shopfront: a run of vertical planks with a lintel beam, cut short of the wall's ends.
           const s0 = Math.max(EDGE, u - spec.spacing / 2);
           const s1 = Math.min(len - EDGE, u + spec.spacing / 2);
+          if (covered(f, s0, s1, 0, 2.7, 0.3)) continue;
           wood.push(wallBox(f, s0 + 0.15, s1 - 0.15, look.plinthHeight, 2.5, 0, 0.06));
           for (let x = s0 + 0.4; x < s1 - 0.2; x += 0.4) trim.push(wallBox(f, x - 0.02, x + 0.02, look.plinthHeight, 2.5, 0, 0.08));
           trim.push(wallBox(f, s0, s1, 2.5, 2.7, 0, 0.14));
@@ -260,8 +282,11 @@ export function buildFacades(
         const jiangnanGround = ground && style === 'chinese';
         const y0 = k * FLOOR + (jiangnanGround ? look.plinthHeight + 0.8 : ground ? 1.1 : 0.85);
         if (y0 + h + (jiangnanGround ? 0.3 : 0.7) > H) continue;
+        // (As wide as it can come out: with its shutters open, or as an oriel.)
+        const half = style === 'venice' ? w / 2 + 0.2 + (shuttered && !ground ? w / 2 : 0) : w / 2 + (style === 'levant' ? 0.4 : 0.1);
+        if (covered(f, u - half, u + half, y0 - 0.75, y0 + h + 0.7, style === 'levant' ? 0.6 : 0.2)) continue;
         window(f, u, y0, w, h, gothic, shuttered && !ground);
-        if (j === balcony && k === 1 && fits(u, w / 2 + 0.5)) {
+        if (j === balcony && k === 1 && fits(u, w / 2 + 0.5) && !covered(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 - 0.3, y0 + 0.75, 0.7)) {
           // Stone balcony with balusters.
           trim.push(wallBox(f, u - w / 2 - 0.5, u + w / 2 + 0.5, y0 - 0.3, y0 - 0.12, 0, 0.7));
           for (let x = u - w / 2 - 0.42; x <= u + w / 2 + 0.42; x += 0.16) trim.push(wallBox(f, x - 0.03, x + 0.03, y0 - 0.12, y0 + 0.62, 0.58, 0.64));
@@ -277,42 +302,6 @@ export function buildFacades(
       }
     });
     footing();
-
-    /**
-     * A small Jiangnan eave hung on the wall at y: a tiled slab with a body, a bar of tile ends at
-     * its lip. An end with a mitre meets the next wall's eave on the corner's bisector (one hip line,
-     * the two lips ending at its outer point); a free end runs 0.3 past the wall.
-     */
-    function tiledEave(f: WallFrame, len: number, y: number, mitre: [number | null, number | null]) {
-      const depth = 0.75;
-      const tilt = 0.45;
-      const thick = 0.14;
-      const c = Math.cos(tilt);
-      const sn = Math.sin(tilt);
-      const u0 = mitre[0] === null ? -0.3 : 0;
-      const u1 = mitre[1] === null ? len + 0.3 : len;
-      const k0 = mitre[0] ?? 0;
-      const k1 = mitre[1] ?? 0;
-      // The slab's section: hinged at the wall head, its outer edge dropped by the tilt.
-      const slab: [number, number][] = [
-        [0, y],
-        [depth * c, y - depth * sn],
-        [depth * c - thick * sn, y - depth * sn - thick * c],
-        [-thick * sn, y - thick * c],
-      ];
-      eaves.push(wallPrism(f, u0, k0, u1, k1, slab));
-      // The lip: where the slab's outer edge hangs.
-      const ly = y - sn * depth - thick / 2;
-      const ld = c * depth;
-      eaves.push(
-        wallPrism(f, u0, k0, u1, k1, [
-          [ld - 0.13, ly + 0.06],
-          [ld + 0.02, ly + 0.06],
-          [ld + 0.02, ly - 0.08],
-          [ld - 0.13, ly - 0.08],
-        ]),
-      );
-    }
 
     function window(f: WallFrame, u: number, y0: number, w: number, h: number, pointedHead: boolean, withShutters: boolean) {
       if (style === 'venice') {

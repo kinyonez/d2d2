@@ -14,10 +14,24 @@ export type { MultiPolygon, Pair, Polygon, Ring };
 
 type Geom = Polygon | MultiPolygon;
 
-/** Clip ops; geometry is rounded first so near-coincident edges don't trip the sweep. */
-export const union = (a: Geom, ...b: Geom[]): MultiPolygon => pc.union(round(a), ...b.map(round));
-export const intersection = (a: Geom, ...b: Geom[]): MultiPolygon => pc.intersection(round(a), ...b.map(round));
-export const difference = (a: Geom, ...b: Geom[]): MultiPolygon => (b.length ? pc.difference(round(a), ...b.map(round)) : asMulti(round(a)));
+/**
+ * Clip ops; geometry is rounded first (to 1 mm) so near-coincident edges don't trip the sweep. Should
+ * one trip it all the same, it is tried again on coarser grids.
+ */
+function clip(op: (a: Geom, ...b: Geom[]) => MultiPolygon, geoms: Geom[]): MultiPolygon {
+  for (const grid of [1000, 700, 450, 200]) {
+    try {
+      const [a, ...b] = geoms.map((g) => round(g, grid));
+      return op(a, ...b);
+    } catch (e) {
+      if (grid === 200) throw e;
+    }
+  }
+  return [];
+}
+export const union = (a: Geom, ...b: Geom[]): MultiPolygon => clip(pc.union, [a, ...b]);
+export const intersection = (a: Geom, ...b: Geom[]): MultiPolygon => clip(pc.intersection, [a, ...b]);
+export const difference = (a: Geom, ...b: Geom[]): MultiPolygon => (b.length ? clip(pc.difference, [a, ...b]) : asMulti(round(a)));
 
 function asMulti(g: Geom): MultiPolygon {
   return isMulti(g) ? g : [g];
@@ -25,8 +39,8 @@ function asMulti(g: Geom): MultiPolygon {
 function isMulti(g: Geom): g is MultiPolygon {
   return Array.isArray(g[0]?.[0]?.[0]);
 }
-function round(g: Geom): Geom {
-  const r = (v: number) => Math.round(v * 1000) / 1000;
+function round(g: Geom, grid = 1000): Geom {
+  const r = (v: number) => Math.round(v * grid) / grid;
   const ring = (rg: Ring): Ring => rg.map(([x, z]) => [r(x), r(z)] as Pair);
   return isMulti(g) ? g.map((p) => p.map(ring)) : g.map(ring);
 }

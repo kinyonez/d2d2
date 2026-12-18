@@ -211,6 +211,9 @@ function archUnder(L: number, D: BridgeDeck, waterY: number): number {
   return lo;
 }
 
+/** How far a solid parapet and its coping stand out past the deck's edge (buildBridge). */
+export const PARAPET_OUT = 0.29;
+
 export interface BridgeParts {
   stone: THREE.BufferGeometry[];
   rail: THREE.BufferGeometry[];
