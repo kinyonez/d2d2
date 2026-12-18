@@ -8,11 +8,12 @@ const TAU = Math.PI * 2;
  * screens, floor markings) and the dirty style's metal.
  */
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** `read`: its pixels will be read back (finishFine), so it is kept off the GPU, where that is slow. */
+function canvas(w: number, h: number, read = false): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return [c, c.getContext('2d')!];
+  return [c, c.getContext('2d', { willReadFrequently: read })!];
 }
 
 function finish(c: HTMLCanvasElement, repeat = false): THREE.CanvasTexture {
@@ -861,7 +862,7 @@ function figure(ctx: CanvasRenderingContext2D, n: number, x: number, y: number, 
 export function infoBand(seed: number, width = 1024, height = 128): THREE.CanvasTexture {
   const W = Math.max(128, Math.min(2048, Math.round(width)));
   const H = height;
-  const [c, ctx] = canvas(W, H);
+  const [c, ctx] = canvas(W, H, true);
   const rng = new Rng(seed);
   const INK = '#2a3a50';
   const GREY = '#7a8898';
@@ -992,14 +993,116 @@ export function infoBand(seed: number, width = 1024, height = 128): THREE.Canvas
 
 // ---------------------------------------------------------------- clean: covers, labels, walkways
 
-/** Smooth from afar (thin lines average out rather than flicker), hard pixels up close. */
-function finishFine(c: HTMLCanvasElement): THREE.CanvasTexture {
+/**
+ * Hard pixels at every distance: the smaller copies for afar never mix colours (averaging would blur
+ * every edge), and each is sampled unfiltered. See crispLevels, also for `line`.
+ */
+function finishFine(c: HTMLCanvasElement, line?: string): THREE.CanvasTexture {
   const tex = finish(c);
   tex.wrapS = THREE.RepeatWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = 8;
+  tex.minFilter = THREE.NearestMipmapNearestFilter;
+  (tex as THREE.Texture).mipmaps = [c, ...crispLevels(c, line)] as unknown as THREE.Texture['mipmaps'];
   return tex;
+}
+
+/** Share of a block that lines and lettering must cover to stand for it in a smaller copy. */
+const DETAIL_SHARE = 0.34;
+/** The same for the picture's `line` colour: thin lines that should run on unbroken into the distance. */
+const LINE_SHARE = 0.15;
+
+/**
+ * Smaller copies of a picture, each half the size of the one before, every pixel a colour taken from
+ * the block it stands for: the strongest of the details there (what differs from the picture's ground
+ * colour) if they cover enough of it, else a plain one. So lines stay whole, in their own
+ * colour, until they are too thin to show, and then go all at once.
+ */
+function crispLevels(c: HTMLCanvasElement, line?: string, levels = 5): ImageData[] {
+  const W = c.width;
+  const H = c.height;
+  const src = new Uint32Array(c.getContext('2d')!.getImageData(0, 0, W, H).data.buffer);
+  // Colours to 4 bits a channel, so near shades count together.
+  const bins = new Uint16Array(src.length);
+  const count = new Uint32Array(65536);
+  for (let i = 0; i < src.length; i++) {
+    const p = src[i];
+    const b = ((p >>> 4) & 15) | ((p >>> 8) & 0xf0) | ((p >>> 12) & 0xf00) | ((p >>> 16) & 0xf000);
+    bins[i] = b;
+    count[b]++;
+  }
+  let ground = 0;
+  for (let b = 1; b < 65536; b++) if (count[b] > count[ground]) ground = b;
+  // How far each colour stands from the ground (0 = part of it).
+  const contrast = new Float32Array(65536);
+  for (let b = 0; b < 65536; b++) {
+    if (!count[b]) continue;
+    let d = 0;
+    for (const s of [0, 4, 8, 12]) d += Math.abs(((b >> s) & 15) - ((ground >> s) & 15));
+    contrast[b] = d > 5 ? d : 0;
+  }
+  const lineRgb = line ? parseInt(line.slice(1), 16) : -1;
+  const lineBin = line ? ((lineRgb >> 20) & 15) | ((lineRgb >> 8) & 0xf0) | ((lineRgb << 4) & 0xf00) | 0xf000 : -1;
+  // Summed areas of the details and of the line colour, to count either in a block at once.
+  const area = (has: (b: number) => boolean) => {
+    const sum = new Uint32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++)
+      for (let x = 0, row = 0; x < W; x++) {
+        if (has(bins[y * W + x])) row++;
+        sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row;
+      }
+    return (x0: number, y0: number, x1: number, y1: number) => sum[y1 * (W + 1) + x1] - sum[y0 * (W + 1) + x1] - sum[y1 * (W + 1) + x0] + sum[y0 * (W + 1) + x0];
+  };
+  const details = area((b) => contrast[b] > 0);
+  const lines = line ? area((b) => b === lineBin) : null;
+  const weight = new Float32Array(65536);
+  const sample = new Uint32Array(65536);
+  const seen: number[] = [];
+  /** The first pixel of a block that `ok` takes. */
+  const first = (x0: number, y0: number, x1: number, y1: number, ok: (b: number) => boolean) => {
+    for (let v = y0; v < y1; v++) for (let u = x0; u < x1; u++) if (ok(bins[v * W + u])) return src[v * W + u];
+    return src[y0 * W + x0];
+  };
+  const isLine = (b: number) => b === lineBin;
+  const isPlain = (b: number) => !contrast[b];
+  const out: ImageData[] = [];
+  for (let l = 1; l <= levels; l++) {
+    const w = Math.max(1, W >> l);
+    const h = Math.max(1, H >> l);
+    const img = new ImageData(w, h);
+    const dst = new Uint32Array(img.data.buffer);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.floor((x * W) / w);
+        const x1 = Math.floor(((x + 1) * W) / w);
+        const y0 = Math.floor((y * H) / h);
+        const y1 = Math.floor(((y + 1) * H) / h);
+        const size = (x1 - x0) * (y1 - y0);
+        if (lines && lines(x0, y0, x1, y1) >= LINE_SHARE * size) {
+          dst[y * w + x] = first(x0, y0, x1, y1, isLine);
+          continue;
+        }
+        if (details(x0, y0, x1, y1) < DETAIL_SHARE * size) {
+          dst[y * w + x] = first(x0, y0, x1, y1, isPlain);
+          continue;
+        }
+        for (let v = y0; v < y1; v++)
+          for (let u = x0; u < x1; u++) {
+            const b = bins[v * W + u];
+            if (!contrast[b]) continue;
+            if (!weight[b]) {
+              seen.push(b);
+              sample[b] = src[v * W + u];
+            }
+            weight[b] += contrast[b];
+          }
+        let best = seen[0];
+        for (const b of seen) if (weight[b] > weight[best]) best = b;
+        dst[y * w + x] = sample[best];
+        for (const b of seen) weight[b] = 0;
+        seen.length = 0;
+      }
+    out.push(img);
+  }
+  return out;
 }
 
 /**
@@ -1009,10 +1112,13 @@ function finishFine(c: HTMLCanvasElement): THREE.CanvasTexture {
  */
 export function panelSheet(seed: number, cols: number, h: number, split: number, joint = '#7d8692'): THREE.CanvasTexture {
   const W = 256;
-  const [c, ctx] = canvas(cols * W, h);
+  const [c, ctx] = canvas(cols * W, h, true);
   const rng = new Rng(seed);
   ctx.fillStyle = joint;
   ctx.fillRect(0, 0, c.width, h);
+  // Covers set a little right and down, so a joint lies whole on one side of the boundary between
+  // them (in one pixel, not two halves, of the smaller copies).
+  ctx.translate(1.5, 1.5);
   const cover = (x: number, y: number, w: number, hh: number) => {
     // The lower edge in shade, then the face, a hair lighter or darker than its neighbours.
     const round = (inset: number, dy: number, fill: string) => {
@@ -1074,7 +1180,7 @@ export function panelSheet(seed: number, cols: number, h: number, split: number,
       cover(i * W, cut, W, h - cut);
     } else cover(i * W, 0, W, h);
   }
-  return finishFine(c);
+  return finishFine(c, joint);
 }
 
 /** The labels of the sticker sheet: their size in pixels, in 64 px cells, left to right and down. */
@@ -1093,7 +1199,7 @@ export const STICKER_ROWS = 2;
 
 /** Small labels as found on machine covers: cautions, codes, arrows. */
 export function stickerSheet(seed: number): THREE.CanvasTexture {
-  const [c, ctx] = canvas(64 * STICKER_COLS, 64 * STICKER_ROWS);
+  const [c, ctx] = canvas(64 * STICKER_COLS, 64 * STICKER_ROWS, true);
   const rng = new Rng(seed);
   const INK = '#3a424e';
   const triangle = (x: number, y: number, s: number) => {
@@ -1171,9 +1277,9 @@ export function stickerSheet(seed: number): THREE.CanvasTexture {
   return tex;
 }
 
-/** A moving walkway's belt: four ribbed pallets, a dark joint between them, an edge line each side. */
+/** A moving walkway's belt: four ribbed pallets, a dark joint between them. */
 export function beltTex(): THREE.CanvasTexture {
-  const [c, ctx] = canvas(64, 128);
+  const [c, ctx] = canvas(64, 128, true);
   ctx.fillStyle = '#9aa2ad';
   ctx.fillRect(0, 0, 64, 128);
   ctx.fillStyle = '#8a929e';
@@ -1184,9 +1290,6 @@ export function beltTex(): THREE.CanvasTexture {
     ctx.fillStyle = '#b4bbc4';
     ctx.fillRect(0, k * 32 + 2, 64, 1);
   }
-  ctx.fillStyle = '#f0c850';
-  ctx.fillRect(0, 0, 2, 128);
-  ctx.fillRect(62, 0, 2, 128);
   const tex = finishFine(c);
   tex.wrapT = THREE.RepeatWrapping;
   return tex;

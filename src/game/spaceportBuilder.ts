@@ -628,6 +628,7 @@ function buildClean(ctx: Ctx) {
   // ---------- corridors
   const beltMap = track(beltTex());
   const belt = decal(track(new THREE.MeshLambertMaterial({ map: beltMap })));
+  const beltEdge = decal(track(new THREE.MeshLambertMaterial({ color: 0xf0c850 })));
   ctx.animated.push((t) => (beltMap.offset.y = -((t * BELT.speed) / BELT_REPEAT) % 1));
   const arrowMat = mapped(floorArrow(layout.seed + 5), false);
   for (const e of extra.corridors) {
@@ -707,7 +708,7 @@ function buildClean(ctx: Ctx) {
     // (Its top 5 cm under the vault's facets where they come lowest, at its edges.)
     batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.34, 0.03, tB - tA - 0.8).translate(0, ceilingAt(prof, 0.17) - 0.065, (tA + tB) / 2), e, 0), 0xf6faff);
     for (const s of [-1, 1]) batch.add(glow, alongCorridor(new THREE.BoxGeometry(0.02, 0.05, tB - tA - 0.8).translate(s * (h - 0.03), 0.45, (tA + tB) / 2), e, 0), 0x4a8ae8);
-    walkways(ctx, e, { belt, plate: paint, rail: shellMat, glass, arrow: arrowMat });
+    walkways(ctx, e, { belt, edge: beltEdge, plate: paint, rail: shellMat, glass, arrow: arrowMat });
     // Frames round the mouths.
     if (ca.hall) batch.add(shellMat, collar(e, prof, h + 0.7, H + 0.7, tA, 0.3, -1), WHITE);
     else batch.add(shellMat, collar(e, prof, h + 0.12, H + 0.2, tA, 0.08, -1), WHITE);
@@ -722,13 +723,15 @@ function buildClean(ctx: Ctx) {
 
 /** Metres of walkway to one repeat of its belt texture (four pallets). */
 const BELT_REPEAT = 1.6;
+/** Width of the yellow line down each edge of a belt (polygons, not texture, so it stays sharp afar). */
+const BELT_EDGE = 0.05;
 
 /**
  * A corridor's two moving walkways (BELT), each running to the right of its way: the belt, a metal
  * plate at either end (an arrow on the one to step on from), and on the wall side a low glass
  * balustrade with a rubber handrail looping round it.
  */
-function walkways(ctx: Ctx, e: PortCorridor, m: { belt: THREE.Material; plate: THREE.Material; rail: THREE.Material; glass: THREE.Material; arrow: THREE.Material }) {
+function walkways(ctx: Ctx, e: PortCorridor, m: { belt: THREE.Material; edge: THREE.Material; plate: THREE.Material; rail: THREE.Material; glass: THREE.Material; arrow: THREE.Material }) {
   const { batch } = ctx;
   const t0 = e.t0 + BELT.end;
   const t1 = e.t1 - BELT.end;
@@ -760,10 +763,11 @@ function walkways(ctx: Ctx, e: PortCorridor, m: { belt: THREE.Material; plate: T
     for (let k = 0; k < pieces; k++) {
       const l = L / pieces;
       const from = side > 0 ? t0 + k * l : t1 - k * l;
-      const g = floorPlane(at(from + (side * l) / 2, side * mid), way, w, l, 0.014);
+      const g = floorPlane(at(from + (side * l) / 2, side * mid), way, w - 2 * BELT_EDGE, l, 0.014);
       const uv = g.attributes.uv as THREE.BufferAttribute;
       for (let i = 0; i < uv.count; i++) uv.setY(i, ((k + uv.getY(i)) * l) / BELT_REPEAT);
       batch.addUv(m.belt, g);
+      for (const s of [BELT.s0 + BELT_EDGE / 2, BELT.s1 - BELT_EDGE / 2]) batch.addUv(m.edge, floorPlane(at(from + (side * l) / 2, side * s), way, BELT_EDGE, l, 0.014));
     }
     for (const end of [t0 - 0.3, t1 + 0.3]) {
       const q = at(end, side * mid);
