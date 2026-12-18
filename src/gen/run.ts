@@ -117,7 +117,7 @@ export function visitsBefore(runSeed: number, index: number, key: string): numbe
 
 /** Maps the black cat can be found on (game/catSpot.ts says where). */
 export function catPattern(p: Pattern): boolean {
-  return ['palace', 'museum', 'islamic', 'canal', 'office'].includes(p.theme) || (p.theme === 'spaceport' && p.style === 'clean');
+  return ['palace', 'museum', 'islamic', 'canal', 'office'].includes(p.theme) || (p.theme === 'spaceport' && p.style === 'clean') || (p.theme === 'train' && p.style === 'orient');
 }
 
 /** Whether the cat is on stage `index` this run, if it is a cat map (about half the time). */

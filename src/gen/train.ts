@@ -524,7 +524,9 @@ export function generateTrain(seed: number, style?: TrainStyle): StageLayout {
   const W = d(gw);
   const inward = { x: 1, z: 0 };
   const entrancePos = { x: d(END), z: zc };
-  const spawnPos = { x: d(END) + 1.05, z: zc };
+  // The first Orient Express car is a sleeping car, the toilet straight ahead of its door: the player
+  // starts beside the door, in line with the side corridor, looking down it.
+  const spawnPos = { x: d(END) + 1.05, z: st === 'orient' ? z0 + d((CORRIDOR_WALL[1] + CAR_W) / 2) : zc };
   const exitPos = { x: W - d(END), z: zc };
   const exitApproach = { x: W - d(END) - 0.75, z: zc };
   portals.push({ id: portals.length, kind: 'entrance', a: -1, b: cars[0].region, pos: entrancePos, normal: inward, width: 1.2, height: 2.1 });
