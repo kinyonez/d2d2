@@ -17,6 +17,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #locked { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; filter: drop-shadow(0 0 6px rgba(0,0,0,.6)); }
 #fade { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #debug { display: none; position: fixed; left: 8px; top: 8px; margin: 0; color: #fff; font: 12px/1.4 ui-monospace, monospace; text-shadow: 0 1px 2px #000; pointer-events: none; }
+/* Photo mode (P): only the view. */
+body.photo #hud, body.photo #locked, body.photo #debug { visibility: hidden; }
 
 .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; background: rgba(10,10,16,0.72); cursor: pointer; user-select: none; }
 #pause { display: none; font-size: 30px; gap: 28px; font-family: 'VT323', monospace; letter-spacing: .1em; text-shadow: 2px 2px 0 #ff2fb4; }
@@ -102,8 +104,15 @@ body.touch .overlay { z-index: 4; }
 #touch .stick-run { width: 168px; height: 168px; border: 2px dashed rgba(255,255,255,0.7); transition: border-color .15s, background .15s; }
 #touch .stick-run.on { border-color: #ff71ce; border-style: solid; background: rgba(255,113,206,0.12); }
 #touch .stick-knob { width: 52px; height: 52px; background: rgba(255,255,255,0.85); box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
-#pause-button { display: none; position: fixed; z-index: 3; left: max(44px, env(safe-area-inset-left)); top: 14px; width: 44px; height: 44px; padding: 0; place-items: center;
+.touch-button { display: none; position: fixed; z-index: 3; left: max(44px, env(safe-area-inset-left)); top: 14px; width: 44px; height: 44px; padding: 0; place-items: center;
   border-radius: 50%; border: 2px solid rgba(255,255,255,0.8); background: rgba(20,20,28,0.45); cursor: pointer; }
+#photo-button { left: calc(max(44px, env(safe-area-inset-left)) + 54px); }
+/* Photo mode: the sticks go unseen but still work; a note on the way out, gone before the shot. */
+body.photo .touch-button { visibility: hidden; }
+body.photo #touch > * { opacity: 0; }
+#photo-hint { display: none; position: fixed; z-index: 3; left: 0; right: 0; bottom: 24px; text-align: center; color: #fff; font: 22px 'VT323', monospace; letter-spacing: .08em; text-shadow: 0 1px 3px #000; pointer-events: none; }
+body.photo #photo-hint { display: block; animation: photo-hint 1.5s ease-in forwards; }
+@keyframes photo-hint { 70% { opacity: 1; } to { opacity: 0; visibility: hidden; } }
 body.touch #hud { z-index: 2; top: 14px; bottom: auto; right: max(44px, env(safe-area-inset-right)); align-items: flex-end; gap: 8px; }
 body.touch .minimap { width: 112px; height: 112px; border-radius: 6px; pointer-events: auto; cursor: pointer; }
 body.touch .overview { pointer-events: auto; }

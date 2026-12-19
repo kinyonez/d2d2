@@ -100,6 +100,8 @@ export class Game {
   private stage!: Stage;
   private stageIndex: number;
   private state: State = 'title';
+  /** Photo mode: the HUD is hidden, for screenshots. */
+  private photo = false;
   /** Hard mode: no map. */
   private hard = false;
   /** Normal: the patterns pass after pass until the cat has been met, then the cat and home. Infinity: random stages without end. */
@@ -220,13 +222,22 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if ((e.code === 'KeyM' || e.code === 'Tab') && this.state !== 'title') {
         e.preventDefault();
-        this.minimap.showOverview = !this.minimap.showOverview;
+        // (Not in photo mode, where it would open unseen.)
+        if (!this.photo) this.minimap.showOverview = !this.minimap.showOverview;
       }
+      // Photo mode: nothing but the view on the screen, for screenshots (not Ctrl+P, which prints).
+      if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.state !== 'title' && this.state !== 'ended') this.setPhoto(!this.photo);
     });
 
     if (opts.room) this.loadRoom(this.stageIndex);
     else this.loadStage(this.stageIndex);
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /** Hides (or brings back) the maps, the key parts and every other sign over the view; the game goes on. */
+  private setPhoto(on: boolean) {
+    this.photo = on;
+    document.body.classList.toggle('photo', on);
   }
 
   /** Results screen: stages cleared, time per stage, credits, back to the title. `finished` = the ending was reached. */
@@ -270,6 +281,8 @@ export class Game {
     const t = (this.touch = new TouchControls());
     this.player.touch = t.input;
     t.pauseButton.addEventListener('click', () => this.touchHold());
+    t.photoButton.addEventListener('click', () => this.setPhoto(true));
+    t.onTap = () => this.photo && this.setPhoto(false);
     // The corner map opens the whole map; tapping that closes it.
     this.minimap.canvas.addEventListener('click', () => (this.minimap.showOverview = !this.minimap.showOverview));
     this.minimap.overview.addEventListener('click', () => (this.minimap.showOverview = false));

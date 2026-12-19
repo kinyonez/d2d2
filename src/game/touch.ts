@@ -1,7 +1,8 @@
 /**
  * Touch controls for phones (landscape). The left half of the screen moves: a stick appears where
  * the thumb lands and pushing it out to the dashed ring runs. The right half looks around.
- * A pause button sits top left; the corner map is tapped to open the whole map.
+ * Pause and photo buttons sit top left; in photo mode everything is hidden (the thumbs still steer) and a
+ * short tap brings it back. The corner map is tapped to open the whole map.
  */
 
 /** Stick radius (px): full walking speed at the rim of the inner ring. */
@@ -10,6 +11,9 @@ const STICK_R = 60;
 const RUN_R = 84;
 /** Radians per pixel dragged on the right half. */
 const LOOK_SENS = 0.006;
+/** A tap: one finger alone, down no longer than this (ms) and moved no further than this (px). */
+const TAP_MS = 250;
+const TAP_R = 10;
 
 export function isTouchDevice(params: URLSearchParams): boolean {
   if (params.has('touch')) return params.get('touch') !== '0';
@@ -35,6 +39,13 @@ export class TouchControls {
   private readonly runRing: HTMLDivElement;
   private readonly knob: HTMLDivElement;
   readonly pauseButton: HTMLButtonElement;
+  readonly photoButton: HTMLButtonElement;
+  /** Called on a short tap on the view. */
+  onTap: () => void = () => {};
+  /** Fingers on the view, and whether each may still turn out to be a tap. */
+  private fingers = new Map<number, { x: number; y: number; t: number; tap: boolean }>();
+  /** The finger just lifted made a tap. */
+  private tapped = false;
   private stick: { id: number; x: number; y: number } | null = null;
   private looker: { id: number; x: number; y: number } | null = null;
 
@@ -47,17 +58,26 @@ export class TouchControls {
     this.knob = this.part('stick-knob');
     document.body.appendChild(this.layer);
 
-    this.pauseButton = document.createElement('button');
-    this.pauseButton.type = 'button';
-    this.pauseButton.id = 'pause-button';
-    this.pauseButton.setAttribute('aria-label', 'Pause');
-    this.pauseButton.innerHTML =
-      '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" fill="#fff"/><rect x="9.5" y="2" width="3.5" height="12" fill="#fff"/></svg>';
-    document.body.appendChild(this.pauseButton);
+    this.pauseButton = this.button('pause-button', 'Pause', '<rect x="3" y="2" width="3.5" height="12" fill="#fff"/><rect x="9.5" y="2" width="3.5" height="12" fill="#fff"/>');
+    this.photoButton = this.button(
+      'photo-button',
+      'Photo mode',
+      '<path d="M1.5 4.5h3l1.2-2h4.6l1.2 2h3v9h-13z" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/><circle cx="8" cy="8.8" r="2.4" fill="none" stroke="#fff" stroke-width="1.5"/>',
+    );
+    // Shown for a moment by the style sheet whenever photo mode starts.
+    const hint = document.createElement('div');
+    hint.id = 'photo-hint';
+    hint.textContent = 'Tap to exit';
+    document.body.appendChild(hint);
 
     this.layer.addEventListener('pointerdown', (e) => this.down(e));
     this.layer.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel'] as const) this.layer.addEventListener(ev, (e) => this.up(e));
+    // On the click that follows, not as the finger lifts: buttons brought back by then would get that click.
+    this.layer.addEventListener('click', () => {
+      if (this.tapped) this.onTap();
+      this.tapped = false;
+    });
     this.setVisible(false);
   }
 
@@ -68,10 +88,21 @@ export class TouchControls {
     return d;
   }
 
+  private button(id: string, label: string, icon: string): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = id;
+    b.className = 'touch-button';
+    b.setAttribute('aria-label', label);
+    b.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">${icon}</svg>`;
+    document.body.appendChild(b);
+    return b;
+  }
+
   setVisible(on: boolean): void {
     this.enabled = on;
     this.layer.style.display = on ? 'block' : 'none';
-    this.pauseButton.style.display = on ? 'grid' : 'none';
+    for (const b of [this.pauseButton, this.photoButton]) b.style.display = on ? 'grid' : 'none';
     if (!on) this.release();
   }
 
@@ -79,6 +110,7 @@ export class TouchControls {
   release(): void {
     this.stick = null;
     this.looker = null;
+    this.fingers.clear();
     this.input.f = this.input.s = 0;
     this.input.run = false;
     this.showStick(false);
@@ -94,6 +126,9 @@ export class TouchControls {
   private down(e: PointerEvent) {
     e.preventDefault();
     this.layer.setPointerCapture(e.pointerId);
+    // A second finger makes taps of neither.
+    for (const f of this.fingers.values()) f.tap = false;
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, tap: this.fingers.size === 0 });
     if (e.clientX < window.innerWidth / 2) {
       if (this.stick) return;
       this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -104,6 +139,8 @@ export class TouchControls {
   }
 
   private move(e: PointerEvent) {
+    const f = this.fingers.get(e.pointerId);
+    if (f && Math.hypot(e.clientX - f.x, e.clientY - f.y) > TAP_R) f.tap = false;
     if (this.stick?.id === e.pointerId) {
       const dx = e.clientX - this.stick.x;
       const dy = e.clientY - this.stick.y;
@@ -125,12 +162,15 @@ export class TouchControls {
   }
 
   private up(e: PointerEvent) {
+    const f = this.fingers.get(e.pointerId);
+    this.fingers.delete(e.pointerId);
     if (this.stick?.id === e.pointerId) {
       this.stick = null;
       this.input.f = this.input.s = 0;
       this.input.run = false;
       this.showStick(false);
     } else if (this.looker?.id === e.pointerId) this.looker = null;
+    this.tapped = !!f?.tap && e.type === 'pointerup' && e.timeStamp - f.t <= TAP_MS;
   }
 
   private placeStick(x: number, y: number) {
