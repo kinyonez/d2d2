@@ -5,7 +5,7 @@ import { Grid } from '../src/core/grid';
 import * as P from '../src/core/poly';
 import type { CanalStyle } from '../src/gen/canal';
 import { buildFacades, type FacadeBuilding } from '../src/game/facades';
-import { buildHouse, type JiangnanParts } from '../src/game/jiangnan';
+import { buildHouses, type HangEave, type JiangnanParts } from '../src/game/jiangnan';
 
 const q = new URLSearchParams(location.search);
 const style = (q.get('style') ?? 'chinese') as CanalStyle;
@@ -40,9 +40,10 @@ const add = (gs: THREE.BufferGeometry[], c: number) => gs.forEach((g) => scene.a
 let rnd = seed * 9301 + 49297;
 const rand = () => ((rnd = (rnd * 9301 + 49297) % 233280) / 233280);
 let pieces: FacadeBuilding[] = lots;
+let hangEave: HangEave | undefined;
 if (style === 'chinese') {
   const out: JiangnanParts = { walls: [], gables: [], roof: [], pieces: [] };
-  lots.forEach((l, i) => buildHouse(i, l.poly, l.height, 0xf2efe8, { x: 1, z: 0 }, rand, out));
+  hangEave = buildHouses(lots.map((l, i) => ({ house: i, poly: l.poly, height: l.height, color: 0xf2efe8, ax: { x: 1, z: 0 }, firewall: rand() < 0.4, out })));
   add(out.walls.map((w) => w.geo), 0xf2efe8);
   add(out.gables.map((w) => w.geo), 0xe8e4dc);
   add(out.roof, 0x3a3d44);
@@ -55,7 +56,7 @@ if (style === 'chinese') {
     add([g], 0xd9b89a);
   }
 }
-const f = buildFacades(pieces, heights, style, seed);
+const f = buildFacades(pieces, heights, style, seed, [], undefined, hangEave);
 const colours: Record<string, number> = { trim: 0xeeeae0, plinth: 0x8c8880, glass: 0x303840, wood: 0x5a3a24, shutters: 0x3c6a48, accent: 0x7a4a2a, eaves: 0x3a3d44, lantern: 0xc8281e, poles: 0x5a3a24 };
 for (const [k, gs] of Object.entries(f)) add(gs, colours[k]);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 40).rotateX(-Math.PI / 2), lam(0x8a8a86));
