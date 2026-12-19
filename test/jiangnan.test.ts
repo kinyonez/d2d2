@@ -1,7 +1,7 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildFacades } from '../src/game/facades';
-import { buildHouses, ridgeAxis, type JiangnanParts } from '../src/game/jiangnan';
+import { FLOOR, buildHouses, ridgeAxis, type JiangnanParts } from '../src/game/jiangnan';
 import type { CanalExtra } from '../src/gen/canal';
 import { generateStage } from '../src/gen/stage';
 
@@ -31,8 +31,10 @@ function crossings(roof: THREE.BufferGeometry[]): number {
         for (let gz = Math.ceil(Math.min(a.z, b.z, c.z) / STEP); gz * STEP <= z1; gz++) {
           const x = gx * STEP;
           const z = gz * STEP;
-          const s = [[a, b], [b, c], [c, a]].map(([p, q]) => Math.sign((q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x)));
-          if (s.some((k) => k !== s[0])) continue;
+          // Well inside the triangle: outlines are rounded to 1 mm, so roofs that only touch share points on
+          // their edges, and triangles a few mm wide have no slope to speak of.
+          const s = [[a, b], [b, c], [c, a]].map(([p, q]) => ((q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x)) / Math.hypot(q.x - p.x, q.z - p.z));
+          if (!s.every((k) => k > 0.005) && !s.every((k) => k < -0.005)) continue;
           const y = a.y - nx * (x - a.x) - nz * (z - a.z);
           const key = (gx + 5000) * 100000 + gz + 5000;
           const here = at.get(key) ?? at.set(key, []).get(key)!;
@@ -75,5 +77,30 @@ describe('Jiangnan houses', () => {
     }
     expect(near).toBeCloseTo(-0.45, 1);
     expect(far).toBeGreaterThan(-0.2);
+  });
+
+  it('have thick edges all round, slanting eaves and gable ends too', () => {
+    // A plan cut slanting along one eaves side, as by a canal; ridge along x.
+    const ring: [number, number][] = [[0, 0], [12, 2.5], [12, 9], [0, 9], [0, 0]];
+    const thickness = (roof: THREE.BufferGeometry[], x: number, z: number, below: number) => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, below, z), new THREE.Vector3(0, -1, 0));
+      const ys = roof.flatMap((g) => ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))).map((h) => h.point.y);
+      return Math.max(...ys) - Math.min(...ys);
+    };
+    // One storey: the main roof. Two storeys: the pent roofs along the eaves sides.
+    for (const [height, sides] of [[3.2, [0, 1, 2, 3]], [6.4, [0, 2]]] as [number, number[]][]) {
+      const out: JiangnanParts = { walls: [], gables: [], roof: [], pieces: [] };
+      buildHouses([{ house: 0, poly: [ring], height, color: 0, ax: { x: 1, z: 0 }, firewall: false, out }]);
+      for (const i of sides) {
+        const [p, q] = [ring[i], ring[i + 1]];
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        for (const k of height > FLOOR ? [0.05, 0.1] : [0.1, 0.3, 0.7, 0.9]) {
+          // Just inside the edge of the 0.45 m overhang.
+          const x = p[0] + (q[0] - p[0]) * k + ((q[1] - p[1]) / len) * 0.4;
+          const z = p[1] + (q[1] - p[1]) * k - ((q[0] - p[0]) / len) * 0.4;
+          expect(thickness(out.roof, x, z, height > FLOOR ? 4.5 : 20), `height ${height}, side ${i}, at ${k}`).toBeGreaterThan(0.2);
+        }
+      }
+    }
   });
 });

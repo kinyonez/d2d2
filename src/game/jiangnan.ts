@@ -23,6 +23,8 @@ const PITCH = 0.55;
 const PENT_PITCH = 0.5;
 /** Thickness of the tiles, on main and pent roofs alike. */
 const THICK = 0.12;
+/** The border of tile ends along every open edge of a roof: its width, and how far it stands over and under the tiles. */
+const RIM = { width: 0.16, over: 0.03, under: 0.08 };
 /** Walls standing on others reach this far down over them: edge to edge, vertex snapping opens cracks. */
 const LAP = 0.08;
 /** A band is at most this deep across the ridge. */
@@ -130,7 +132,8 @@ function grow(poly: P.Polygon, d: number): P.MultiPolygon {
  * A tiled sheet with a body: the multipolygon lifted by y(x, z) on top, again `t` below it, and
  * its edges closed between the two (the tiles' thickness seen at the eaves and the ends).
  */
-function slab(mp: P.MultiPolygon, y: (x: number, z: number) => number, t: number): THREE.BufferGeometry[] {
+function slab(sheet: P.MultiPolygon, y: (x: number, z: number) => number, t: number): THREE.BufferGeometry[] {
+  const mp = sheet.filter((poly) => P.area([poly]) > 0.005);
   const out = [...lifted(mp, y), ...lifted(mp, (x, z) => y(x, z) - t)];
   const pos: number[] = [];
   for (const poly of mp)
@@ -155,7 +158,6 @@ function slab(mp: P.MultiPolygon, y: (x: number, z: number) => number, t: number
 function lifted(mp: P.MultiPolygon, y: (x: number, z: number) => number): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
   for (const poly of mp) {
-    if (Math.abs(P.ringArea(poly[0])) < 0.05) continue;
     const pts = (r: P.Ring) => r.slice(0, -1).map(([x, z]) => new THREE.Vector2(x, -z));
     const shape = new THREE.Shape(pts(poly[0]));
     for (const hole of poly.slice(1)) shape.holes.push(new THREE.Path(pts(hole)));
@@ -293,6 +295,40 @@ function pastSeams(a: P.Polygon, b: P.Polygon): P.Polygon[] {
   return out;
 }
 
+/**
+ * The border of a sheet along its open edges, whichever way they run (eaves, gable ends, edges cut
+ * slanting along a canal): thicker than the tiles, and inside the sheet's own outline.
+ */
+function rim(sheet: P.MultiPolygon, y: (x: number, z: number) => number, t: number, open: (x: number, z: number) => boolean): THREE.BufferGeometry[] {
+  const strips: P.Polygon[] = [];
+  for (const poly of sheet)
+    poly.forEach((ring, r) => {
+      const turn = (P.ringArea(ring) > 0 ? 1 : -1) * (r === 0 ? 1 : -1);
+      for (let i = 0; i + 1 < ring.length; i++) {
+        const [p, q] = [ring[i], ring[i + 1]];
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (len < 0.01) continue;
+        const d = { x: (q[0] - p[0]) / len, z: (q[1] - p[1]) / len };
+        const out = { x: turn * d.z, z: -turn * d.x };
+        // Runs of the edge with nothing beyond it.
+        const n = Math.ceil(len / 0.1);
+        for (let k = 0, from = -1; k <= n; k++) {
+          const u = ((k + 0.5) / n) * len;
+          const free = k < n && open(p[0] + d.x * u + out.x * 0.04, p[1] + d.z * u + out.z * 0.04);
+          if (free && from < 0) from = k;
+          if (free || from < 0) continue;
+          const [u0, u1] = [(from / n) * len, (k / n) * len];
+          const c = (u0 + u1) / 2;
+          // (Past the edge on the outside: the sheet's outline cuts it.)
+          strips.push(P.orientedRect(p[0] + d.x * c, p[1] + d.z * c, d.x, d.z, (u1 - u0) / 2, RIM.width));
+          from = -1;
+        }
+      }
+    });
+  if (!strips.length) return [];
+  return slab(P.intersection(sheet, P.union(strips[0], ...strips.slice(1))), (x, z) => y(x, z) + RIM.over, t + RIM.over + RIM.under);
+}
+
 /** Plans and roofs already in place at one level, for new roofs to stop at. */
 class Taken {
   /** The plans themselves. */
@@ -312,6 +348,24 @@ class Taken {
       o.poly !== own && o.b.x0 < b.x1 + 0.1 && o.b.x1 > b.x0 - 0.1 && o.b.z0 < b.z1 + 0.1 && o.b.z1 > b.z0 - 0.1 ? pastSeams(own, o.poly) : [],
     );
     return P.difference(grow(own, OVER), ...cuts);
+  }
+  /** The tiled sheets as built, for their borders. */
+  private readonly sheets: { mp: P.MultiPolygon; b: ReturnType<typeof P.bounds>; y: (x: number, z: number) => number; roof: THREE.BufferGeometry[] }[] = [];
+  /** Lays a tiled sheet (its top at y) into `roof`; its border follows with rims(). */
+  tile(mp: P.MultiPolygon, y: (x: number, z: number) => number, roof: THREE.BufferGeometry[]) {
+    if (!mp.length) return;
+    roof.push(...slab(mp, y, THICK));
+    this.sheets.push({ mp, b: P.bounds(mp), y, roof });
+  }
+  /** Borders on all the sheets, once they all lie: none where another sheet or a house carries on. */
+  rims() {
+    for (const { mp, b, y, roof } of this.sheets) {
+      const near = [...this.plans.map((o) => ({ mp: [o.poly], b: o.b })), ...this.sheets].filter(
+        (o) => o.b.x0 < b.x1 + 0.1 && o.b.x1 > b.x0 - 0.1 && o.b.z0 < b.z1 + 0.1 && o.b.z1 > b.z0 - 0.1,
+      );
+      const open = (x: number, z: number) => !near.some((o) => x > o.b.x0 && x < o.b.x1 && z > o.b.z0 && z < o.b.z1 && o.mp.some((poly) => P.pointInPolygon(poly, x, z)));
+      roof.push(...rim(mp, y, THICK, open));
+    }
   }
   private readonly items: { mp: P.MultiPolygon; b: ReturnType<typeof P.bounds>; own?: P.Polygon; within?: P.Polygon }[] = [];
   /** `within`: only roofs of the house with this plan keep off it. */
@@ -365,11 +419,13 @@ export function buildHouses(houses: JiangnanHouse[]): HangEave {
       if (h.floors > 1) for (const up of upper) high.add(P.intersection(high.overhung(up), own), up, h.poly);
     }
   for (const h of plans) buildHouse(h, low, high);
+  low.rims();
+  high.rims();
   return (f, len, y, mitre) => hangEave(low, f, len, y, mitre);
 }
 
 /**
- * A small eave: a tiled slab falling away from the wall, a bar of tile ends at its lip. A free end
+ * A small eave: a tiled slab falling away from the wall, with a border of tile ends. A free end
  * runs 0.3 past the wall, unless a neighbour's wall carries on from there; where a house or another
  * roof stands in the way, it stops there, with no tongue left in front of that.
  */
@@ -392,16 +448,14 @@ function hangEave(low: Taken, f: WallFrame, len: number, y: number, mitre: [numb
   const sheet = (shadows.length ? P.difference(left, ...shadows) : left).filter((part) => P.area([part]) > 0.05 && part[0].some(([x, z]) => dist(x, z) < 0.02));
   if (!sheet.length) return [];
   low.add(sheet);
-  const geos = slab(sheet, (x, z) => y - dist(x, z) * fall, thick);
-  for (const seg of P.intersection(sheet, quad(out - 0.06, out - 0.01))) {
-    const [r0, r1] = P.project([seg], f.t.x, f.t.z);
-    if (r1 - r0 < 0.15) continue;
-    const u = (r0 + r1) / 2 - (f.a.x * f.t.x + f.a.z * f.t.z);
-    const [x, z] = at(u, out - 0.06);
-    const ly = y - out * fall - thick / 2;
-    geos.push(beam({ x, z }, f.t, r1 - r0, 0.15, ly - 0.08, ly + 0.06));
-  }
-  return geos;
+  const top = (x: number, z: number) => y - dist(x, z) * fall;
+  // Open all round but at the wall and on the mitres, where the next wall's eave carries on.
+  const open = (x: number, z: number) => {
+    const d = dist(x, z);
+    const u = (x - f.a.x) * f.t.x + (z - f.a.z) * f.t.z;
+    return d > 0 && (d > out || ((mitre[0] === null || u > from(d)) && (mitre[1] === null || u < to(d)))) && !low.over(x, z);
+  };
+  return [...slab(sheet, top, thick), ...rim(sheet, top, thick, open)];
 }
 
 /** What lies in front of a shape, up to `d` along n: the shape swept that way, edge by edge. */
@@ -446,19 +500,6 @@ function buildHouse(plan: Plan, low: Taken, high: Taken): void {
   const n = { x: -ax.z, z: ax.x };
   const H = plan.height;
   const across = (v: Vec2) => v.x * n.x + v.z * n.z;
-  /** Tile ends: a roll along a sheet's eave (at across-coordinate `eave`, on `side`), as far as the sheet is there. */
-  const roll = (sheet: P.MultiPolygon, eave: number, side: number, y: number) => {
-    for (const seg of P.intersection(sheet, strip(ax, n, eave - 0.06 * side - 0.03, eave - 0.06 * side + 0.03, mid, halfLen))) {
-      const [r0, r1] = P.project([seg], ax.x, ax.z);
-      if (r1 - r0 < 0.3) continue;
-      const c = { x: ax.x * ((r0 + r1) / 2) + n.x * eave, z: ax.z * ((r0 + r1) / 2) + n.z * eave };
-      const g = new THREE.CylinderGeometry(0.075, 0.075, r1 - r0, 6);
-      g.rotateZ(Math.PI / 2);
-      g.rotateY(-Math.atan2(ax.z, ax.x));
-      g.translate(c.x, y, c.z);
-      out.roof.push(g);
-    }
-  };
 
   if (floors === 1) {
     out.walls.push({ geo: extrude(poly, 0, H), color });
@@ -488,8 +529,7 @@ function buildHouse(plan: Plan, low: Taken, high: Taken): void {
       for (const side of [-1, 1]) {
         const half0 = side < 0 ? strip(ax, n, e0 - OVER, ridge, mid, halfLen) : strip(ax, n, ridge, e1 + OVER, mid, halfLen);
         const sheet = P.intersection(reach, half0);
-        out.roof.push(...slab(sheet, (x, z) => roofY(x, z) + THICK, THICK));
-        roll(sheet, side < 0 ? e0 - OVER : e1 + OVER, side, roofBase - OVER * PITCH + THICK / 2);
+        level.tile(sheet, (x, z) => roofY(x, z) + THICK, out.roof);
       }
       // Gable infill under the slopes, and the ridge with upturned ends.
       const ring = up[0];
@@ -552,8 +592,7 @@ function buildHouse(plan: Plan, low: Taken, high: Taken): void {
         }
       }
     }
-    // Pent roof along each eaves side where the upper storey stands back: a tiled slab with a roll
-    // of tile ends along its eave, the ground-floor walls carried up to meet its underside.
+    // Pent roof along each eaves side where the upper storey stands back: a tiled slab, the ground-floor walls carried up to meet its underside.
     if (s > 0) {
       const reach = low.free(low.overhung(piece), piece, poly);
       low.add(reach, piece);
@@ -564,8 +603,7 @@ function buildHouse(plan: Plan, low: Taken, high: Taken): void {
         const out1 = (x: number, z: number) => (wall - (x * n.x + z * n.z)) * -side;
         const y = (x: number, z: number) => yTop - out1(x, z) * PENT_PITCH;
         const sheet = P.intersection(reach, side < 0 ? strip(ax, n, c0 - OVER, e0, mid, halfLen) : strip(ax, n, e1, c1 + OVER, mid, halfLen));
-        out.roof.push(...slab(sheet, y, THICK));
-        roll(sheet, side < 0 ? c0 - OVER : c1 + OVER, side, yTop - (s + OVER) * PENT_PITCH - THICK / 2);
+        low.tile(sheet, y, out.roof);
         // The ground floor's walls under the slab, up to its underside (no gap at the wall head).
         for (const under of P.intersection(piece, side < 0 ? strip(ax, n, c0 - 1, e0, mid, halfLen) : strip(ax, n, e1, c1 + 1, mid, halfLen))) {
           const ring = under[0];
