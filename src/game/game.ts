@@ -566,6 +566,8 @@ export class Game {
     }
     this.minimap.reset(layout);
     this.minimap.hidden = s.kind === 'room';
+    // The room at the end is real life, not a recording: no VHS there (the PS1-style FX stay).
+    this.ps1.tapeStopped = s.kind === 'room';
     s.exploration.update(this.player.pos, true);
     this.minimap.reveal(s.exploration.takeDirty());
     this.keyHud.prepare(this.renderer, design);
