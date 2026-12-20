@@ -148,8 +148,15 @@ export class Ps1Pipeline {
   /** The film picture on screen. */
   private filmFrame = -1;
 
+  /** Keeps the tape (and the film on it) off whatever the player's setting, which stays as it is. */
+  tapeStopped = false;
+
+  private get onTape(): boolean {
+    return this.opts.vhs && !this.tapeStopped;
+  }
+
   private get onFilm(): boolean {
-    return this.opts.vhs && this.opts.film;
+    return this.onTape && this.opts.film;
   }
 
   /**
@@ -172,7 +179,7 @@ export class Ps1Pipeline {
     this.shared.uPs1Time.value = time;
     this.filmFrame = Math.floor(time * FILM_RATE);
     this.patchScene(scene);
-    const { vhs } = this.opts;
+    const vhs = this.onTape;
     if (!this.opts.enabled) {
       this.renderer.setRenderTarget(vhs ? this.fullFrame : null);
       this.renderer.render(scene, camera);
