@@ -32,16 +32,24 @@
     <div id="pause" class="overlay">
       <p class="resume">Click to resume</p>
       <div class="settings" id="settings">
-        <h2>Settings</h2>
-        <label for="vol-music">Music</label>
-        <input type="range" id="vol-music" min="0" max="100" step="1" />
-        <output id="vol-music-out"></output>
-        <label for="vol-sfx">Effects</label>
-        <input type="range" id="vol-sfx" min="0" max="100" step="1" />
-        <output id="vol-sfx-out"></output>
-        <label for="fx">Retro FX</label>
-        <input type="checkbox" id="fx" />
-        <output id="fx-out"></output>
+        <section class="volume">
+          <h2>Volume</h2>
+          <label for="vol-music">Music</label>
+          <input type="range" id="vol-music" min="0" max="100" step="1" />
+          <output id="vol-music-out"></output>
+          <label for="vol-sfx">Effects</label>
+          <input type="range" id="vol-sfx" min="0" max="100" step="1" />
+          <output id="vol-sfx-out"></output>
+        </section>
+        <section class="fx">
+          <h2>FX</h2>
+          <label><input type="checkbox" id="fx" />Retro FX</label>
+          <label><input type="checkbox" id="vhs" />VHS tape</label>
+          <fieldset class="sub" id="vhs-options" aria-label="VHS tape options">
+            <label><input type="checkbox" id="vhs-music" />Music too</label>
+            <label><input type="checkbox" id="film" />8mm film, 18 fps</label>
+          </fieldset>
+        </section>
       </div>
       <button type="button" id="quit" class="quit">Quit</button>
     </div>

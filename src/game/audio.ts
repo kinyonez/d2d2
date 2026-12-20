@@ -1,5 +1,6 @@
 import { Ground } from '../gen/types';
 import type { OpenStyle as DoorOpen } from './doors';
+import { TAPE_RATE, VhsSound } from './vhsSound';
 
 /**
  * Sound effects (design memo: 音): three kinds only — key-part pickup (plus the merge on the third),
@@ -76,6 +77,10 @@ export class Sfx {
   /** Effects and music go through their own gains, under the player's volume settings. */
   private sfxBus: GainNode | null = null;
   private musicBus: GainNode | null = null;
+  /** The music passes through this on its way to musicBus. */
+  private tape: VhsSound | null = null;
+  /** Music as if from a worn VHS tape. */
+  private vhsOn = false;
   readonly volumes: Volumes = loadVolumes();
   private noise: AudioBuffer | null = null;
   private buffers = new Map<string, AudioBuffer>();
@@ -110,6 +115,7 @@ export class Sfx {
     this.musicBus = this.ctx.createGain();
     this.sfxBus.connect(this.master);
     this.musicBus.connect(this.master);
+    this.tape = new VhsSound(this.ctx, this.musicBus, MUSIC_VOLUME, this.vhsOn);
     this.applyVolumes();
     const len = this.ctx.sampleRate;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -151,6 +157,18 @@ export class Sfx {
     } catch {
       /* private mode etc.: the setting just isn't kept */
     }
+  }
+
+  get vhs(): boolean {
+    return this.vhsOn;
+  }
+
+  /** Music from a worn VHS tape (see vhsSound.ts), or clean; at any time. */
+  setVhs(on: boolean): void {
+    this.vhsOn = on;
+    this.tape?.set(on);
+    // The track playing slides to its new speed.
+    if (this.ctx) this.music?.src.playbackRate.setTargetAtTime(on ? TAPE_RATE : 1, this.ctx.currentTime, 0.15);
   }
 
   private applyVolumes() {
@@ -308,12 +326,14 @@ export class Sfx {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
+      src.playbackRate.value = this.vhsOn ? TAPE_RATE : 1;
       const gain = ctx.createGain();
       const t = ctx.currentTime;
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(MUSIC_VOLUME, t + 1.5);
-      src.connect(gain).connect(this.musicBus ?? this.master);
+      src.connect(gain).connect(this.tape?.input ?? this.master);
       src.start();
+      this.tape?.run(true, 1.5);
       this.music = { src, gain, file };
     });
   }
@@ -324,6 +344,7 @@ export class Sfx {
     const ctx = this.ctx;
     if (!m || !ctx) return;
     this.music = null;
+    this.tape?.run(false, seconds);
     const t = ctx.currentTime;
     m.gain.gain.cancelScheduledValues(t);
     m.gain.gain.setValueAtTime(Math.max(0.0001, m.gain.gain.value), t);
