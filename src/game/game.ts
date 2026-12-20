@@ -17,7 +17,9 @@ import { buildKey, buildPart, centred, designKey, type KeyDesign } from './keyPa
 import { Minimap } from './minimap';
 import { buildLevel, type BuiltLevel } from './level';
 import { EYE_HEIGHT, PLAYER_RADIUS, Player, RUN_SPEED, WALK_SPEED } from './player';
-import { DEFAULT_PS1, Ps1Pipeline, saveFxSetting, skyDome, type Ps1Options } from './ps1';
+import { DEFAULT_PS1, Ps1Pipeline, saveFilmSetting, saveFxSetting, skyDome, type Ps1Options } from './ps1';
+import { saveVhsSetting } from './vhs';
+import { saveVhsMusicSetting } from './vhsSound';
 import { SCREEN_H, SCREEN_W } from './roomBuilder';
 import { TouchControls } from './touch';
 
@@ -69,6 +71,8 @@ export interface GameOptions {
   theme?: ThemeId;
   /** Low-res / vertex snap / dither look (design memo: 見た目). */
   ps1?: Partial<Ps1Options>;
+  /** With the VHS picture on, the music comes from the tape too. */
+  vhsMusic?: boolean;
   /** Force the canal, hotel or space port style (debugging; ignored by other themes). */
   style?: string;
   /** Force every door to this catalogue id (debugging). */
@@ -348,7 +352,7 @@ export class Game {
     return placeName(s.plan.theme, s.style);
   }
 
-  /** Volume sliders and the FX switch on the pause screen (clicks there don't resume the game). */
+  /** Volume sliders and the FX switches on the pause screen (clicks there don't resume the game). */
   private setupSettings() {
     const panel = document.getElementById('settings')!;
     for (const ev of ['click', 'pointerdown', 'mousedown'] as const) panel.addEventListener(ev, (e) => e.stopPropagation());
@@ -367,18 +371,41 @@ export class Game {
     };
     bind('music');
     bind('sfx');
-    // The PS1-style FX (low resolution, wobbling vertices, dither): saved for later visits.
-    const fx = document.getElementById('fx') as HTMLInputElement;
-    const fxOut = document.getElementById('fx-out')!;
-    const showFx = () => (fxOut.textContent = fx.checked ? 'On' : 'Off');
-    fx.checked = this.ps1.opts.enabled;
-    showFx();
-    fx.addEventListener('change', () => {
-      this.ps1.setEnabled(fx.checked);
-      saveFxSetting(fx.checked);
-      showFx();
-      // Redraw the frame behind the pause screen so the change shows at once.
-      this.ps1.render(this.scene, this.camera, this.time);
+    const bindSwitch = (id: string, on: boolean, set: (on: boolean) => void) => {
+      const input = document.getElementById(id) as HTMLInputElement;
+      input.checked = on;
+      input.addEventListener('change', () => {
+        set(input.checked);
+        // Redraw the frame behind the pause screen so the change shows at once.
+        this.ps1.render(this.scene, this.camera, this.time);
+      });
+    };
+    // All saved for later visits. The PS1-style FX: low resolution, wobbling vertices, dither.
+    bindSwitch('fx', this.ps1.opts.enabled, (on) => {
+      this.ps1.setEnabled(on);
+      saveFxSetting(on);
+    });
+    // The worn VHS tape, and what only counts while it is on: the music and the 8 mm film.
+    let music = this.opts.vhsMusic ?? false;
+    const options = document.getElementById('vhs-options') as HTMLFieldSetElement;
+    const applyVhs = () => {
+      options.disabled = !this.ps1.opts.vhs;
+      this.sfx.setVhs(this.ps1.opts.vhs && music);
+    };
+    applyVhs();
+    bindSwitch('vhs', this.ps1.opts.vhs, (on) => {
+      this.ps1.opts.vhs = on;
+      saveVhsSetting(on);
+      applyVhs();
+    });
+    bindSwitch('vhs-music', music, (on) => {
+      music = on;
+      saveVhsMusicSetting(on);
+      applyVhs();
+    });
+    bindSwitch('film', this.ps1.opts.film, (on) => {
+      this.ps1.opts.film = on;
+      saveFilmSetting(on);
     });
   }
 
@@ -617,7 +644,9 @@ export class Game {
     this.sky?.position.copy(this.camera.position);
     s.level.backdrop?.position.copy(this.camera.position);
     s.level.update?.(this.time);
-    this.ps1.render(this.scene, this.camera, this.time);
+    // A snapshot needs a picture drawn in this very frame.
+    if (this.snapNow) this.ps1.render(this.scene, this.camera, this.time);
+    else this.ps1.renderFrame(this.scene, this.camera, this.time);
     if (this.snapNow) {
       this.snapNow = false;
       const cat = s.cat;

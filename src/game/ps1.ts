@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { loadSwitch, saveSwitch } from './settings';
 import { tessellate } from './tessellate';
+import { VhsPass } from './vhs';
 
 /**
  * PlayStation-style look (design memo: 見た目), done entirely at draw time:
@@ -18,31 +20,34 @@ export interface Ps1Options {
   height: number;
   /** 0 = perspective-correct textures, 1 = full affine warp (bounded, see shader). */
   affine: number;
+  /** Play the picture from a worn VHS tape (see vhs.ts); works with `enabled` on or off. */
+  vhs: boolean;
+  /**
+   * With `vhs`: the tape is a copy of 8 mm film. Each picture is held for 1/FILM_RATE s (the game
+   * itself runs at full rate) and carries the film's own wear (see vhs.ts).
+   */
+  film: boolean;
 }
+
+/** Pictures per second of Super 8 film. */
+export const FILM_RATE = 18;
 
 /** Longest polygon edge (m) on a textured surface: past it the snapping and affine warp make the texture swim. */
 export const PS1_TILE = 2.5;
 
-export const DEFAULT_PS1: Ps1Options = { enabled: true, height: 240, affine: 0.2 };
+export const DEFAULT_PS1: Ps1Options = { enabled: true, height: 240, affine: 0.2, vhs: false, film: false };
 
 const FX_KEY = 'd2d2.fx';
 
 /** The player's FX setting (Settings on the pause screen), kept in localStorage; on by default. */
-export function loadFxSetting(): boolean {
-  try {
-    return localStorage.getItem(FX_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
+export const loadFxSetting = () => loadSwitch(FX_KEY, true);
+export const saveFxSetting = (on: boolean) => saveSwitch(FX_KEY, on);
 
-export function saveFxSetting(on: boolean) {
-  try {
-    localStorage.setItem(FX_KEY, on ? 'on' : 'off');
-  } catch {
-    // Private mode and the like: the setting lasts until the page closes.
-  }
-}
+const FILM_KEY = 'd2d2.film';
+
+/** The player's 8 mm frame rate setting; off by default. */
+export const loadFilmSetting = () => loadSwitch(FILM_KEY, false);
+export const saveFilmSetting = (on: boolean) => saveSwitch(FILM_KEY, on);
 
 /** Put on material.userData.ps1 to texture a material. */
 export interface Ps1Texture {
@@ -55,6 +60,10 @@ export interface Ps1Texture {
 
 export class Ps1Pipeline {
   private readonly rt: THREE.WebGLRenderTarget;
+  /** What the tape records: the finished low-res frame (FX on), or the scene at 480 lines (FX off). */
+  private readonly lowFrame: THREE.WebGLRenderTarget;
+  private readonly fullFrame: THREE.WebGLRenderTarget;
+  private readonly vhs: VhsPass;
   private readonly quad: THREE.Mesh;
   private readonly quadScene = new THREE.Scene();
   private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -77,6 +86,9 @@ export class Ps1Pipeline {
       magFilter: THREE.NearestFilter,
       depthBuffer: true,
     });
+    this.lowFrame = new THREE.WebGLRenderTarget(320, 240, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+    this.fullFrame = new THREE.WebGLRenderTarget(640, 480, { type: THREE.HalfFloatType, samples: 4 });
+    this.vhs = new VhsPass(renderer);
     const post = new THREE.ShaderMaterial({
       uniforms: { tFrame: { value: this.rt.texture }, uRes: this.shared.uPs1Res },
       vertexShader: /* glsl */ `
@@ -126,20 +138,52 @@ export class Ps1Pipeline {
     const lh = this.opts.height;
     const lw = Math.max(1, Math.round((lh * w) / h));
     this.rt.setSize(lw, lh);
+    this.lowFrame.setSize(lw, lh);
+    this.fullFrame.setSize(Math.max(1, Math.round((480 * w) / h)), 480);
     this.shared.uPs1Res.value.set(lw, lh);
+    // Resizing wiped the screen.
+    this.filmFrame = -1;
   }
 
+  /** The film picture on screen. */
+  private filmFrame = -1;
+
+  private get onFilm(): boolean {
+    return this.opts.vhs && this.opts.film;
+  }
+
+  /**
+   * Once per display frame. From film the scene is drawn only when the next picture is due; in
+   * between the tape keeps running over the last one.
+   */
+  renderFrame(scene: THREE.Scene, camera: THREE.Camera, time: number) {
+    if (this.onFilm && Math.floor(time * FILM_RATE) === this.filmFrame) this.playTape(time);
+    else this.render(scene, camera, time);
+  }
+
+  private playTape(time: number) {
+    const film = this.onFilm ? this.filmFrame : null;
+    if (this.opts.enabled) this.vhs.render(this.lowFrame, false, time, film);
+    else this.vhs.render(this.fullFrame, true, time, film);
+  }
+
+  /** Draws the scene now, whatever the film rate. */
   render(scene: THREE.Scene, camera: THREE.Camera, time: number) {
     this.shared.uPs1Time.value = time;
+    this.filmFrame = Math.floor(time * FILM_RATE);
     this.patchScene(scene);
+    const { vhs } = this.opts;
     if (!this.opts.enabled) {
+      this.renderer.setRenderTarget(vhs ? this.fullFrame : null);
       this.renderer.render(scene, camera);
+      if (vhs) this.playTape(time);
       return;
     }
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, camera);
-    this.renderer.setRenderTarget(null);
+    this.renderer.setRenderTarget(vhs ? this.lowFrame : null);
     this.renderer.render(this.quadScene, this.quadCamera);
+    if (vhs) this.playTape(time);
   }
 
   /**

@@ -62,6 +62,9 @@ URL パラメータ(デバッグ用):
 - `?style=venice|chinese|levant`: 水路都市の様式を固定 / `?style=tokyo|miami`: ホテルの様式を固定 / `?style=clean|dirty`: スペースポートの様式を固定 / `?style=orient|subway`: 列車の様式を固定
 - `?door=<id>`: ドアを固定(例 `ph-large-castle-door`)
 - `?fx=0`: 初代 PS 風の描画(低解像度・頂点スナップ・減色)を切る
+- `?vhs` / `?vhs=0`: 古い VHS テープ風の画(にじみ・ノイズ・トラッキングの乱れ)を入れる / 切る(ふだんはポーズ画面の設定 VHS tape で切り替え。既定はオフ)
+  - `?vhsmusic` / `?vhsmusic=0`: VHS のとき、BGM も古い VHS から録った音のようにする / しない(設定は Music too。既定はオン)
+  - `?film` / `?film=0`: VHS のとき、8mm フィルム(スーパー 8)をダビングした画にする / しない。毎秒 18 コマに固定し、粒子・ほこり・傷・画面の揺れを薄く加える(設定は 8mm film。既定はオフ。操作と当たり判定は元の速さのまま)
 - `?affine=0..1`: テクスチャの歪みの強さ(既定 0.2、酔う場合は下げる)
 - `?lines=240`: 低解像度描画の行数
 - `?debug`: シード・座標・fps を表示し、`window.__game` を公開
@@ -156,6 +159,8 @@ npm run import:statue -- <model> --id <id> [--kind figure|bust|reclining] [--upr
 | [`src/game/roomBuilder.ts`](src/game/roomBuilder.ts) / [`homeDoor.ts`](src/game/homeDoor.ts) | 部屋の 3D 化(夜の 1LDK、窓の外の夜景、プレイ画面を映すディスプレイ)、最終マップの出口と部屋の入口になる玄関ドア |
 | [`src/game/cat.ts`](src/game/cat.ts) | 黒猫(関節つきのローポリモデル、走り・座り)と、最短経路を先導して半開きのドアへ入る追跡の挙動 |
 | [`src/game/ps1.ts`](src/game/ps1.ts) | 描画パイプライン(低解像度ターゲット、頂点スナップ、アフィン風テクスチャ、15bit 減色とディザ)、手続きテクスチャ、空 |
+| [`src/game/vhs.ts`](src/game/vhs.ts) | 劣化した VHS の再現(走査線ごとの信号処理。輝度と色の帯域制限、色ずれ、時間軸の揺れ、ヘッド切り替えノイズ、トラッキング、ドロップアウト)と、その前段の 8mm フィルムの質感 |
+| [`src/game/vhsSound.ts`](src/game/vhsSound.ts) | BGM の VHS 風加工(モノラル化、帯域制限、音程の揺れ、飽和と粗い量子化、音切れ、ヒスノイズ、半音下げ) |
 | [`src/game/geom.ts`](src/game/geom.ts) | 壁ローカル座標での箱・アーチ・板の配置、ジオメトリの結合 |
 | [`src/game/player.ts`](src/game/player.ts) | 一人称移動と walkable マスクへの円の押し戻し |
 | [`src/game/exploration.ts`](src/game/exploration.ts) / [`minimap.ts`](src/game/minimap.ts) / [`keyHud.ts`](src/game/keyHud.ts) | 視界による探索済みマスク、ミニマップと全体マップ、鍵パーツ HUD |

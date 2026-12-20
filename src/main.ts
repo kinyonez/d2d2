@@ -1,7 +1,9 @@
 import { Sfx } from './game/audio';
 import { loadCatAsset } from './game/cat';
 import { loadDoorAssets } from './game/doorCatalog';
-import { loadFxSetting } from './game/ps1';
+import { loadFilmSetting, loadFxSetting } from './game/ps1';
+import { loadVhsSetting } from './game/vhs';
+import { loadVhsMusicSetting } from './game/vhsSound';
 import { Game } from './game/game';
 import { loadStatueAssets } from './game/statueCatalog';
 import { loadFurnitureAssets } from './game/furnitureCatalog';
@@ -46,9 +48,15 @@ new Game(
     ps1: {
       // ?fx=0 / ?fx=1 overrides the player's setting for this visit.
       enabled: params.has('fx') ? params.get('fx') !== '0' : loadFxSetting(),
+      // Likewise ?vhs=0 / ?vhs=1.
+      vhs: params.has('vhs') ? params.get('vhs') !== '0' : loadVhsSetting(),
+      // And ?film=0 / ?film=1 (only with the VHS tape).
+      film: params.has('film') ? params.get('film') !== '0' : loadFilmSetting(),
       ...(params.has('affine') ? { affine: Math.max(0, Math.min(1, Number(params.get('affine')) || 0)) } : {}),
       ...(params.has('lines') ? { height: Math.max(120, Number(params.get('lines')) || 240) } : {}),
     },
+    // And ?vhsmusic=0 / ?vhsmusic=1 (only with the VHS tape).
+    vhsMusic: params.has('vhsmusic') ? params.get('vhsmusic') !== '0' : loadVhsMusicSetting(),
   },
   sfx,
 );
