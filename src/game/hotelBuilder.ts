@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Batch } from './batch';
 import { Rng } from '../core/rng';
-import { faceToWorld, localRect, roomToWorld, type HotelExtra, type HotelItem } from '../gen/hotel';
+import { faceToWorld, hotelGroundAt, localRect, roomToWorld, type HotelExtra, type HotelItem, type HotelRoom } from '../gen/hotel';
 import type { Rect, StageLayout, Vec2 } from '../gen/types';
 import { buildHotelView } from './hotelScenery';
+import { buildSunset, buildSuite, suiteFloor, suiteShell } from './hotelSuite';
 import {
   bedPanel,
   carpetTexture,
@@ -13,6 +14,7 @@ import {
   exitSign,
   memphisPrint,
   numberPlate,
+  suitePlate,
   vendingFront,
 } from './hotelTextures';
 import type { BuiltLevel } from './level';
@@ -88,14 +90,25 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
   // ---------------------------------------------------------------- shell
   const wallMat = textured(new THREE.MeshLambertMaterial({ color: look.wall }), style === 'tokyo' ? { map: plaster, size: 2.2 } : { map: track(makeTexture('paint', layout.seed + 9)), size: 2.5 });
   const wh = extra.wallHeight;
+  const suite = extra.suite;
+  // Rooms with a door on the corridor: the rooms and the suite.
+  const doorRooms: HotelRoom[] = suite ? [...extra.rooms, suite] : extra.rooms;
   const winCells = wh.like(Uint8Array);
+  // The suite's two-storey glazing is built with the suite (no sill, a head above the loft).
+  const suiteWin = wh.like(Uint8Array);
+  if (suite) {
+    const a = roomToWorld(suite, suite.window.u0, 0);
+    const b = roomToWorld(suite, suite.window.u1, 0);
+    const z0 = suite.top ? suite.rect.z0 - 0.5 : suite.rect.z1;
+    suiteWin.fillRect(Math.min(a.x, b.x), z0, Math.max(a.x, b.x), z0 + 0.5, 1);
+  }
   for (const r of extra.rooms) {
     const a = roomToWorld(r, r.window.u0, 0);
     const b = roomToWorld(r, r.window.u1, 0);
     const z0 = r.top ? r.rect.z0 - 0.5 : r.rect.z1;
     winCells.fillRect(Math.min(a.x, b.x), z0, Math.max(a.x, b.x), z0 + 0.5, 1);
   }
-  const solid = (x: number, z: number) => (extra.doorway.get(x, z) || winCells.get(x, z) ? 0 : wh.get(x, z));
+  const solid = (x: number, z: number) => (extra.doorway.get(x, z) || winCells.get(x, z) || suiteWin.get(x, z) ? 0 : wh.get(x, z));
   const lintel = (x: number, z: number) => (extra.doorway.get(x, z) ? wh.get(x, z) : 0);
   const winv = (x: number, z: number) => winCells.get(x, z);
   const sill = extra.rooms[0].window.sill;
@@ -106,6 +119,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
     ...greedyBoxes(wh, winv).flatMap(({ rect }) => [...(sill > 0 ? [box(rect, 0, sill)] : []), box(rect, head, H)]),
     // Unit baths: solid to the ceiling.
     ...extra.baths.map((b) => box({ x0: b.x0 + 0.001, z0: b.z0 + 0.001, x1: b.x1 - 0.001, z1: b.z1 - 0.001 }, 0, H)),
+    ...(suite ? suiteShell(extra) : []),
   ];
   group.add(new THREE.Mesh(track(mergeGeometries(wallGeos)), wallMat));
   wallGeos.forEach((g) => g.dispose());
@@ -117,13 +131,27 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
       : textured(new THREE.MeshLambertMaterial({ color: look.roomFloor }), { map: track(carpetTexture('tokyo', layout.seed + 5)), size: 0.6 });
   const corridorMat = textured(new THREE.MeshLambertMaterial({ color: look.corridorFloor }), { map: track(carpetTexture(style, layout.seed + 6)), size: style === 'tokyo' ? 1.2 : 2.4 });
   const floorOf = (r: Rect) => new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0).rotateX(-Math.PI / 2).translate((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2);
-  batch.add(roomFloorMat, floorOf(extra.rooms[0].rect));
-  for (const r of extra.rooms.slice(1)) batch.add(roomFloorMat, floorOf(r.rect));
+  for (const r of extra.rooms) batch.add(roomFloorMat, floorOf(r.rect));
+  if (suite) batch.add(roomFloorMat, suiteFloor(extra));
   batch.add(corridorMat, floorOf(extra.corridor));
   for (const n of extra.niches) batch.add(corridorMat, floorOf(n.rect));
   const b = layout.bounds;
   const ceilMat = textured(new THREE.MeshLambertMaterial({ color: look.ceiling, emissive: new THREE.Color(look.ceiling).multiplyScalar(0.45) }), { map: plaster, size: 3 });
-  group.add(new THREE.Mesh(track(new THREE.PlaneGeometry(b.x1 - b.x0, b.z1 - b.z0).rotateX(Math.PI / 2).translate((b.x0 + b.x1) / 2, H, (b.z0 + b.z1) / 2)), ceilMat));
+  const ceilingOf = (r: Rect, y: number) => new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0).rotateX(Math.PI / 2).translate((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2);
+  if (suite) {
+    // One ceiling at H with the suite cut out of it; the suite's two storeys up.
+    const sr = suite.rect;
+    const parts: Rect[] = [
+      { x0: b.x0, z0: b.z0, x1: b.x1, z1: sr.z0 },
+      { x0: b.x0, z0: sr.z1, x1: b.x1, z1: b.z1 },
+      // (Beside the suite only within the building: its bay stands out past the face.)
+      { x0: b.x0, z0: Math.max(sr.z0, b.z0), x1: sr.x0, z1: Math.min(sr.z1, b.z1) },
+      { x0: sr.x1, z0: Math.max(sr.z0, b.z0), x1: b.x1, z1: Math.min(sr.z1, b.z1) },
+    ].filter((r) => r.x1 - r.x0 > 1e-6 && r.z1 - r.z0 > 1e-6);
+    const geos = [...parts.map((r) => ceilingOf(r, H)), ceilingOf(sr, 2 * H)];
+    group.add(new THREE.Mesh(track(mergeGeometries(geos)), ceilMat));
+    geos.forEach((g) => g.dispose());
+  } else group.add(new THREE.Mesh(track(ceilingOf(b, H)), ceilMat));
 
   // ---------------------------------------------------------------- rooms
   const panelMat = glowMapped(bedPanel());
@@ -321,10 +349,30 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
     }
   }
 
+  if (suite)
+    buildSuite(extra, {
+      batch,
+      group,
+      track,
+      paint,
+      glow,
+      paintDecal,
+      leafMat,
+      floorMat: roomFloorMat,
+      stoneMat: textured(new THREE.MeshLambertMaterial({ vertexColors: true }), { map: track(makeTexture('limestone', layout.seed + 11)), size: 1.6 }),
+      glass,
+      tableGlass,
+      mapped,
+      glowMapped,
+      screens,
+      palm: (c, y, h, rr) => pottedPalm(batch, leafMat, c, y, h, rr),
+    });
+
   // ---------------------------------------------------------------- corridor
   const cor = extra.corridor;
   const plateMats = new Map<number, THREE.Material>();
-  for (const r of extra.rooms) {
+  for (const r of doorRooms) {
+    const isSuite = r === suite;
     const a = roomToWorld(r, r.door[0], 0);
     const c = roomToWorld(r, r.door[1], 0);
     const x0 = Math.min(a.x, c.x);
@@ -334,16 +382,21 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
     const out = (d0: number, d1: number): [number, number] => (r.top ? [face + d0, face + d1] : [face - d1, face - d0]);
     // Wholly in front of the wall face, so no face of the frame lies on the reveal or the lintel.
     const [fz0, fz1] = out(0, 0.04);
-    // Frame: jambs and head.
-    batch.add(paint, box({ x0: x0 - 0.08, x1: x0, z0: fz0, z1: fz1 }, 0, extra.doorHeight + 0.08), look.frame);
-    batch.add(paint, box({ x0: x1, x1: x1 + 0.08, z0: fz0, z1: fz1 }, 0, extra.doorHeight + 0.08), look.frame);
-    batch.add(paint, box({ x0: x0 - 0.08, x1: x1 + 0.08, z0: fz0, z1: fz1 }, extra.doorHeight, extra.doorHeight + 0.08), look.frame);
+    // Frame: jambs and head (gold round the suite's door).
+    const frameC = isSuite ? 0xd4b060 : look.frame;
+    batch.add(paint, box({ x0: x0 - 0.08, x1: x0, z0: fz0, z1: fz1 }, 0, extra.doorHeight + 0.08), frameC);
+    batch.add(paint, box({ x0: x1, x1: x1 + 0.08, z0: fz0, z1: fz1 }, 0, extra.doorHeight + 0.08), frameC);
+    batch.add(paint, box({ x0: x0 - 0.08, x1: x1 + 0.08, z0: fz0, z1: fz1 }, extra.doorHeight, extra.doorHeight + 0.08), frameC);
     // Threshold through the wall.
     const tz0 = r.top ? r.rect.z1 : r.rect.z0 - 0.5;
     batch.add(paint, box({ x0, x1, z0: tz0, z1: tz0 + 0.5 }, 0, 0.012), style === 'tokyo' ? 0x8a8478 : 0xe8e2d6);
     // Room number on the far side of the frame from the hinge.
     const hingeX = roomToWorld(r, r.door[0], 0).x;
     const px = hingeX === x0 ? x1 + 0.25 : x0 - 0.25;
+    if (isSuite) {
+      group.add(new THREE.Mesh(track(plane({ x: px, z: face + n.z * 0.012 }, 1.5, n, 0.24, 0.18)), decal(mapped(suitePlate(r.number)))));
+      continue;
+    }
     let mat = plateMats.get(r.number);
     if (!mat) plateMats.set(r.number, (mat = mapped(numberPlate(r.number, style))));
     group.add(new THREE.Mesh(track(plane({ x: px, z: face + n.z * 0.012 }, 1.5, n, 0.2, 0.1)), decal(mat)));
@@ -364,7 +417,7 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
   }
   // Wall runs along the corridor between door frames and niches.
   const gaps: [number, number, boolean][] = [];
-  for (const r of extra.rooms) {
+  for (const r of doorRooms) {
     const a = roomToWorld(r, r.door[0], 0).x;
     const c = roomToWorld(r, r.door[1], 0).x;
     gaps.push([Math.min(a, c) - 0.1, Math.max(a, c) + 0.1, r.top]);
@@ -463,6 +516,9 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
   // ---------------------------------------------------------------- outside
   const view = buildHotelView(extra, layout, group, track);
 
+  const background = new THREE.Color(view.background);
+  let skyLive: BuiltLevel['skyLive'];
+  let update: BuiltLevel['update'];
   // Light: warm fluorescent at night, bright afternoon in Miami.
   if (style === 'tokyo') {
     group.add(new THREE.HemisphereLight(0xfff6e8, 0x6a5a48, 2.3));
@@ -470,19 +526,54 @@ export function buildHotel(layout: StageLayout): BuiltLevel {
     key.position.set(0.3, 1, 0.4);
     group.add(key);
   } else {
-    group.add(new THREE.HemisphereLight(0xffffff, 0xd8c8b0, 2.6));
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xd8c8b0, 2.6);
+    group.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff2dc, 1.4);
     sun.position.set(-0.5, 1, 0.3);
     group.add(sun);
+    if (suite) {
+      // In the suite (only), the sun goes down over the sea: lights, sky and a sun on the horizon
+      // fade over as the eye comes in through its door.
+      const s = suite.top ? -1 : 1;
+      const sunset = buildSunset(extra, layout, group, track);
+      const day = { hemi: new THREE.Color(0xffffff), ground: new THREE.Color(0xd8c8b0), sun: new THREE.Color(0xfff2dc), dir: new THREE.Vector3(-0.5, 1, 0.3), zenith: new THREE.Color(0x3d8ee0), horizon: new THREE.Color(0xd6eef6), ceil: new THREE.Color(look.ceiling).multiplyScalar(0.45) };
+      const dusk = { hemi: new THREE.Color(0xffdcc8), ground: new THREE.Color(0x7a6488), sun: new THREE.Color(0xff9a5a), dir: new THREE.Vector3(0.15, 0.22, s), zenith: new THREE.Color(0x2c2866), horizon: new THREE.Color(0xff9a6a), ceil: new THREE.Color(0x4a3440) };
+      const sky = { zenith: day.zenith.clone(), horizon: day.horizon.clone() };
+      skyLive = sky;
+      const r = suite.rect;
+      let last = -1;
+      update = (_time, eye) => {
+        const dx = Math.max(r.x0 - eye.x, 0, eye.x - r.x1);
+        const dz = Math.max(r.z0 - eye.z, 0, eye.z - r.z1);
+        const d = Math.hypot(dx, dz);
+        const x = Math.min(1, d / 2);
+        const t = 1 - x * x * (3 - 2 * x);
+        if (Math.abs(t - last) < 1e-3) return;
+        last = t;
+        hemi.color.copy(day.hemi).lerp(dusk.hemi, t);
+        hemi.groundColor.copy(day.ground).lerp(dusk.ground, t);
+        hemi.intensity = 2.6 - 0.6 * t;
+        sun.color.copy(day.sun).lerp(dusk.sun, t);
+        sun.intensity = 1.4 + 0.4 * t;
+        sun.position.copy(day.dir).lerp(dusk.dir, t);
+        sky.zenith.copy(day.zenith).lerp(dusk.zenith, t);
+        sky.horizon.copy(day.horizon).lerp(dusk.horizon, t);
+        background.copy(sky.horizon);
+        ceilMat.emissive.copy(day.ceil).lerp(dusk.ceil, t);
+        sunset.set(t);
+      };
+    }
   }
 
   return {
     group,
-    background: new THREE.Color(view.background),
+    background,
+    ...(skyLive ? { skyLive } : {}),
+    ...(update ? { update } : {}),
     fog: null,
     sky: view.sky,
     maxDoorHeight: H - 0.05,
-    groundAt: () => 0,
+    groundAt: (x, z) => hotelGroundAt(extra, x, z),
     dispose() {
       disposables.forEach((d) => d.dispose());
     },

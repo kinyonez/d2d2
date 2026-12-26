@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
-import type { HotelExtra } from '../gen/hotel';
+import { SUITE, type HotelExtra } from '../gen/hotel';
 import type { StageLayout } from '../gen/types';
 import { Batch } from './batch';
 import { neonSign, nightWindows } from './hotelTextures';
@@ -203,18 +203,39 @@ function miami(extra: HotelExtra, layout: StageLayout, sides: Side[], floor: num
   const railGlass = track(new THREE.MeshBasicMaterial({ color: 0xcfeef4, transparent: true, opacity: 0.25, depthWrite: false }));
 
   // The hotel below and above: white, with a balcony slab at every floor.
-  batch.add(paint, new THREE.BoxGeometry(W, -y0 - 0.3, D).translate(W / 2, y0 / 2 - 0.15, D / 2), 0xf6f2ea);
-  batch.add(paint, new THREE.BoxGeometry(W, 12, D).translate(W / 2, extra.params.height + 6 + 0.4, D / 2), 0xf6f2ea);
-  const partitions = extra.rooms.map((r) => r.rect.x1 + 0.25);
+  // (Its top below the suite's sunken pit where there is one.)
+  const below = extra.suite ? -0.8 : -0.3;
+  batch.add(paint, new THREE.BoxGeometry(W, below - y0, D).translate(W / 2, (y0 + below) / 2, D / 2), 0xf6f2ea);
+  // (Above the suite's two storeys where there is one: its underside would cut through them.)
+  const above = (extra.suite ? 2 : 1) * extra.params.height + 0.4;
+  batch.add(paint, new THREE.BoxGeometry(W, 12, D).translate(W / 2, above + 6, D / 2), 0xf6f2ea);
+  const partitions = [...extra.rooms, ...(extra.suite ? [extra.suite] : [])].map((r) => r.rect.x1 + 0.25);
 
   for (const side of sides) {
     // Terraces of this floor and the ones below (stepping out is not possible: glass in between).
+    // The suite's bay stands out over this floor's terrace on its side: the terrace stops either side.
+    const su = extra.suite;
+    const bay = su && (su.top ? side.s < 0 : side.s > 0) ? { x0: su.rect.x0 - 0.5, x1: su.rect.x1 + 0.5 } : null;
     for (let k = 0; k < floor; k++) {
       const yy = -k * fh;
-      batch.add(paint, sideBox(side, 0, W, yy - 0.28, yy - 0.02, 0, 1.4), 0xf8f6f0);
-      batch.add(paint, sideBox(side, 0, W, yy + 1.0, yy + 1.06, 1.3, 1.4), 0xf8f6f0);
-      batch.add(railGlass, sideBox(side, 0, W, yy - 0.02, yy + 1.0, 1.33, 1.37));
-      if (k === 0) for (const px of partitions) batch.add(paint, sideBox(side, px - 0.04, px + 0.04, yy - 0.02, yy + 1.06, 1.3, 1.4), 0xf8f6f0);
+      const spans: [number, number][] = k === 0 && bay ? [[0, bay.x0], [bay.x1, W]] : [[0, W]];
+      for (const [x0, x1] of spans) {
+        if (x1 - x0 < 0.01) continue;
+        batch.add(paint, sideBox(side, x0, x1, yy - 0.28, yy - 0.02, 0, 1.4), 0xf8f6f0);
+        batch.add(paint, sideBox(side, x0, x1, yy + 1.0, yy + 1.06, 1.3, 1.4), 0xf8f6f0);
+        batch.add(railGlass, sideBox(side, x0, x1, yy - 0.02, yy + 1.0, 1.33, 1.37));
+      }
+      if (k === 0) for (const px of partitions) if (!bay || px < bay.x0 || px > bay.x1) batch.add(paint, sideBox(side, px - 0.04, px + 0.04, yy - 0.02, yy + 1.06, 1.3, 1.4), 0xf8f6f0);
+    }
+    if (bay && su) {
+      // The bay's floor slab and its roof, two storeys up.
+      const H2 = 2 * extra.params.height;
+      // (The slab lies below the sunken pit; a fascia closes its edges up to the floor.)
+      batch.add(paint, sideBox(side, bay.x0, bay.x1, -0.75, -0.45, 0, SUITE.bay), 0xf8f6f0);
+      batch.add(paint, sideBox(side, bay.x0, bay.x1, -0.45, -0.005, SUITE.bay - 0.5, SUITE.bay), 0xf8f6f0);
+      batch.add(paint, sideBox(side, bay.x0, bay.x0 + 0.5, -0.45, -0.005, 0, SUITE.bay), 0xf8f6f0);
+      batch.add(paint, sideBox(side, bay.x1 - 0.5, bay.x1, -0.45, -0.005, 0, SUITE.bay), 0xf8f6f0);
+      batch.add(paint, sideBox(side, bay.x0, bay.x1, H2 + 0.05, H2 + 0.45, 0, SUITE.bay + 0.1), 0xf8f6f0);
     }
 
     // Pool deck with a row of pools cut out of it, evenly spaced from one end of the deck to the
