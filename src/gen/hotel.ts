@@ -54,6 +54,8 @@ export interface HotelItem {
 
 export interface HotelRoom {
   region: number;
+  /** Place along its half of the corridor (0 at small x); the doors alternate by it. */
+  index: number;
   /** Interior rectangle. */
   rect: Rect;
   /** Top half: the window is at small z, the corridor at large z. */
@@ -76,10 +78,22 @@ export interface HotelNiche {
   kind: 'vending' | 'plant';
 }
 
+/**
+ * Miami only: two neighbouring rooms knocked into one suite, a maisonette. Its own frame is a room's
+ * (u from the end with the door, v from the corridor), the furniture fixed in it (SUITE).
+ */
+export interface HotelSuite extends HotelRoom {
+  /** Width across (two rooms and the wall between). */
+  width: number;
+  /** Depth from the corridor to the glass: the rooms' and the bay's out over the terrace. */
+  depth: number;
+}
+
 export interface HotelExtra {
   style: HotelStyle;
   params: HotelParams;
   rooms: HotelRoom[];
+  suite: HotelSuite | null;
   corridor: Rect;
   /** Thick walls (the lines), full room depth. */
   lines: Rect[];
@@ -248,6 +262,130 @@ const KEY_SPOTS: Record<HotelStyle, [number, number, number, number, number][]> 
   ],
 };
 
+// ---------------------------------------------------------------- suite
+
+/**
+ * The suite, in its own frame (11.5 × 12 m). It reaches `bay` metres past the building's face, over
+ * the terrace, as a two-storey glass bay (the old outer wall is gone). Along the corridor a loft (the
+ * bedroom) stands over the bathroom and closets; it covers the depth up to `loftV`, from `loftU`
+ * across to the far wall, and its edge (a planter along the glass balustrade, half a metre) is not
+ * walkable. The entry hall beside it and everything towards the glass is two storeys high: a sunken
+ * conversation pit (a curved sofa round a table, steps down on the window side), a jacuzzi set in a
+ * stepped stone deck in the corner by the glass, and a spiral stair up to the loft.
+ *
+ * The stair turns 270° round a newel at `stair`: it starts on the side facing the living room (α = 0,
+ * pointing −u), climbs past the window side and the far wall and lands on the loft edge (α = 270°,
+ * pointing −v). The quarter between the landing and the start (−u, −v) holds a palm; walkable cells
+ * stand in a 3 × 3 m square round the newel, its corners cut, inside a half-metre ring of blocked
+ * cells with one gap at the foot (`entry`) and one at the top onto the loft.
+ *
+ * The pit (round, at `pit`): its window half steps down (rim to `step`, then the floor), its back half
+ * is the sofa, built against the pit wall. Down there the floor is `pit.depth` below the room's.
+ */
+export const SUITE = {
+  width: 11.5,
+  bay: 3.5,
+  door: [0.5, 1.5] as [number, number],
+  loftU: 2.5,
+  loftV: 3.5,
+  /** Railing planters: the edge row and the side column of the loft. */
+  edge: 0.5,
+  stair: { u: 9.5, v: 5.0, r: 1.5 },
+  /** Stair angles (degrees from −u towards +v): floor up to `a0`, risers to `a1`, loft level after. */
+  a0: 30,
+  a1: 240,
+  steps: 14,
+  window: { u0: 0.5, u1: 11.0 },
+  pit: { u: 5.5, v: 8.0, r: 2.5, step: 2.0, seat: 1.55, table: 0.55, depth: 0.4 },
+  /** Jacuzzi deck: a quarter round the corner of the side wall and the glass (u 0, v depth). */
+  spa: { r: 3.25, step: 2.75, top: 0.45, tub: { u: 1.2, v: 10.8, r: 1.0 } },
+};
+
+/** Stair height (0…H) at angle `a` degrees round the newel. */
+export function suiteStairHeight(a: number, H: number): number {
+  const t = (a - SUITE.a0) / (SUITE.a1 - SUITE.a0);
+  return H * Math.max(0, Math.min(1, t));
+}
+
+/** Angle in degrees (0…360) of a suite-local point round the newel, as suiteStairHeight takes it. */
+export function suiteStairAngle(u: number, v: number): number {
+  const a = (Math.atan2(v - SUITE.stair.v, -(u - SUITE.stair.u)) * 180) / Math.PI;
+  return a < 0 ? a + 360 : a;
+}
+
+/**
+ * Floor of the pit at a suite-local point, 0 outside it. On the window half: the step, then the
+ * floor; on the back half (the sofa, not walkable) the change sits inside the sofa, where nobody stands.
+ */
+export function suitePitHeight(u: number, v: number): number {
+  const p = SUITE.pit;
+  const r = Math.hypot(u - p.u, v - p.v);
+  if (r >= p.r) return 0;
+  if (v < p.v) return r < (p.step + p.r) / 2 - 0.25 ? -p.depth : 0;
+  return r < p.step ? -p.depth : -p.depth / 2;
+}
+
+/** Suite-local point for a world point. */
+export function worldToRoom(r: HotelRoom, x: number, z: number): { u: number; v: number } {
+  return { u: r.mirror ? r.rect.x1 - x : x - r.rect.x0, v: r.top ? r.rect.z1 - z : z - r.rect.z0 };
+}
+
+/** Floor height in the suite (the loft, the stair, the pit), 0 elsewhere. */
+export function hotelGroundAt(extra: HotelExtra, x: number, z: number): number {
+  const s = extra.suite;
+  if (!s || x < s.rect.x0 || x > s.rect.x1 || z < s.rect.z0 || z > s.rect.z1) return 0;
+  const H = extra.params.height;
+  const { u, v } = worldToRoom(s, x, z);
+  const st = SUITE.stair;
+  if (Math.abs(u - st.u) <= st.r && Math.abs(v - st.v) <= st.r) return suiteStairHeight(suiteStairAngle(u, v), H);
+  if (u >= SUITE.loftU && v <= SUITE.loftV) return H;
+  return suitePitHeight(u, v);
+}
+
+/** What blocks the suite's floor, in its frame: [u0, u1, v0, v1] (the pit and the deck are round: below). */
+const SUITE_BLOCK: [number, number, number, number][] = [
+  // Entry hall: console.
+  [0, 0.5, 1, 2.5],
+  // Loft edge: planters along the balustrade (the gap onto the stair's landing at u 9.5–10.5).
+  [2.5, 9.5, 3, 3.5],
+  [10.5, 11.5, 3, 3.5],
+  [2.5, 3, 0, 3],
+  // Loft: a tall palm in the corner, nightstands and bed, a fan palm past them, the TV dresser on the end wall.
+  [3, 4, 0, 1],
+  [9.5, 10.5, 0, 1],
+  [5, 8, 0, 0.5],
+  [5.5, 7.5, 0.5, 2],
+  [11, 11.5, 0, 2.5],
+  // Bar along the loft's front face, a fan palm at its end.
+  [3.5, 6.5, 3.5, 4],
+  [2.5, 3.5, 3.5, 4],
+  // Two tub chairs and a side table against the wall under the print, a palm short of it, a floor lamp past it.
+  [0, 1.5, 5.5, 7.5],
+  [0, 1, 3.5, 5],
+  [0, 1, 7.5, 8.5],
+  // The far wall: a low shelf under a second print; floor lamps by the chaises and on the loft.
+  [11, 11.5, 8, 10],
+  [10.5, 11.5, 10.5, 11],
+  [10.5, 11.5, 2.5, 3],
+  [3, 3.5, 2.5, 3],
+  // By the glass past the pit: two chaises and a table, palms in the corners.
+  [8.5, 10.5, 10, 12],
+  [7.5, 8.5, 11, 12],
+  [10.5, 11.5, 11, 12],
+  [10.5, 11.5, 7, 8],
+];
+
+/** Key spots in the suite (as KEY_SPOTS; `on` is above the floor under it: the loft's, the pit's). */
+const SUITE_KEY_SPOTS: [number, number, number, number, number][] = [
+  [6.5, 1.25, 0.62, 6.5, 2.3],
+  [6.0, 1.0, 0.62, 6.5, 2.3],
+  [5.5, 8.0, 0.4, 5.5, 9.2],
+  [5.7, 7.85, 0.4, 6.7, 8.3],
+  [4.4, 3.75, 1.06, 4.4, 4.3],
+  [5.8, 3.75, 1.06, 5.8, 4.3],
+  [0.22, 1.75, 0.82, 0.95, 1.75],
+];
+
 // ---------------------------------------------------------------- main
 
 export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
@@ -258,9 +396,28 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
   const D = 4 * WALL + 2 * p.roomD + p.corridorW;
   const cell = 0.5;
   const cw = Math.round(W / cell);
-  const ch = Math.round(D / cell);
 
-  const label = Grid.i16(cw, ch, cell);
+  // Miami: one pair of neighbouring rooms in one area (the first of them on an even place, so both
+  // doors sit at the ends of the pair) becomes the suite.
+  let suitePick: { top: boolean; k: number } | null = null;
+  if (st === 'miami') {
+    const options: { top: boolean; k: number }[] = [];
+    for (const [h, isTop] of [
+      [top, true],
+      [bottom, false],
+    ] as const) {
+      let k = 0;
+      for (const count of h.areas) {
+        for (let i = 0; i + 1 < count; i++) if ((k + i) % 2 === 0) options.push({ top: isTop, k: k + i });
+        k += count;
+      }
+    }
+    if (options.length) suitePick = rng.fork('suite').pick(options);
+  }
+  // The grid reaches past the building on the suite's side, for its bay.
+  const bay = suitePick ? SUITE.bay : 0;
+  const ch = Math.round((D + bay) / cell);
+  const label = Grid.i16(cw, ch, cell, 0, suitePick?.top ? -bay : 0);
   label.data.fill(-1);
   const regions: Region[] = [];
   const portals: Portal[] = [];
@@ -275,6 +432,9 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
   // Tokyo: an upper floor over the street; Miami: a low floor, so the pool shows past the terrace.
   const floorNo = st === 'tokyo' ? roomRng.int(5, 15) : roomRng.int(2, 4);
 
+  let suite: HotelSuite | null = null;
+  const numberOf = (isTop: boolean, k: number) => floorNo * 100 + (isTop ? 1 + k : 51 + k);
+
   const layHalf = (h: HalfPlan, isTop: boolean) => {
     const z0 = isTop ? WALL : corridor.z1 + WALL;
     const z1 = z0 + p.roomD;
@@ -283,20 +443,46 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
     h.areas.forEach((count, a) => {
       for (let i = 0; i < count; i++) {
         if (i > 0) x += WALL;
-        const rect = { x0: x, z0, x1: x + p.roomW, z1 };
+        const isSuite = suitePick?.top === isTop && suitePick.k === k;
+        const w = isSuite ? 2 * p.roomW + WALL : p.roomW;
+        // The suite goes on out through the outer wall, over the terrace.
+        const rect = { x0: x, z0: isSuite && isTop ? z0 - SUITE.bay : z0, x1: x + w, z1: isSuite && !isTop ? z1 + SUITE.bay : z1 };
         const id = regions.length;
-        regions.push({ id, kind: 'room', poly: rectPoly(rect), ceiling: p.height });
+        regions.push({ id, kind: 'room', poly: rectPoly(rect), ceiling: isSuite ? 2 * p.height : p.height });
         label.fillRect(rect.x0, rect.z0, rect.x1, rect.z1, id);
+        if (isSuite) {
+          // Keep one of the two doors, at either end.
+          const right = roomRng.fork('suite').chance(0.5);
+          suite = {
+            region: id,
+            index: right ? k + 1 : k,
+            rect,
+            top: isTop,
+            mirror: right,
+            number: numberOf(isTop, right ? k + 1 : k),
+            door: SUITE.door,
+            window: { u0: SUITE.window.u0, u1: SUITE.window.u1, sill: 0, head: 2 * p.height - 0.35 },
+            items: [],
+            seed: roomRng.int(0, 0x7fffffff),
+            width: w,
+            depth: p.roomD + SUITE.bay,
+          };
+          x += w;
+          k += 2;
+          i++;
+          continue;
+        }
         // Doors alternate along the corridor: left, right, left…
         const mirror = k % 2 === 1;
         const door: [number, number] = st === 'tokyo' ? [0, p.doorW] : [0.5, 0.5 + p.doorW];
         const win = st === 'tokyo' ? { u0: 1, u1: 2, sill: 0.85, head: 1.95 } : { u0: 0.5, u1: p.roomW - 0.5, sill: 0, head: 2.6 };
         rooms.push({
           region: id,
+          index: k,
           rect,
           top: isTop,
           mirror,
-          number: floorNo * 100 + (isTop ? 1 + k : 51 + k),
+          number: numberOf(isTop, k),
           door,
           window: win,
           items: furniture.items,
@@ -317,13 +503,25 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
   regions.push({ id: corridorId, kind: 'corridor', poly: rectPoly(corridor), ceiling: p.height });
   label.fillRect(corridor.x0, corridor.z0, corridor.x1, corridor.z1, corridorId);
 
-  // Walls: every cell no region claims.
+  // Walls: every cell no region claims, in the building; past it only the walls round the suite's bay.
   const wallHeight = label.like(Float32Array);
-  for (let i = 0; i < label.data.length; i++) if (label.data[i] < 0) wallHeight.data[i] = p.height;
+  const ring = suite ? (suite as HotelSuite).rect : null;
+  for (let cz = 0; cz < label.h; cz++)
+    for (let cx = 0; cx < label.w; cx++) {
+      const i = label.idx(cx, cz);
+      if (label.data[i] >= 0) continue;
+      const z = label.wz(cz);
+      const x = label.wx(cx);
+      const inBuilding = z > 0 && z < D;
+      const bayWall = ring && x > ring.x0 - WALL && x < ring.x1 + WALL && z > ring.z0 - WALL && z < ring.z1 + WALL;
+      if (inBuilding || bayWall) wallHeight.data[i] = p.height;
+    }
   const doorway = label.like(Uint8Array);
 
+  const theSuite = suite as HotelSuite | null;
+  const doorRooms: HotelRoom[] = theSuite ? [...rooms, theSuite] : rooms;
   // Room doors through the corridor wall.
-  for (const r of rooms) {
+  for (const r of doorRooms) {
     const a = roomToWorld(r, r.door[0], 0);
     const b = roomToWorld(r, r.door[1], 0);
     const x0 = Math.min(a.x, b.x);
@@ -376,6 +574,39 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
       ground.fillRect(w.x0, w.z0, w.x1, w.z1, Ground.None);
     }
   }
+  if (theSuite) {
+    const blockLocal = (u0: number, u1: number, v0: number, v1: number) => {
+      const w = localRect(theSuite, u0, u1, v0, v1);
+      walkable.fillRect(w.x0, w.z0, w.x1, w.z1, 0);
+    };
+    for (const [u0, u1, v0, v1] of SUITE_BLOCK) blockLocal(u0, u1, v0, v1);
+    // The pit's sofa (its back half), its table; the jacuzzi deck.
+    const pit = SUITE.pit;
+    const spa = SUITE.spa;
+    for (let cu = 0; cu < theSuite.width - 1e-6; cu += cell)
+      for (let cv = SUITE.loftV; cv < theSuite.depth - 1e-6; cv += cell) {
+        const u = cu + cell / 2;
+        const v = cv + cell / 2;
+        const r = Math.hypot(u - pit.u, v - pit.v);
+        const sofa = v < pit.v && r > pit.seat - 0.1 && r < pit.r;
+        const table = r < pit.table + 0.2;
+        const deck = Math.hypot(u, v - theSuite.depth) < spa.r + 0.15;
+        if (sofa || table || deck) blockLocal(cu, cu + cell, cv, cv + cell);
+      }
+    // The stair: newel, cut corners and the palm's quarter blocked, a ring round it but for the foot
+    // and the landing.
+    const st = SUITE.stair;
+    for (let cu = st.u - 2; cu < st.u + 2 - 1e-6; cu += cell)
+      for (let cv = st.v - 2; cv < st.v + 2 - 1e-6; cv += cell) {
+        const du = cu + cell / 2 - st.u;
+        const dv = cv + cell / 2 - st.v;
+        const m = Math.max(Math.abs(du), Math.abs(dv));
+        let block: boolean;
+        if (m > st.r) block = !(du < -st.r && dv > 0 && dv < 1) && !(dv < -st.r && du > 0 && du < 1);
+        else block = m < 0.5 || (Math.abs(du) > 1 && Math.abs(dv) > 1) || (du < 0 && dv < 0);
+        if (block) blockLocal(cu, cu + cell, cv, cv + cell);
+      }
+  }
   for (let i = 0; i < walkable.data.length; i++) if (!walkable.data[i]) ground.data[i] = Ground.None;
   if (labelComponents(walkable).sizes.length !== 1) throw new GenerationError('hotel floor split');
 
@@ -393,9 +624,9 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
   portals.push({ id: portals.length, kind: 'exit', a: corridorId, b: -1, pos: exitPos, normal: inward, width: 1.5, height: p.doorH });
 
   // ---------- key parts: on the bed, the desk or a table of three random rooms
-  const spots = rooms.flatMap((r) =>
-    KEY_SPOTS[st].map(([su, sv, on, pu, pv]) => ({ region: r.region, show: roomToWorld(r, su, sv), on, pos: roomToWorld(r, pu, pv) })),
-  );
+  const spotsOf = (r: HotelRoom, list: [number, number, number, number, number][]) =>
+    list.map(([su, sv, on, pu, pv]) => ({ region: r.region, show: roomToWorld(r, su, sv), on, pos: roomToWorld(r, pu, pv) }));
+  const spots = [...rooms.flatMap((r) => spotsOf(r, KEY_SPOTS[st])), ...(theSuite ? spotsOf(theSuite, SUITE_KEY_SPOTS) : [])];
   const keys = placeKeysOnSpots(walkable, spots, spawnPos, rng.fork('keys'), [
     ...portals.filter((q) => q.kind === 'door').map((q) => ({ p: q.pos, r: 1.1 })),
     { p: spawnPos, r: 3 },
@@ -420,6 +651,6 @@ export function generateHotel(seed: number, style?: HotelStyle): StageLayout {
       exitApproach,
       keys,
     },
-    extra: { style: st, params: p, rooms, corridor, lines, niches, wallHeight, doorway, doorHeight: p.doorH, baths } satisfies HotelExtra as unknown as Record<string, unknown>,
+    extra: { style: st, params: p, rooms, suite: theSuite, corridor, lines, niches, wallHeight, doorway, doorHeight: p.doorH, baths } satisfies HotelExtra as unknown as Record<string, unknown>,
   };
 }

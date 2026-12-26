@@ -20,8 +20,10 @@ export interface BuiltLevel {
   sky?: { zenith: number; horizon: number };
   /** Scenery at infinity (stars, a planet): kept centred on the camera, drawn behind everything. */
   backdrop?: THREE.Object3D;
-  /** Per-frame animation (scrolling signs), given the game clock in seconds. */
-  update?(time: number): void;
+  /** Per-frame animation (scrolling signs), given the game clock in seconds and the camera's position. */
+  update?(time: number, eye: THREE.Vector3): void;
+  /** Sky colours the level changes as it goes (the hotel suite's sunset); the dome follows them. */
+  skyLive?: { zenith: THREE.Color; horizon: THREE.Color };
   /** Doors taller than this (frame included) are scaled down to fit under the ceiling. */
   maxDoorHeight?: number;
   /** The room at the end: the displays' canvases, drawn by the game. */

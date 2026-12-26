@@ -253,6 +253,56 @@ export function memphisPrint(seed: number): THREE.CanvasTexture {
   });
 }
 
+/** A pastel poster: a striped sun going down behind palm silhouettes, a wide white border. */
+export function palmPrint(seed: number): THREE.CanvasTexture {
+  const rng = new Rng(seed);
+  return canvasTexture(64, 48, (ctx) => {
+    ctx.fillStyle = '#fbf7f0';
+    ctx.fillRect(0, 0, 64, 48);
+    const g = ctx.createLinearGradient(0, 5, 0, 43);
+    g.addColorStop(0, rng.pick(['#8fd0e8', '#b8a8f0']));
+    g.addColorStop(0.6, '#ffc0c8');
+    g.addColorStop(1, '#ffd8a0');
+    ctx.fillStyle = g;
+    ctx.fillRect(5, 5, 54, 38);
+    // The sun, cut by bands of the sky.
+    ctx.fillStyle = '#ff8a7a';
+    ctx.beginPath();
+    ctx.arc(32, 32, 11, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#ffc8b0';
+    for (let y = 24; y < 32; y += 3) ctx.fillRect(20, y, 24, 1);
+    ctx.fillStyle = '#6fc8c8';
+    ctx.fillRect(5, 32, 54, 11);
+    ctx.fillStyle = '#9fe0dc';
+    for (let y = 34; y < 43; y += 3) ctx.fillRect(5 + ((y * 7) % 9), y, 40, 1);
+    // Palms: a curved trunk and a few drooping fronds each.
+    ctx.strokeStyle = '#2a3a4a';
+    ctx.fillStyle = '#2a3a4a';
+    for (const [x, h, lean] of [
+      [13, 30, 3],
+      [50, 26, -4],
+      [19, 20, 5],
+    ]) {
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 43);
+      ctx.quadraticCurveTo(x, 43 - h / 2, x + lean, 43 - h);
+      ctx.stroke();
+      const tx = x + lean;
+      const ty = 43 - h;
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.quadraticCurveTo(tx + Math.cos(a) * 6, ty - 3, tx + Math.cos(a) * 9, ty + 2 + Math.abs(Math.sin(a)) * 3);
+        ctx.stroke();
+      }
+    }
+  });
+}
+
 /** Closet doors: pale wood veneer with vertical grain and two grooves. */
 export function closetTexture(color: number): THREE.CanvasTexture {
   const rng = new Rng(color);
@@ -294,5 +344,42 @@ export function crtScreen(seed: number): THREE.CanvasTexture {
     }
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
     ctx.fillRect(3, 3, 6, 2);
+  });
+}
+
+/** Backlit glass blocks (the suite): a grid of pale squares, each brighter towards a corner. */
+export function glassBlock(): THREE.CanvasTexture {
+  return canvasTexture(32, 32, (ctx) => {
+    ctx.fillStyle = '#c8d8e4';
+    ctx.fillRect(0, 0, 32, 32);
+    for (let y = 0; y < 32; y += 8)
+      for (let x = 0; x < 32; x += 8) {
+        const g = ctx.createLinearGradient(x, y, x + 8, y + 8);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.5, '#e4eef6');
+        g.addColorStop(1, '#f6d8ec');
+        ctx.fillStyle = g;
+        ctx.fillRect(x + 1, y + 1, 6, 6);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fillRect(x + 3, y + 1, 1, 6);
+        ctx.fillRect(x + 1, y + 3, 6, 1);
+      }
+  }, true);
+}
+
+/** The suite's plate on the corridor: gold, "SUITE" over the number. */
+export function suitePlate(n: number): THREE.CanvasTexture {
+  return canvasTexture(32, 24, (ctx) => {
+    ctx.fillStyle = '#c9a24a';
+    ctx.fillRect(0, 0, 32, 24);
+    ctx.fillStyle = '#f8f0dc';
+    ctx.fillRect(1, 1, 30, 22);
+    ctx.fillStyle = '#b08a34';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 7px sans-serif';
+    ctx.fillText('SUITE', 16, 7);
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(String(n), 16, 16);
   });
 }

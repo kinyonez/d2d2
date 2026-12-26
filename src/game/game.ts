@@ -645,7 +645,12 @@ export class Game {
     this.placeCamera();
     this.sky?.position.copy(this.camera.position);
     s.level.backdrop?.position.copy(this.camera.position);
-    s.level.update?.(this.time);
+    s.level.update?.(this.time, this.camera.position);
+    if (s.level.skyLive && this.sky) {
+      const u = (this.sky.material as THREE.ShaderMaterial).uniforms;
+      u.uZenith.value.copy(s.level.skyLive.zenith);
+      u.uHorizon.value.copy(s.level.skyLive.horizon);
+    }
     // A snapshot needs a picture drawn in this very frame.
     if (this.snapNow) this.ps1.render(this.scene, this.camera, this.time);
     else this.ps1.renderFrame(this.scene, this.camera, this.time);
